@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { getErrorMessage } from '../lib/authApi';
@@ -9,6 +9,8 @@ import './WorkspaceList.css';
 
 // 08 내 그룹 목록 (UI v0.4 §6). 그룹이 여러 개일 때 모양은 미결(Q13)이라 참여한 그룹을 모두 카드로 나열한다.
 export default function WorkspaceList() {
+  const location = useLocation();
+  const fromWorkspaceId = (location.state as { fromWorkspaceId?: number } | null)?.fromWorkspaceId;
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,9 +46,13 @@ export default function WorkspaceList() {
         <div className="workspace-list__grid">
           {workspaces?.map((ws) => (
             <section key={ws.id} className="workspace-card">
-              <p className="workspace-card__eyebrow">내가 참여한 그룹</p>
+              <p className="workspace-card__eyebrow">
+                {ws.id === fromWorkspaceId ? '지금 보던 그룹' : '내가 참여한 그룹'}
+              </p>
               <h2 className="workspace-card__name">{ws.name}</h2>
-              <p className="workspace-card__meta">멤버 {ws.memberCount}명</p>
+              <p className="workspace-card__meta">
+                멤버 {ws.memberCount}명{ws.myRole === 'HOST' && ' · 호스트'}
+              </p>
               <Link
                 to={`/workspaces/${ws.id}`}
                 className="button button--primary workspace-card__button"
