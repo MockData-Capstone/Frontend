@@ -5,6 +5,7 @@ import { useWorkspace } from '../app/providers/useWorkspace';
 import { useWorkspaceMessages } from '../app/providers/useWorkspaceSocket';
 import { useToast } from '../components/Toast/useToast';
 import { useGroupConditions } from '../hooks/useGroupConditions';
+import { convertArea, type AreaUnit } from '../lib/area';
 import { getErrorCode, getErrorMessage } from '../lib/authApi';
 import { acceptSuggestion, getSuggestions } from '../lib/conditionApi';
 import { conditionSummary, roomTypeLabel } from '../lib/conditionFormat';
@@ -25,7 +26,12 @@ const CONDITION_NAMES: Record<ListingCondition, string> = {
   AREA: '면적',
 };
 
-type Form = Record<'depositMin' | 'depositMax' | 'monthlyRentMin' | 'monthlyRentMax' | 'areaMin' | 'areaMax', string> & {
+// 단위를 전환해도 사용자가 마지막으로 입력한 원본은 그대로 둔다.
+type AreaInput = { text: string; unit: AreaUnit };
+
+type Form = Record<'depositMin' | 'depositMax' | 'monthlyRentMin' | 'monthlyRentMax', string> & {
+  areaMin: AreaInput;
+  areaMax: AreaInput;
   roomType: RoomType | null;
   avoidSlope: boolean;
   needVehicleAccess: boolean;
@@ -33,6 +39,10 @@ type Form = Record<'depositMin' | 'depositMax' | 'monthlyRentMin' | 'monthlyRent
 
 const toText = (v: number | null) => (v === null ? '' : String(v));
 const toNumber = (v: string) => (v.trim() === '' ? null : Number(v.replace(/,/g, '')));
+const areaNumber = (input: AreaInput, unit: AreaUnit) => {
+  const value = toNumber(input.text);
+  return value === null ? null : convertArea(value, input.unit, unit);
+};
 
 function toForm(c: HouseCondition): Form {
   return {
@@ -40,8 +50,8 @@ function toForm(c: HouseCondition): Form {
     depositMax: toText(c.depositMax),
     monthlyRentMin: toText(c.monthlyRentMin),
     monthlyRentMax: toText(c.monthlyRentMax),
-    areaMin: toText(c.areaMin),
-    areaMax: toText(c.areaMax),
+    areaMin: { text: toText(c.areaMin), unit: '㎡' },
+    areaMax: { text: toText(c.areaMax), unit: '㎡' },
     roomType: c.roomType,
     avoidSlope: c.avoidSlope === true,
     needVehicleAccess: c.needVehicleAccess === true,
@@ -54,8 +64,8 @@ function fromForm(f: Form): HouseCondition {
     depositMax: toNumber(f.depositMax),
     monthlyRentMin: toNumber(f.monthlyRentMin),
     monthlyRentMax: toNumber(f.monthlyRentMax),
-    areaMin: toNumber(f.areaMin),
-    areaMax: toNumber(f.areaMax),
+    areaMin: areaNumber(f.areaMin, '㎡'),
+    areaMax: areaNumber(f.areaMax, '㎡'),
     roomType: f.roomType,
     avoidSlope: f.avoidSlope ? true : null,
     needVehicleAccess: f.needVehicleAccess ? true : null,
@@ -72,14 +82,18 @@ export default function Conditions() {
   const conditions = useGroupConditions(workspace.id);
   const { candidates } = useWorkspaceCandidates(workspace.id, me?.id ?? null);
   const [form, setForm] = useState<Form | null>(null);
+  const [areaUnit, setAreaUnit] = useState<AreaUnit>('㎡');
   const [baseKey, setBaseKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  const [links, setLinks] = useState<ListingLinks | null>(null);
-  const [linksError, setLinksError] = useState<string | null>(null);
+  const [listingResult, setListingResult] = useState<{
+    key: string;
+    links: ListingLinks | null;
+    error: string | null;
+  } | null>(null);
 
   // 서버 값이 바뀌면(첫 로드, 다른 멤버의 확정·수정, 제안 수락) 입력 칸을 다시 채운다
   const serverKey = conditions.loaded ? JSON.stringify(conditions.current) : null;
@@ -102,32 +116,36 @@ export default function Conditions() {
     }
   });
 
-  const candidateId = selected ?? candidates?.[0]?.candidateId ?? null;
-  const confirmedKey = conditions.confirmed ? JSON.stringify(conditions.confirmed) : null;
+  const selectedCandidate = candidates?.find((candidate) => candidate.candidateId === selected) ?? candidates?.[0];
+  const candidateId = selectedCandidate?.candidateId ?? null;
+  const linksKey = conditions.confirmed && candidateId !== null
+    ? JSON.stringify([workspace.id, candidateId, conditions.confirmed])
+    : null;
+  const currentListing = listingResult?.key === linksKey ? listingResult : null;
 
   // 확정 조건과 고른 후보지로 외부 매물 링크를 받는다 (조건을 바꾸면 링크도 다시 받는다)
   useEffect(() => {
-    if (!confirmedKey || candidateId === null) return;
+    if (!linksKey || candidateId === null) return;
     let cancelled = false;
     getListingLinks(workspace.id, candidateId)
       .then((data) => {
         if (cancelled) return;
-        setLinks(data);
-        setLinksError(null);
+        setListingResult({ key: linksKey, links: data, error: null });
       })
       .catch((err) => {
         if (cancelled) return;
-        setLinks(null);
-        setLinksError(
-          getErrorCode(err) === 'CONDITION_REQUIRED'
+        setListingResult({
+          key: linksKey,
+          links: null,
+          error: getErrorCode(err) === 'CONDITION_REQUIRED'
             ? '조건을 확정하면 매물 검색 링크를 열 수 있어요.'
             : getErrorMessage(err, '매물 검색 링크를 만들지 못했어요.'),
-        );
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [workspace.id, candidateId, confirmedKey]);
+  }, [workspace.id, candidateId, linksKey]);
 
   if (!form) {
     return (
@@ -137,8 +155,10 @@ export default function Conditions() {
     );
   }
 
-  const dirty = JSON.stringify(fromForm(form)) !== JSON.stringify(conditions.current);
-  const set = (key: keyof Form, value: string | boolean | RoomType | null) =>
+  const formCondition = fromForm(form);
+  const dirty = (Object.keys(formCondition) as (keyof HouseCondition)[])
+    .some((key) => formCondition[key] !== conditions.current[key]);
+  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
     setForm((f) => (f ? { ...f, [key]: value } : f));
 
   const submit = async (event: FormEvent) => {
@@ -146,7 +166,7 @@ export default function Conditions() {
     setSaving(true);
     setFormError(null);
     try {
-      await conditions.save(fromForm(form));
+      await conditions.save(formCondition);
       showToast(conditions.confirmed ? '조건 변경을 저장했어요.' : '조건을 확정했어요. 모든 멤버에게 공유돼요.');
     } catch (err) {
       setFormError(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'));
@@ -171,8 +191,13 @@ export default function Conditions() {
   const confirmed = conditions.confirmed;
   const pendingSuggestions = suggestions.filter((s) => !s.accepted);
   const selectedIndex = candidates?.findIndex((c) => c.candidateId === candidateId) ?? -1;
-  const selectedCandidate = selectedIndex >= 0 ? candidates?.[selectedIndex] : undefined;
-  const summary = confirmed ? conditionSummary(confirmed) : conditionSummary(fromForm(form));
+  const summary = conditionSummary(confirmed ?? formCondition, areaUnit);
+  const links = currentListing?.links;
+  const linksError = currentListing?.error;
+  let linksHint: string | null = null;
+  if (!selectedCandidate && candidates !== null) linksHint = '후보지를 먼저 선택해 주세요.';
+  else if (selectedCandidate && !confirmed) linksHint = '조건을 확정하면 매물 검색 링크를 열 수 있어요.';
+  else if (linksKey && !currentListing) linksHint = '매물 검색 링크를 불러오는 중이에요.';
 
   return (
     <div className="conditions-page">
@@ -241,9 +266,25 @@ export default function Conditions() {
                 ))}
               </div>
             </fieldset>
+            <div className="conditions-form__area-heading">
+              <span className="field__label">면적</span>
+              <div className="conditions-form__area-units" role="group" aria-label="면적 단위">
+                {(['㎡', '평'] as const).map((unit) => (
+                  <button
+                    key={unit}
+                    type="button"
+                    className="conditions-form__area-unit"
+                    aria-pressed={areaUnit === unit}
+                    onClick={() => setAreaUnit(unit)}
+                  >
+                    {unit}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="form-grid">
-              <NumberField label="면적 최소 (㎡)" value={form.areaMin} onChange={(v) => set('areaMin', v)} decimal />
-              <NumberField label="면적 최대 (㎡)" value={form.areaMax} onChange={(v) => set('areaMax', v)} decimal />
+              <AreaField label="최소 면적" input={form.areaMin} unit={areaUnit} onChange={(value) => set('areaMin', value)} />
+              <AreaField label="최대 면적" input={form.areaMax} unit={areaUnit} onChange={(value) => set('areaMax', value)} />
             </div>
             <div className="conditions-form__checks">
               <label>
@@ -308,13 +349,17 @@ export default function Conditions() {
           </div>
 
           <h3 className="card__subtitle conditions-links__title">외부 매물 플랫폼</h3>
-          <p className="conditions-links__summary">
-            {selectedCandidate ? `선택 지역 ${badgeLetter(selectedIndex)} · ${selectedCandidate.name}` : '후보지를 골라 주세요'}
-            {summary.length > 0 && ` / ${summary.join(' · ')}`}
-          </p>
-          <div className="conditions-links">
+          {(selectedCandidate || summary.length > 0) && (
+            <p className="conditions-links__summary">
+              {selectedCandidate && `선택 지역 ${badgeLetter(selectedIndex)} · ${selectedCandidate.name}`}
+              {selectedCandidate && summary.length > 0 && ' / '}
+              {summary.join(' · ')}
+            </p>
+          )}
+          {linksHint && <p id="listing-links-hint" className="conditions-links__summary" role="status">{linksHint}</p>}
+          <div className="conditions-links" role="group" aria-label="매물 플랫폼 링크" aria-describedby={linksHint ? 'listing-links-hint' : undefined}>
             {(links?.links ?? [{ site: 'naver', siteName: '네이버부동산' }, { site: 'zigbang', siteName: '직방' }]).map((link) => {
-              const url = 'url' in link && confirmed ? safeExternalUrl(link.url) : null;
+              const url = 'url' in link ? safeExternalUrl(link.url) : null;
               return url ? (
                 <a
                   key={link.site}
@@ -331,7 +376,6 @@ export default function Conditions() {
                   type="button"
                   className="button button--primary button--lg button--block conditions-links__disabled"
                   disabled
-                  title="조건을 확정하면 열 수 있어요."
                 >
                   {link.siteName}에서 보기 ↗
                 </button>
@@ -363,6 +407,26 @@ export default function Conditions() {
   );
 }
 
+const areaDisplay = new Intl.NumberFormat('ko-KR', { useGrouping: false, maximumFractionDigits: 2 });
+
+function AreaField({ label, input, unit, onChange }: {
+  label: string;
+  input: AreaInput;
+  unit: AreaUnit;
+  onChange: (value: AreaInput) => void;
+}) {
+  const displayed = areaNumber(input, unit);
+
+  return (
+    <NumberField
+      label={`${label} (${unit})`}
+      value={input.unit === unit ? input.text : displayed === null ? '' : areaDisplay.format(displayed)}
+      onChange={(text) => onChange({ text, unit })}
+      decimal
+    />
+  );
+}
+
 function NumberField({
   label,
   value,
@@ -384,7 +448,8 @@ function NumberField({
         value={value}
         onChange={(event) => {
           const next = event.target.value.replace(decimal ? /[^\d.]/g : /\D/g, '');
-          onChange(next);
+          if (decimal && !/^\d*(\.\d*)?$/.test(next)) return;
+          onChange(next === '.' ? '0.' : next);
         }}
       />
     </label>

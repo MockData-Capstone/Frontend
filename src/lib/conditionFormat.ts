@@ -1,4 +1,5 @@
 import type { ExtractedConditions, HouseCondition, RoomType } from '../types/search';
+import { convertArea, type AreaUnit } from './area';
 
 // 조건 표시 형식 — 11 "함께 정한 조건"과 18 조건 확정이 같이 쓴다.
 // 금액은 서버가 만원 단위로 준다. 값이 없는 항목은 빼고, 경사·차량 진입은 켠 것만 보여준다.
@@ -36,24 +37,23 @@ export function formatManwonRange(min: number | null, max: number | null): strin
   return null;
 }
 
-const area = (value: number) => number(Math.round(value * 10) / 10);
-
 // "40~60㎡", "~60㎡", "40㎡~"
-export function formatAreaRange(min: number | null, max: number | null): string | null {
-  if (min !== null && max !== null) return `${area(min)}~${area(max)}㎡`;
-  if (max !== null) return `~${area(max)}㎡`;
-  if (min !== null) return `${area(min)}㎡~`;
+export function formatAreaRange(min: number | null, max: number | null, unit: AreaUnit = '㎡'): string | null {
+  const area = (value: number) => number(Math.round(convertArea(value, '㎡', unit) * 10) / 10);
+  if (min !== null && max !== null) return `${area(min)}~${area(max)}${unit}`;
+  if (max !== null) return `~${area(max)}${unit}`;
+  if (min !== null) return `${area(min)}${unit}~`;
   return null;
 }
 
-export function conditionSummary(condition: HouseCondition): string[] {
+export function conditionSummary(condition: HouseCondition, areaUnit: AreaUnit = '㎡'): string[] {
   const deposit = formatManwonRange(condition.depositMin, condition.depositMax);
   const rent = formatManwonRange(condition.monthlyRentMin, condition.monthlyRentMax);
   return [
     deposit && `보증금 ${deposit}`,
     rent && `월세 ${rent}`,
     condition.roomType && roomTypeLabel(condition.roomType),
-    formatAreaRange(condition.areaMin, condition.areaMax),
+    formatAreaRange(condition.areaMin, condition.areaMax, areaUnit),
     condition.avoidSlope === true && '경사 피하기',
     condition.needVehicleAccess === true && '차량 진입 필요',
   ].filter((item): item is string => typeof item === 'string');

@@ -13,6 +13,7 @@ const server = await createServer({
 });
 after(() => server.close());
 const format = await server.ssrLoadModule('/src/lib/conditionFormat.ts');
+const { convertArea } = await server.ssrLoadModule('/src/lib/area.ts');
 const time = await server.ssrLoadModule('/src/lib/time.ts');
 
 const empty = {
@@ -35,6 +36,17 @@ test('area ranges keep one decimal and the ㎡ unit', () => {
   assert.equal(format.formatAreaRange(null, 33.05), '~33.1㎡');
   assert.equal(format.formatAreaRange(12.5, null), '12.5㎡~');
   assert.equal(format.formatAreaRange(null, null), null);
+});
+
+test('pyeong entry converts to square meters without display rounding', () => {
+  const min = convertArea(6, '평', '㎡');
+  const max = convertArea(10, '평', '㎡');
+  assert.equal(min, 19.83471);
+  assert.equal(max, 33.05785);
+  assert.equal(convertArea(min, '㎡', '㎡'), min);
+  assert.deepEqual(format.conditionSummary({ ...empty, areaMin: min, areaMax: max }, '평'), ['6~10평']);
+  assert.equal(format.formatAreaRange(null, max, '평'), '~10평');
+  assert.equal(format.formatAreaRange(min, null, '평'), '6평~');
 });
 
 test('condition summary keeps the agreed order and skips empty or switched-off items', () => {
