@@ -31,3 +31,16 @@
     display: none;
   }
 }
+
+/* 좁은 화면에서 [내 그룹]이 가운데 로고와 겹치지 않게 그룹 이름을 줄이고 멤버 수를 숨긴다. */
+@media (max-width: 1040px) {
+  .workspace-header__name {
+    max-width: 90px;
+  }
+}
+
+@media (max-width: 430px), (min-width: 641px) and (max-width: 1040px) {
+  .workspace-header__count {
+    display: none;
+  }
+}
