@@ -45,6 +45,7 @@ interface MapViewProps {
   onMarkerHover?: (id: number, hovering: boolean) => void;
   // [지도|경사도|로드뷰] 세그먼트와 확대·축소 버튼
   controls?: boolean;
+  autoHideLayerNotice?: boolean;
   // 이 위치의 로드뷰를 연다 (후보지 상세의 [로드뷰 보기]). 새 객체를 넘길 때마다 연다.
   roadviewAt?: RoadviewTarget | null;
   // 로드뷰 창이 열리고 닫힐 때 (부모 버튼 문구를 맞춘다)
@@ -56,6 +57,7 @@ interface MapViewProps {
 const APP_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 // 마커가 없을 때 보여줄 위치: 입지 분석 시범 지역인 대구(시청)
 const DEFAULT_CENTER = { latitude: 35.8714, longitude: 128.6014 };
+const LAYER_NOTICE_DURATION_MS = 5000;
 
 // 로드뷰는 지도 위에 떠 있는 PiP 창으로 연다. 창 크기는 이 브라우저에 기억한다(위치는 열려 있는 동안만).
 const PIP_KEY = 'zipfit.roadview.pip';
@@ -115,6 +117,7 @@ function KakaoMapView({
   onMarkerClick,
   onMarkerHover,
   controls = false,
+  autoHideLayerNotice = false,
   roadviewAt = null,
   onRoadviewChange,
   info = null,
@@ -126,6 +129,8 @@ function KakaoMapView({
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [failed, setFailed] = useState(false);
   const [layer, setLayer] = useState<MapLayer>('map');
+  const [showLayerNotice, setShowLayerNotice] = useState(false);
+  const layerNoticeTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [roadview, setRoadview] = useState<RoadviewTarget | null>(null);
   const [status, setStatus] = useState<RoadviewStatus>({ kind: 'loading' });
   // pipSize: 사용자가 마지막에 맞춘 창 크기, placed: 열려 있는 동안 옮기거나 키운 자리(없으면 오른쪽 아래에 붙인다)
@@ -138,6 +143,20 @@ function KakaoMapView({
   const markerRefs = useRef(
     new Map<number, { el: HTMLButtonElement; overlay: kakao.maps.CustomOverlay }>(),
   );
+
+  useEffect(() => () => clearTimeout(layerNoticeTimeout.current), []);
+
+  const selectLayer = (nextLayer: MapLayer) => {
+    setLayer(nextLayer);
+    if (!autoHideLayerNotice) return;
+
+    clearTimeout(layerNoticeTimeout.current);
+    const show = nextLayer !== 'map';
+    setShowLayerNotice(show);
+    if (show) {
+      layerNoticeTimeout.current = setTimeout(() => setShowLayerNotice(false), LAYER_NOTICE_DURATION_MS);
+    }
+  };
 
   const handleClick = useEffectEvent((id: number) => onMarkerClick?.(id));
   const handleHover = useEffectEvent((id: number, hovering: boolean) => onMarkerHover?.(id, hovering));
@@ -455,6 +474,7 @@ function KakaoMapView({
   ];
 
   const open = roadview !== null;
+  const fadingNotice = autoHideLayerNotice && layer !== 'map' && !showLayerNotice;
 
   const statusDetail =
     status.kind === 'found'
@@ -478,7 +498,7 @@ function KakaoMapView({
                 type="button"
                 className={layer === item.id ? 'is-active' : undefined}
                 aria-pressed={layer === item.id}
-                onClick={() => setLayer(item.id)}
+                onClick={() => selectLayer(item.id)}
                 disabled={!map}
               >
                 {item.label}
@@ -496,7 +516,7 @@ function KakaoMapView({
         </>
       )}
       {(info || layer !== 'map') && !open && (
-        <div className="map-view__info" role="status">
+        <div className={`map-view__info${fadingNotice ? ' map-view__info--fade-out' : ''}`} role="status">
           {layer === 'terrain' ? (
             <>
               <strong>경사도 보기</strong>
