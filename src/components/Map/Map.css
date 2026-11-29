@@ -208,6 +208,19 @@
   color: var(--text-h);
 }
 
+.map-view__info--fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 250ms ease-out, visibility 0s linear 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-view__info--fade-out {
+    transition: none;
+  }
+}
+
 /* 로드뷰 PiP: 지도 위에 떠 있는 창. 머리줄을 끌어 옮기고, 왼쪽 위·오른쪽 아래 모서리를 끌어 크기를 바꾼다.
    위치·크기는 style(left·top·width·height)로 준다 */
 .map-view__roadview {
