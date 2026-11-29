@@ -1,25 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/providers/useAuth';
 import ConditionChips from '../components/ConditionChips';
 import Header from '../components/Header';
 import MapView, { type MapMarker } from '../components/Map';
+import PlaceSearch, { type PlaceSearchState } from '../components/PlaceSearch';
 import PolicyFooter from '../components/PolicyFooter';
 import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
 import { getMyWorkspaces } from '../lib/workspaceApi';
-import { searchPlaces, type PlaceResult } from '../lib/kakaoMap';
 import type { HouseCondition } from '../types/search';
 import { badgeLetter } from './candidates/format';
 import './Home.css';
 
 const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
-
-type SearchState =
-  | { status: 'idle' }
-  | { status: 'searching'; keyword: string }
-  | { status: 'done'; keyword: string; places: PlaceResult[] }
-  | { status: 'error'; keyword: string };
 
 // 메인(동네 찾기). 흐름도 v0.4 "01 첫 화면 · 지도 열람"과 "01-D 로그인 후 지도 메인" —
 // 로그인 전에도 지도와 장소 검색을 쓸 수 있고, 아래 버튼만 로그인 여부에 따라 바뀐다.
@@ -68,12 +62,11 @@ function HomeEntry({ loggedIn }: { loggedIn: boolean }) {
 }
 
 function HomeMap({ loggedIn }: { loggedIn: boolean }) {
-  const [keyword, setKeyword] = useState('');
-  const [search, setSearch] = useState<SearchState>({ status: 'idle' });
+  const [search, setSearch] = useState<PlaceSearchState>({ status: 'idle' });
+  const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [browse, setBrowse] = useState<HouseCondition>(emptyCondition);
-  const requestId = useRef(0);
   const listRef = useRef<HTMLUListElement>(null);
 
   const places = useMemo(() => (search.status === 'done' ? search.places : []), [search]);
@@ -90,23 +83,6 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
     [places],
   );
   const activeId = hoverId ?? selectedId;
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = keyword.trim();
-    if (!trimmed || !KAKAO_JS_KEY) return;
-    // 앞선 검색이 늦게 끝나도 마지막 검색 결과만 보여준다.
-    const id = ++requestId.current;
-    setSearch({ status: 'searching', keyword: trimmed });
-    setHoverId(null);
-    setSelectedId(null);
-    try {
-      const result = await searchPlaces(KAKAO_JS_KEY, trimmed);
-      if (requestId.current === id) setSearch({ status: 'done', keyword: trimmed, places: result });
-    } catch {
-      if (requestId.current === id) setSearch({ status: 'error', keyword: trimmed });
-    }
-  };
 
   // 지도에서 마커를 누르면 그 카드를 고르고 목록에서 보이게 한다.
   const selectFromMap = (id: number) => {
@@ -128,19 +104,19 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
       <Header />
 
       <div className="home-toolbar">
-        <form className="home-search" role="search" onSubmit={submit}>
-          <SearchIcon />
-          <input
-            type="search"
-            className="home-search__input"
-            placeholder="지역, 지하철역, 학교 검색"
-            aria-label="지역, 지하철역, 학교 검색"
-            enterKeyHint="search"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            disabled={!KAKAO_JS_KEY}
-          />
-        </form>
+        <PlaceSearch
+          className="home-search"
+          inputClassName="home-search__input"
+          onSearchState={(state) => {
+            setSearch(state);
+            setHoverId(null);
+            setSelectedId(null);
+          }}
+          onSelect={(place, index) => {
+            setSelectedId(index);
+            setFocus({ latitude: place.latitude, longitude: place.longitude });
+          }}
+        />
         <ConditionChips value={browse} onApply={(next) => setBrowse(next)} />
       </div>
 
@@ -230,6 +206,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
         <div className="home-layout__map">
           <MapView
             markers={markers}
+            focus={focus}
             activeId={activeId}
             onMarkerClick={selectFromMap}
             onMarkerHover={(id, hovering) => setHoverId(hovering ? id : null)}
@@ -239,24 +216,5 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
         </div>
       </main>
     </div>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="10" cy="10" r="7" />
-      <path d="m21 21-6-6" />
-    </svg>
   );
 }

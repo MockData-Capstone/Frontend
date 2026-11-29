@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
@@ -7,6 +7,7 @@ import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
 import MapView, { type MapMarker } from '../../components/Map';
+import PlaceSearch from '../../components/PlaceSearch';
 import { useToast } from '../../components/Toast/useToast';
 import VoteModal from '../../components/Vote';
 import { useChat } from '../../hooks/useChat';
@@ -15,7 +16,6 @@ import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
 import { acceptSuggestion, getSuggestions } from '../../lib/conditionApi';
-import { searchPlaces } from '../../lib/kakaoMap';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
@@ -29,8 +29,6 @@ import { useRecommendations } from './useRecommendations';
 import { useWorkspaceCandidates } from './useWorkspaceCandidates';
 import '../candidates/CandidateList.css';
 import './WorkspaceSearch.css';
-
-const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 
 export type GroupTab = 'chat' | 'candidates' | 'ai';
 
@@ -66,8 +64,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(focusId);
   const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [keyword, setKeyword] = useState('');
-  const [searchNote, setSearchNote] = useState<string | null>(null);
   const [modal, setModal] = useState<'vote' | 'compare' | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [later, setLater] = useState<Suggestion['type'][]>([]);
@@ -78,7 +74,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // CAND-03 삭제 확인창을 띄운 후보지
   const [removeTarget, setRemoveTarget] = useState<Candidate | null>(null);
   const [removing, setRemoving] = useState(false);
-  const searchId = useRef(0);
   const watching = useRef(false);
 
   const base = `/workspaces/${workspace.id}`;
@@ -134,22 +129,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const hover = (id: number, hovering: boolean) =>
     setActiveMarker((current) => (hovering ? id : current === id ? null : current));
 
-  const search = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = keyword.trim();
-    if (!trimmed || !KAKAO_JS_KEY) return;
-    const id = ++searchId.current;
-    setSearchNote(null);
-    try {
-      const [first] = await searchPlaces(KAKAO_JS_KEY, trimmed, 1);
-      if (searchId.current !== id) return;
-      if (first) setFocus({ latitude: first.latitude, longitude: first.longitude });
-      else setSearchNote('검색 결과가 없어요.');
-    } catch {
-      if (searchId.current === id) setSearchNote('검색하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    }
-  };
-
   const accept = async (type: Suggestion['type']) => {
     setAccepting(type);
     try {
@@ -203,19 +182,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   return (
     <div className="search-layout">
       <div className="search-toolbar">
-        <form className="search-toolbar__search" role="search" onSubmit={search}>
-          <SearchIcon />
-          <input
-            type="search"
-            className="search-toolbar__input"
-            placeholder="지역, 지하철역, 학교 검색"
-            aria-label="지역, 지하철역, 학교 검색"
-            enterKeyHint="search"
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            disabled={!KAKAO_JS_KEY}
-          />
-        </form>
+        <PlaceSearch
+          className="search-toolbar__search"
+          inputClassName="search-toolbar__input"
+          onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })}
+        />
         <ConditionChips
           value={conditions.current}
           disabled={!conditions.loaded}
@@ -228,11 +199,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             }
           }}
         />
-        {searchNote && (
-          <p className="search-toolbar__note" role="status">
-            {searchNote}
-          </p>
-        )}
       </div>
 
       <div className="search-layout__body">
@@ -509,25 +475,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
         />
       )}
     </div>
-  );
-}
-
-function SearchIcon() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="10" cy="10" r="7" />
-      <path d="m21 21-6-6" />
-    </svg>
   );
 }
 

@@ -64,18 +64,17 @@ function regionSearch(keyword: string): Promise<kakao.maps.services.AddressSearc
   });
 }
 
-// 카카오 지역·장소 검색. 지역 → 지하철역·학교 순으로 보여주고, 그런 결과가 하나도 없을 때만(공원·건물 이름 등)
-// 일반 장소 결과를 그대로 보여준다. 결과가 없으면 빈 배열, 두 검색이 모두 실패하면 reject.
+// 지역과 지하철역·학교를 먼저 보여주고 같은 검색어로 찾은 일반 장소도 이어서 보여준다.
 // 클라이언트에서 카카오맵 JS SDK를 직접 부르는 건 허용된 범위다(README "카카오맵 JS SDK").
 export async function searchPlaces(appKey: string, keyword: string, size = 10): Promise<PlaceResult[]> {
   await loadKakaoMaps(appKey);
   const [regionsResult, placesResult] = await Promise.allSettled([regionSearch(keyword), keywordSearch(keyword)]);
-  if (regionsResult.status === 'rejected' && placesResult.status === 'rejected') throw placesResult.reason;
   const regions = regionsResult.status === 'fulfilled' ? regionsResult.value : [];
   const places = placesResult.status === 'fulfilled' ? placesResult.value : [];
+  if (placesResult.status === 'rejected' && regions.length === 0) throw placesResult.reason;
 
   const preferred = places.filter((item) => item.category_group_code in PREFERRED_CATEGORIES);
-  const shownPlaces = regions.length + preferred.length > 0 ? preferred : places;
+  const shownPlaces = [...preferred, ...places.filter((item) => !(item.category_group_code in PREFERRED_CATEGORIES))];
   return [
     ...regions.map((item) => ({
       id: `region:${item.address_name}`,
