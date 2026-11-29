@@ -234,6 +234,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
             onMarkerClick={selectFromMap}
             onMarkerHover={(id, hovering) => setHoverId(hovering ? id : null)}
             controls
+            autoHideLayerNotice
           />
         </div>
       </main>
