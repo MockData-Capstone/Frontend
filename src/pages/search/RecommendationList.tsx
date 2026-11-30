@@ -9,6 +9,8 @@ export default function RecommendationList({
   adding,
   onHover,
   onAdd,
+  dealsTargetId = null,
+  onLoadDeals,
 }: {
   items: Recommendation[];
   numbers: Map<number, string>;
@@ -17,6 +19,9 @@ export default function RecommendationList({
   adding: number[];
   onHover: (recommendationId: number, hovering: boolean) => void;
   onAdd: (recommendationId: number) => void;
+  // 집 정보(실거래가·매물 링크)를 보고 있는 추천 위치
+  dealsTargetId?: number | null;
+  onLoadDeals?: (recommendationId: number) => void;
 }) {
   return (
     <section className="recommendations" aria-labelledby="recommendations-title">
@@ -44,8 +49,22 @@ export default function RecommendationList({
                 <p className="recommendation-card__reason" title={item.reason}>
                   {item.reason}
                 </p>
-                {item.latitude === null && (
+                {item.latitude === null ? (
                   <p className="recommendation-card__note">위치를 찾지 못해 지도에는 표시하지 않았어요.</p>
+                ) : (
+                  item.radiusMeters !== null && (
+                    <p className="recommendation-card__note">지도에 반경 {item.radiusMeters}m 범위로 표시했어요.</p>
+                  )
+                )}
+                {onLoadDeals && item.latitude !== null && (
+                  <button
+                    type="button"
+                    className="button button--outline recommendation-card__deals"
+                    aria-pressed={dealsTargetId === item.recommendationId}
+                    onClick={() => onLoadDeals(item.recommendationId)}
+                  >
+                    {dealsTargetId === item.recommendationId ? '이 범위 집 정보 보는 중' : '이 범위 집 정보 가져오기'}
+                  </button>
                 )}
                 {item.addedAsCandidate ? (
                   <span className="recommendation-card__added">후보지에 추가됨</span>

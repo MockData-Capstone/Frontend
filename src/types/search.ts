@@ -22,9 +22,22 @@ export interface Analysis {
 }
 export interface Recommendation {
   recommendationId: number; placeName: string; latitude: number | null; longitude: number | null;
+  // 추천 범위 반경(m). 지도에 원으로 그린다. 반경이 없던 예전 추천은 null (핀만)
+  radiusMeters: number | null;
   reason: string; kakaoPlaceId: string | null; addedAsCandidate: boolean; candidateId: number | null;
 }
 export interface Recommendations { analysis: Analysis | null; items: Recommendation[] }
+// 추천 범위 안 전월세 실거래가 (국토교통부 신고 계약, 매물 아님). 금액은 만원, 면적은 ㎡
+export interface RentDealLink { site: string; siteName: string; url: string }
+export interface RentDeal {
+  type: string; name: string | null; address: string; deposit: number; monthlyRent: number;
+  area: number | null; floor: number | null; buildYear: number | null; contractDate: string;
+  latitude: number; longitude: number; matchesCondition: boolean; links: RentDealLink[];
+}
+export interface RentDeals {
+  // false면 서버에 실거래가 키가 없어 links만 온다
+  available: boolean; partial: boolean; from: string; to: string; links: RentDealLink[]; deals: RentDeal[];
+}
 export interface SavedCondition extends HouseCondition { lastModifiedBy: MemberProfile; updatedAt: string }
 export interface ConditionView { condition: SavedCondition | null; draft: HouseCondition | null }
 export interface Suggestion {

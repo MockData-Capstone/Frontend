@@ -15,6 +15,7 @@ after(() => server.close());
 const format = await server.ssrLoadModule('/src/lib/conditionFormat.ts');
 const { convertArea } = await server.ssrLoadModule('/src/lib/area.ts');
 const time = await server.ssrLoadModule('/src/lib/time.ts');
+const rentDeal = await server.ssrLoadModule('/src/lib/rentDealApi.ts');
 
 const empty = {
   depositMin: null, depositMax: null, monthlyRentMin: null, monthlyRentMax: null,
@@ -91,4 +92,13 @@ test('candidates are numbered 1, 2, 3 and unsaved AI picks continue after them',
   assert.deepEqual([...numbers.entries()], [[1, '3'], [2, '2'], [3, '4']]);
   // 후보지가 없으면 추천은 1부터
   assert.deepEqual([...recommendationNumbers([rec(5, false)], []).values()], ['1']);
+});
+
+test('rent deal labels: 월세·전세 금액, 지도 점 글자, 유형·면적·층·계약월', () => {
+  assert.equal(rentDeal.dealPrice({ deposit: 1000, monthlyRent: 45 }), '보증금 1,000만 / 월세 45만');
+  assert.equal(rentDeal.dealPrice({ deposit: 15000, monthlyRent: 0 }), '전세 1억 5,000만');
+  assert.equal(rentDeal.dealDotLabel({ monthlyRent: 45 }), '45');
+  assert.equal(rentDeal.dealDotLabel({ monthlyRent: 0 }), '전');
+  assert.equal(rentDeal.dealMeta({ type: '연립다세대', area: 29.97, floor: 3, contractDate: '2026-10-05' }), '연립다세대 · 30㎡ · 3층 · 2026.10 계약');
+  assert.equal(rentDeal.dealMeta({ type: '오피스텔', area: null, floor: -1, contractDate: '2026-09-01' }), '오피스텔 · 지하 1층 · 2026.09 계약');
 });
