@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
-import { badgeLetter } from '../../pages/candidates/format';
+import { badgeNumber } from '../../pages/candidates/format';
 import LoadState from '../LoadState';
 import { useVotes } from './useVotes';
 import './Vote.css';
@@ -48,7 +48,7 @@ export default function VoteModal({ onClose }: { onClose: () => void }) {
             {results.map((result, index) => (
               <li key={result.candidateId} className="vote-modal__candidate">
                 <div className="vote-modal__candidate-heading">
-                  <span className="vote-modal__badge">{badgeLetter(index)}</span>
+                  <span className="vote-modal__badge">{badgeNumber(index)}</span>
                   <h3>{result.candidateName}</h3>
                   {result.split && <span className="vote-modal__split">의견이 갈림</span>}
                 </div>

@@ -11,7 +11,7 @@ import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
 import { getMyWorkspaces } from '../lib/workspaceApi';
 import type { HouseCondition } from '../types/search';
-import { badgeLetter } from './candidates/format';
+import { badgeNumber } from './candidates/format';
 import './Home.css';
 
 const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
@@ -71,12 +71,12 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
   const listRef = useRef<HTMLUListElement>(null);
 
   const places = useMemo(() => (search.status === 'done' ? search.places : []), [search]);
-  // 마커 id는 목록 순서(0, 1, 2 …)이고 머리글자는 카드와 같은 A, B, C …
+  // 마커 id는 목록 순서(0, 1, 2 …)이고 번호는 카드와 같은 1, 2, 3 …
   const markers = useMemo<MapMarker[]>(
     () =>
       places.map((place, i) => ({
         id: i,
-        label: badgeLetter(i),
+        label: badgeNumber(i),
         name: place.name,
         latitude: place.latitude,
         longitude: place.longitude,
@@ -160,7 +160,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
                       onBlur={() => setHoverId(null)}
                     >
                       <span className="home-card__badge" aria-hidden="true">
-                        {badgeLetter(i)}
+                        {badgeNumber(i)}
                       </span>
                       <span className="home-card__body">
                         <span className="home-card__name">{place.name}</span>

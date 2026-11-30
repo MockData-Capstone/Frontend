@@ -22,7 +22,7 @@ import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { Suggestion } from '../../types/search';
-import { badgeLetter, slopeSummary, toMarkers } from '../candidates/format';
+import { badgeNumber, slopeSummary, toMarkers } from '../candidates/format';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -323,7 +323,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                             onBlur={() => hover(c.candidateId, false)}
                           >
                             <span className={`letter-badge${activeMarker === c.candidateId ? ' letter-badge--outline' : ''}`}>
-                              {badgeLetter(i)}
+                              {badgeNumber(i)}
                             </span>
                             <span className="candidate-card__body">
                               <span className="candidate-card__name">{c.name}</span>
@@ -447,7 +447,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                   aria-pressed={isChosen}
                                   onClick={() => setSelected(c.candidateId)}
                                 >
-                                  <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeLetter(i)}</span>
+                                  <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
                                   <span className="saved-card__text">
                                     <span className="saved-card__name">{c.name}</span>
                                     <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
@@ -490,7 +490,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       {modal === 'compare' && <ComparisonModal onClose={() => setModal(null)} />}
       <RemoveCandidateDialog
         candidate={removeTarget}
-        letter={badgeLetter(Math.max(0, (candidates ?? []).findIndex((c) => c.candidateId === removeTarget?.candidateId)))}
+        number={badgeNumber(Math.max(0, (candidates ?? []).findIndex((c) => c.candidateId === removeTarget?.candidateId)))}
         busy={removing}
         onConfirm={() => void remove()}
         onClose={() => setRemoveTarget(null)}

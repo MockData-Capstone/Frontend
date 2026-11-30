@@ -76,15 +76,15 @@ export function vehicleSummary(vehicle: VehicleInfo | null): string {
   return vehicle ? `차량 진입 ${vehicleLabel(vehicle.access)}` : '차량 진입 정보 없음';
 }
 
-// 배지 글자는 목록 순서대로 A, B, C … (백엔드는 추가한 순서로 준다)
-export function badgeLetter(index: number): string {
-  return String.fromCharCode(65 + (index % 26));
+// 후보지 번호는 목록 순서대로 1, 2, 3 … (백엔드는 추가한 순서로 준다)
+export function badgeNumber(index: number): string {
+  return String(index + 1);
 }
 
 export function toMarkers(candidates: Candidate[]): MapMarker[] {
   return candidates.map((c, i) => ({
     id: c.candidateId,
-    label: badgeLetter(i),
+    label: badgeNumber(i),
     name: c.name,
     latitude: c.latitude,
     longitude: c.longitude,
