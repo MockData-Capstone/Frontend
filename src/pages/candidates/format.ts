@@ -8,6 +8,7 @@ import type {
   VehicleAccess,
   VehicleInfo,
 } from '../../types';
+import type { Recommendation } from '../../types/search';
 
 // 경사 등급 명칭은 PRD 4장, 진입성 판정 명칭은 기능명세서 LOC-02를 따른다.
 export function gradeLabel(grade: SlopeGrade): string {
@@ -76,15 +77,27 @@ export function vehicleSummary(vehicle: VehicleInfo | null): string {
   return vehicle ? `차량 진입 ${vehicleLabel(vehicle.access)}` : '차량 진입 정보 없음';
 }
 
-// 배지 글자는 목록 순서대로 A, B, C … (백엔드는 추가한 순서로 준다)
-export function badgeLetter(index: number): string {
-  return String.fromCharCode(65 + (index % 26));
+// 후보지 번호는 목록 순서대로 1, 2, 3 … (백엔드는 추가한 순서로 준다)
+export function badgeNumber(index: number): string {
+  return String(index + 1);
+}
+
+// AI 추천 위치 번호. 후보지로 추가한 곳은 그 후보지 번호를 쓰고, 아직 추가하지 않은 곳은 후보지 다음 번호부터 이어서 센다.
+// 지도 마커·ZIPFIT AI 목록·분석 완료 창이 같은 번호를 쓰도록 한곳에서 정한다 (후보지와 추천은 색으로만 구분).
+export function recommendationNumbers(items: Recommendation[], candidates: Candidate[]): Map<number, string> {
+  const numbers = new Map<number, string>();
+  let next = candidates.length;
+  for (const item of items) {
+    const index = item.addedAsCandidate ? candidates.findIndex((c) => c.candidateId === item.candidateId) : -1;
+    numbers.set(item.recommendationId, index >= 0 ? badgeNumber(index) : badgeNumber(next++));
+  }
+  return numbers;
 }
 
 export function toMarkers(candidates: Candidate[]): MapMarker[] {
   return candidates.map((c, i) => ({
     id: c.candidateId,
-    label: badgeLetter(i),
+    label: badgeNumber(i),
     name: c.name,
     latitude: c.latitude,
     longitude: c.longitude,

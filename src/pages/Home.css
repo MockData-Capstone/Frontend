@@ -106,7 +106,7 @@
   border-color: var(--success);
 }
 
-/* 지도 마커와 같은 머리글자 배지 (후보지 카드와 같은 모양) */
+/* 지도 마커와 같은 번호 배지 (후보지 카드와 같은 모양) */
 .home-card__badge {
   display: inline-flex;
   flex: none;
