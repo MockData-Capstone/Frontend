@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useWorkspaceSocket } from '../../app/providers/useWorkspaceSocket';
+import paperIcon from '../../assets/rps-paper.svg';
+import rockIcon from '../../assets/rps-rock.svg';
+import scissorsIcon from '../../assets/rps-scissors.svg';
 import { getErrorMessage } from '../../lib/authApi';
 import { parseInstant } from '../../lib/time';
 import { serverNow } from '../../lib/websocket';
@@ -9,6 +12,11 @@ import { HANDS, handLabel, roundSummary, visitorRuleLabel } from './format';
 
 // Backend game.round-timeout 기본값. 막대 길이에만 쓰고, 마감 판단은 서버가 한다.
 const ROUND_MS = 10_000;
+const HAND_ICONS: Record<Hand, string> = {
+  SCISSORS: scissorsIcon,
+  ROCK: rockIcon,
+  PAPER: paperIcon,
+};
 
 // 20 가위바위보 (GAME-02). 카드를 누르면 바로 내고(라운드당 한 번, 바꿀 수 없음), 전원이 내거나 마감이 지나면
 // 서버가 판정해 모두에게 알린다. [결과 확인]은 방문자가 정해지면 켜지고 22로 간다.
@@ -183,7 +191,7 @@ export default function RockPaperScissors({
                 disabled={!canChoose}
                 aria-pressed={myHand === hand}
               >
-                <HandIcon hand={hand} />
+                <img src={HAND_ICONS[hand]} alt="" width={40} height={40} />
                 <span>{handLabel(hand)}</span>
               </button>
             ))}
@@ -246,49 +254,4 @@ function useRemainingMs(deadline: string | null): number {
 
   if (!deadline) return 0;
   return Math.min(ROUND_MS, Math.max(0, parseInstant(deadline) - now));
-}
-
-// 시안의 선 아이콘 (가위·바위·보)
-function HandIcon({ hand }: { hand: Hand }) {
-  const props = {
-    width: 32,
-    height: 32,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.6,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    'aria-hidden': true,
-  } as const;
-
-  switch (hand) {
-    case 'SCISSORS':
-      return (
-        <svg {...props}>
-          <circle cx="6" cy="6" r="3" />
-          <circle cx="6" cy="18" r="3" />
-          <path d="M8.12 8.12 12 12" />
-          <path d="M20 4 8.12 15.88" />
-          <path d="M14.8 14.8 20 20" />
-        </svg>
-      );
-    case 'ROCK':
-      return (
-        <svg {...props}>
-          <path d="M5 11V8.5A2.5 2.5 0 0 1 7.5 6h9A2.5 2.5 0 0 1 19 8.5V11" />
-          <path d="M4 11h16" />
-          <path d="M5 11v3a6 6 0 0 0 6 6h2a6 6 0 0 0 6-6v-3" />
-          <path d="M9.5 6v5M14.5 6v5" />
-        </svg>
-      );
-    case 'PAPER':
-      return (
-        <svg {...props}>
-          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
-          <path d="M14 2v4a2 2 0 0 0 2 2h4" />
-          <path d="M10 9H8M16 13H8M16 17H8" />
-        </svg>
-      );
-  }
 }
