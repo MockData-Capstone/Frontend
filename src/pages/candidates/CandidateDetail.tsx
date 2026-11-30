@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages, useWorkspaceReconnect } from '../../app/providers/useWorkspaceSocket';
+import HeaderSearch from '../../components/HeaderSearch';
 import MapView, { type RoadviewTarget } from '../../components/Map';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
@@ -12,12 +15,15 @@ import {
   removeCandidate,
   renameCandidate,
 } from '../../lib/candidateApi';
-import { vehicleVerdict } from '../../lib/roadview';
+import { vehicleBasis, vehicleVerdict } from '../../lib/roadview';
 import type { Candidate, CandidateRemovedData } from '../../types';
 import {
   badgeLetter,
+  formatMeters,
   formatPercent,
   gradeLabel,
+  noiseLabel,
+  sunlightLabel,
   toMarkers,
   vehicleLabel,
 } from './format';
@@ -52,6 +58,9 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [roadviewAt, setRoadviewAt] = useState<RoadviewTarget | null>(null);
   const [roadviewOpen, setRoadviewOpen] = useState(false);
+  // 상단바 장소 검색으로 고른 곳 (지도를 옮긴다)
+  const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const searchSlot = useHeaderSearchSlot();
 
   useEffect(() => {
     let cancelled = false;
@@ -155,9 +164,11 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const { slope, vehicleAccess } = candidate.location;
+  const { slope, vehicleAccess, sunlight = null, noise = null } = candidate.location;
   const roadviewState = roadviewStates[candidate.candidateId] ?? 'checking';
   const verdict = vehicleVerdict(vehicleAccess, roadviewState);
+  const basis = vehicleBasis(verdict);
+  const alleyWidth = vehicleAccess?.widthMeters ?? null;
   // 로드뷰 단추는 열고 닫기를 오간다. 열 때는 후보지 쪽을 바라보게 연다.
   const toggleRoadview = () =>
     setRoadviewAt(
@@ -243,12 +254,18 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
       {actionError && <p className="candidate-detail__error">{actionError}</p>}
 
+      {searchSlot &&
+        createPortal(
+          <HeaderSearch onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })} />,
+          searchSlot,
+        )}
       <div className="candidate-detail__columns">
         <section>
           <div className="candidate-detail__map">
             <MapView
               markers={markers}
               activeId={candidate.candidateId}
+              focus={focus}
               onMarkerClick={(id) => {
                 if (id !== candidate.candidateId) navigate(`${listPath}/${id}`);
               }}
@@ -310,28 +327,66 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             )}
 
             <h3 className="candidate-detail__section-title">차량 진입</h3>
-            <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
-              {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
-            </p>
-            <ol className="vehicle-steps">
-              <li className={verdict.stage === 'ROADVIEW' ? 'is-decisive' : undefined}>
-                <span className="vehicle-steps__label">1차 · 로드뷰</span>
-                <span className="vehicle-steps__text">{verdict.roadview}</span>
-                {roadviewState === 'found' && (
-                  <button type="button" className="vehicle-steps__link" onClick={toggleRoadview}>
-                    {roadviewOpen ? '로드뷰 닫기' : '로드뷰로 길 보기'}
-                  </button>
+            <div className="candidate-detail__numbers">
+              <div>
+                <p className="candidate-detail__number-label">판정</p>
+                <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
+                  {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
+                </p>
+                {basis && <p className="candidate-detail__basis">{basis}</p>}
+              </div>
+              <div>
+                <p className="candidate-detail__number-label">골목 폭</p>
+                <p className="candidate-detail__number">{alleyWidth !== null ? formatMeters(alleyWidth) : '—'}</p>
+                <p className="candidate-detail__basis">
+                  {alleyWidth !== null ? '큰길에서 가장 좁은 곳' : '건물 자료 밖이라 계산 못 함'}
+                </p>
+              </div>
+            </div>
+            {verdict.stage !== 'VLM' && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
+
+            {/* LOC-04 일조·소음: 백엔드가 추정해 둔 값 (항상 추정치) */}
+            <h3 className="candidate-detail__section-title">일조 · 소음</h3>
+            <div className="candidate-detail__numbers">
+              <div>
+                <p className="candidate-detail__number-label">일조 (동지 기준)</p>
+                {sunlight ? (
+                  <>
+                    <p className={`candidate-detail__level is-sun-${sunlight.grade.toLowerCase()}`}>
+                      {sunlightLabel(sunlight.grade)}
+                    </p>
+                    <p className="candidate-detail__basis">{sunlight.message}</p>
+                  </>
+                ) : (
+                  <p className="candidate-detail__empty">정보 없음</p>
                 )}
-              </li>
-              <li className={verdict.stage === 'VLM' ? 'is-decisive' : undefined}>
-                <span className="vehicle-steps__label">2차 · 불법 주정차(VLM)</span>
-                <span className="vehicle-steps__text">{verdict.vlm}</span>
-              </li>
-            </ol>
-            {(verdict.stage !== 'VLM' || vehicleAccess?.estimated) && (
-              <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>
+              </div>
+              <div>
+                <p className="candidate-detail__number-label">소음 위험</p>
+                {noise ? (
+                  <>
+                    <p className={`candidate-detail__level is-noise-${noise.grade.toLowerCase()}`}>
+                      {noiseLabel(noise.grade)}
+                    </p>
+                    <p className="candidate-detail__basis">
+                      {noise.warnings.length > 0 ? `주의할 곳 ${noise.warnings.length}곳` : '주변에 큰 소음원 없음'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="candidate-detail__empty">정보 없음</p>
+                )}
+              </div>
+            </div>
+            {noise && noise.warnings.length > 0 && (
+              <ul className="candidate-detail__warnings">
+                {noise.warnings.map((w) => (
+                  <li key={`${w.source}-${w.name ?? w.count}`} className={`is-${w.level.toLowerCase()}`}>
+                    {w.message}
+                  </li>
+                ))}
+              </ul>
             )}
-            <p className="candidate-detail__note">일조·소음은 준비 중이에요.</p>
+            {(sunlight || noise) && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
 
             <div className="candidate-detail__card-actions">
               <button
