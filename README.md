@@ -96,7 +96,7 @@ npm run preview    # 빌드 결과 로컬 미리보기
 
 ### 배포
 
-`main`에 CI(lint·단위 테스트·빌드)를 통과한 커밋이 올라오면 서버가 2분 안에 빌드해 `https://zipfit.duckdns.org`에 올린다. 기능은 `develop`에 모으고 배포할 때 `develop` → `main` PR을 머지한다. 같은 주소에서 API를 부르므로 배포 빌드는 `VITE_API_BASE_URL`을 비운다. 자세한 내용은 [Backend `deploy/README.md`](https://github.com/MockData-Capstone/Backend/blob/main/deploy/README.md) 6장.
+`main`에 CI(lint·단위 테스트·빌드)를 통과한 커밋이 올라오면 서버가 2분 안에 빌드해 `https://zipfitland.com`에 올린다. 기능은 `develop`에 모으고 배포할 때 `develop` → `main` PR을 머지한다. 같은 주소에서 API를 부르므로 배포 빌드는 `VITE_API_BASE_URL`을 비운다. 자세한 내용은 [Backend `deploy/README.md`](https://github.com/MockData-Capstone/Backend/blob/main/deploy/README.md) 6장.
 
 ### 로그인 유지
 
@@ -192,7 +192,7 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 | `CMP` 비교 · `VOTE` 투표 | 그룹 홈 [후보지 비교], [투표하기] | `components/Comparison`, `components/Vote` |
 | `COND`, `REC-03`, `LINK` 조건 확정·매물 검색 | `/workspaces/:id/conditions` | `pages/Conditions` |
 | `GAME` 미니게임 | `/workspaces/:id/minigame`, `/minigame/:gameId` | `pages/minigame` (룰렛·가위바위보·결과) |
-| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/broadcast` (방문자), `/workspaces/:id/tour` (시청자) | `pages/tour/TourVisitor`, `TourViewer`, `lib/webrtc.ts` |
+| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/broadcast` (방문자), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourVisitor`, `TourViewer`, `TourRecordings`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
 | `NOTI` 알림 | 상단바 | `components/Notification` |
 
 ---
