@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/providers/useAuth';
 import { useWorkspace } from '../app/providers/useWorkspace';
@@ -20,7 +20,7 @@ type Pending =
   | { kind: 'leave' | 'delete' };
 
 // 11 Workspace 설정 · 멤버 (UI v0.4.3, WS-03·04, MEM-01·03~06)
-// 왼쪽: 그룹 정보 수정 / 초대·권한(초대 링크 관리, 호스트 위임) / 그룹 나가기·삭제
+// 왼쪽: 그룹 정보 수정 / 초대·권한(초대 링크 관리) / 그룹 나가기·삭제
 // 오른쪽: 멤버 목록 — 호스트는 멤버마다 [호스트 넘기기]·[내보내기]
 export default function WorkspaceSettings() {
   const { workspace } = useWorkspace();
@@ -41,7 +41,6 @@ export default function WorkspaceSettings() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const membersRef = useRef<HTMLElement>(null);
 
   const loadMembers = useCallback(() => {
     getMembers(workspace.id)
@@ -237,22 +236,13 @@ export default function WorkspaceSettings() {
                 </div>
               </div>
             )}
-            {isHost && (
-              <button
-                type="button"
-                className="button button--outline button--block"
-                onClick={() => membersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              >
-                호스트 위임
-              </button>
-            )}
           </div>
 
           <hr className="settings-card__divider" />
           <h2 className="card__subtitle">그룹 나가기 · 삭제</h2>
           {isHost ? (
             <>
-              <p className="settings-card__desc">호스트는 권한을 넘긴 후 그룹에서 나갈 수 있어요.</p>
+              <p className="settings-card__desc">멤버 목록에서 다른 멤버에게 호스트를 넘긴 뒤 그룹에서 나갈 수 있어요.</p>
               <button
                 type="button"
                 className="button button--outline-danger button--block"
@@ -275,7 +265,7 @@ export default function WorkspaceSettings() {
           )}
         </section>
 
-        <section ref={membersRef} className="card settings-card" aria-labelledby="members-title">
+        <section className="card settings-card" aria-labelledby="members-title">
           <h2 id="members-title" className="card__title">
             멤버 {members?.length ?? workspace.memberCount}명
           </h2>
