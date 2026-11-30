@@ -22,7 +22,7 @@ import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { Suggestion } from '../../types/search';
-import { badgeNumber, slopeSummary, toMarkers } from '../candidates/format';
+import { badgeNumber, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -107,16 +107,18 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     }
   });
 
+  // 후보지 1, 2, 3 … 다음 번호부터 아직 추가하지 않은 추천 위치 번호 (후보지와 추천은 마커 색으로만 구분)
+  const recommendationNumber = useMemo(() => recommendationNumbers(items, candidates ?? []), [items, candidates]);
   const markers = useMemo<MapMarker[]>(
     () => [
       ...toMarkers(candidates ?? []),
       // 후보지로 추가한 추천 위치는 후보지 마커로 보이니 따로 그리지 않는다.
-      ...items.flatMap((item, i): MapMarker[] =>
+      ...items.flatMap((item): MapMarker[] =>
         !item.addedAsCandidate && item.latitude !== null && item.longitude !== null
           ? [
               {
                 id: -item.recommendationId,
-                label: String(i + 1),
+                label: recommendationNumber.get(item.recommendationId) ?? '',
                 name: item.placeName,
                 latitude: item.latitude,
                 longitude: item.longitude,
@@ -126,7 +128,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           : [],
       ),
     ],
-    [candidates, items],
+    [candidates, items, recommendationNumber],
   );
 
   // 떠날 때는 지금 강조된 게 자기일 때만 지운다
@@ -275,6 +277,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               <AiFeed
                 analysis={analysis}
                 items={items}
+                numbers={recommendationNumber}
                 suggestions={visibleSuggestions}
                 hasChat={hasChat}
                 inProgress={inProgress}
@@ -499,6 +502,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
         <AnalysisDoneDialog
           conditions={analysis.conditions}
           items={items}
+          numbers={recommendationNumber}
           onShow={() => {
             setDoneOpen(false);
             navigate(`${base}/search?tab=ai`);

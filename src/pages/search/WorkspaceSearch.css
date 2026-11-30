@@ -294,7 +294,12 @@
   font-weight: 700;
   color: #fff;
   background: var(--accent);
-  border-radius: 999px;
+  border-radius: 5px;
+}
+
+/* 후보지로 추가한 추천은 후보지 번호 색 */
+.recommendation-card__badge.is-candidate {
+  background: var(--danger);
 }
 
 .recommendation-card__body {
