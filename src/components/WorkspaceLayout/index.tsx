@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
+import { HeaderSearchSlotContext } from '../../app/providers/HeaderSearchSlotContext';
 import { WorkspaceProvider } from '../../app/providers/WorkspaceProvider';
 import { WorkspaceSocketProvider } from '../../app/providers/WorkspaceSocketProvider';
 import { useWorkspaceMessages, useWorkspaceSocket } from '../../app/providers/useWorkspaceSocket';
@@ -31,6 +32,8 @@ function WorkspaceShell({ workspaceId }: { workspaceId: number }) {
   const validId = Number.isInteger(workspaceId) && workspaceId > 0;
   const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 상단바 [집보기] 오른쪽 검색 자리 (함께 찾기 화면이 장소 검색을 그린다)
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!validId) return;
@@ -73,11 +76,13 @@ function WorkspaceShell({ workspaceId }: { workspaceId: number }) {
           onRejected={() => navigate('/workspaces', { replace: true })}
         >
           {/* 헤더도 그룹 연결 안에 둔다 — 상단바 아래 끊김 안내 띠가 그룹 연결 상태를 받는다. */}
-          <WorkspaceHeader workspace={workspace} />
+          <WorkspaceHeader workspace={workspace} searchSlotRef={setSearchSlot} />
           <WorkspaceDetailSync workspaceId={workspace.id} onChange={setWorkspace} />
           <GameStartRedirect workspaceId={workspace.id} />
           <main className="workspace-layout__main">
-            <Outlet />
+            <HeaderSearchSlotContext value={searchSlot}>
+              <Outlet />
+            </HeaderSearchSlotContext>
           </main>
         </WorkspaceSocketProvider>
       </WorkspaceProvider>
