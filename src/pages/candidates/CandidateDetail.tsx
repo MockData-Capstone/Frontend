@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages, useWorkspaceReconnect } from '../../app/providers/useWorkspaceSocket';
+import HeaderSearch from '../../components/HeaderSearch';
 import MapView, { type RoadviewTarget } from '../../components/Map';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
@@ -55,6 +58,9 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [roadviewAt, setRoadviewAt] = useState<RoadviewTarget | null>(null);
   const [roadviewOpen, setRoadviewOpen] = useState(false);
+  // 상단바 장소 검색으로 고른 곳 (지도를 옮긴다)
+  const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const searchSlot = useHeaderSearchSlot();
 
   useEffect(() => {
     let cancelled = false;
@@ -248,12 +254,18 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
       {actionError && <p className="candidate-detail__error">{actionError}</p>}
 
+      {searchSlot &&
+        createPortal(
+          <HeaderSearch onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })} />,
+          searchSlot,
+        )}
       <div className="candidate-detail__columns">
         <section>
           <div className="candidate-detail__map">
             <MapView
               markers={markers}
               activeId={candidate.candidateId}
+              focus={focus}
               onMarkerClick={(id) => {
                 if (id !== candidate.candidateId) navigate(`${listPath}/${id}`);
               }}

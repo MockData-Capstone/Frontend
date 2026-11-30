@@ -25,7 +25,7 @@ export default function WorkspaceHeader({
   return (
     <>
       <header className="site-header">
-        <div className="workspace-header__start">
+        <div className="site-header__start">
           <nav className="site-header__nav">
             <NavLink
               to={`/workspaces/${workspace.id}/search`}
@@ -52,7 +52,7 @@ export default function WorkspaceHeader({
               집보기
             </NavLink>
           </nav>
-          <div ref={searchSlotRef} className="workspace-header__search" />
+          <div ref={searchSlotRef} className="site-header__search" />
         </div>
 
         {/* 그룹 안에서는 로고도 그룹 홈(함께 찾기 · 왼쪽에 그룹 대화)으로 간다. 동네 찾기(/)는 그룹 밖 화면이다. */}

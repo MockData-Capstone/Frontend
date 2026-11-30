@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlaceResult } from '../../lib/kakaoMap';
-import PlaceSearch from '../PlaceSearch';
+import PlaceSearch, { type PlaceSearchState } from '../PlaceSearch';
 import './HeaderSearch.css';
 
 // 상단바 장소 검색. 평소에는 돋보기 단추 하나, 누르면 오른쪽으로 펼쳐져 검색창이 된다.
 // 비운 채로 다른 곳을 누르거나 Esc, × 단추로 다시 접는다. 고른 장소 이름이 남아 있으면 펼친 채로 둔다.
-export default function HeaderSearch({ onSelect }: { onSelect: (place: PlaceResult) => void }) {
+export default function HeaderSearch({
+  onSelect,
+  onSearchState,
+}: {
+  onSelect: (place: PlaceResult, index: number) => void;
+  onSearchState?: (state: PlaceSearchState) => void;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -41,7 +47,8 @@ export default function HeaderSearch({ onSelect }: { onSelect: (place: PlaceResu
             autoFocus
             className="header-search__form"
             inputClassName="header-search__input"
-            onSelect={(place) => onSelect(place)}
+            onSelect={onSelect}
+            onSearchState={onSearchState}
           />
           <button type="button" className="header-search__close" aria-label="검색 닫기" title="검색 닫기" onClick={collapse}>
             ×

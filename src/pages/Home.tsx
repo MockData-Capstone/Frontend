@@ -4,7 +4,8 @@ import { useAuth } from '../app/providers/useAuth';
 import ConditionChips from '../components/ConditionChips';
 import Header from '../components/Header';
 import MapView, { type MapMarker } from '../components/Map';
-import PlaceSearch, { type PlaceSearchState } from '../components/PlaceSearch';
+import HeaderSearch from '../components/HeaderSearch';
+import type { PlaceSearchState } from '../components/PlaceSearch';
 import PolicyFooter from '../components/PolicyFooter';
 import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
@@ -17,7 +18,7 @@ const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 
 // 메인(동네 찾기). 흐름도 v0.4 "01 첫 화면 · 지도 열람"과 "01-D 로그인 후 지도 메인" —
 // 로그인 전에도 지도와 장소 검색을 쓸 수 있고, 아래 버튼만 로그인 여부에 따라 바뀐다.
-// 1단계(지금): 검색창, 카카오 지도(지도·확대·축소), 검색 결과 목록, [로그인하고 함께 찾기]·[내 그룹에서 함께 찾기].
+// 1단계(지금): 상단바 장소 검색(돋보기 단추), 카카오 지도(지도·확대·축소), 검색 결과 목록, [로그인하고 함께 찾기]·[내 그룹에서 함께 찾기].
 // 조건 칩(월세·보증금·방 구조·면적·차량 진입)은 둘러볼 때 기준으로만 쓰고(그룹 조건은 그룹 안에서 함께 정한다),
 // 지도는 [지도|경사도|로드뷰]를 바꿔 볼 수 있다.
 export default function Home() {
@@ -101,24 +102,21 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
 
   return (
     <div className="page page--home">
-      <Header />
-
-      <div className="home-toolbar">
-        <PlaceSearch
-          className="home-search"
-          inputClassName="home-search__input"
-          onSearchState={(state) => {
-            setSearch(state);
-            setHoverId(null);
-            setSelectedId(null);
-          }}
-          onSelect={(place, index) => {
-            setSelectedId(index);
-            setFocus({ latitude: place.latitude, longitude: place.longitude });
-          }}
-        />
-        <ConditionChips value={browse} onApply={(next) => setBrowse(next)} />
-      </div>
+      <Header
+        search={
+          <HeaderSearch
+            onSearchState={(state) => {
+              setSearch(state);
+              setHoverId(null);
+              setSelectedId(null);
+            }}
+            onSelect={(place, index) => {
+              setSelectedId(index);
+              setFocus({ latitude: place.latitude, longitude: place.longitude });
+            }}
+          />
+        }
+      />
 
       <main className="home-layout">
         <aside className="home-panel" aria-labelledby="home-panel-title">
@@ -138,7 +136,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
                   : '지금은 지도 검색을 쓸 수 없어요.'}
               </p>
             ) : search.status === 'idle' ? (
-              <p className="home-panel__hint">검색하면 지도에 위치를 표시해요.</p>
+              <p className="home-panel__hint">위쪽 돋보기 단추를 눌러 검색하면 지도에 위치를 표시해요.</p>
             ) : search.status === 'searching' ? (
               <p className="home-panel__hint">검색하는 중...</p>
             ) : search.status === 'error' ? (
@@ -203,16 +201,21 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
           </div>
         </aside>
 
-        <div className="home-layout__map">
-          <MapView
-            markers={markers}
-            focus={focus}
-            activeId={activeId}
-            onMarkerClick={selectFromMap}
-            onMarkerHover={(id, hovering) => setHoverId(hovering ? id : null)}
-            controls
-            autoHideLayerNotice
-          />
+        <div className="home-layout__main">
+          <div className="home-toolbar">
+            <ConditionChips value={browse} onApply={(next) => setBrowse(next)} />
+          </div>
+          <div className="home-layout__map">
+            <MapView
+              markers={markers}
+              focus={focus}
+              activeId={activeId}
+              onMarkerClick={selectFromMap}
+              onMarkerHover={(id, hovering) => setHoverId(hovering ? id : null)}
+              controls
+              autoHideLayerNotice
+            />
+          </div>
         </div>
       </main>
     </div>
