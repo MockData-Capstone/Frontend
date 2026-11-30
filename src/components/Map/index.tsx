@@ -306,12 +306,23 @@ function KakaoMapView({
     pinEl.setAttribute('aria-hidden', 'true');
     const pin = new kakao.maps.CustomOverlay({ position: requested, content: pinEl, zIndex: 4 });
     let cancelled = false;
+    let attached = false;
+    let frame = 0;
 
-    const syncPin = () => {
-      const position = viewer.getPosition();
-      pin.setMap(map);
-      pin.setPosition(position);
+    const drawPin = () => {
+      frame = 0;
+      if (cancelled) return;
+      // 지도에는 처음 한 번만 붙이고, 그 뒤로는 자리·방향만 바꾼다.
+      if (!attached) {
+        pin.setMap(map);
+        attached = true;
+      }
+      pin.setPosition(viewer.getPosition());
       pinEl.style.setProperty('--pan', `${viewer.getViewpoint().pan}deg`);
+    };
+    // 카카오 로드뷰는 시점을 한 번 바꿔도 viewpoint_changed를 여러 번(실측 4번) 보내므로 한 프레임에 한 번만 그린다.
+    const syncPin = () => {
+      if (!frame) frame = requestAnimationFrame(drawPin);
     };
     const onInit = () => {
       if (cancelled) return;
@@ -321,7 +332,7 @@ function KakaoMapView({
       if (roadview.name) {
         viewer.setViewpoint({ pan: bearingDegrees(here, roadview), tilt: 0, zoom: 0 });
       }
-      syncPin();
+      drawPin();
       reveal(position);
     };
     kakao.maps.event.addListener(viewer, 'init', onInit);
@@ -336,6 +347,7 @@ function KakaoMapView({
           setStatus({ kind: 'none' });
           pinEl.classList.add('is-none');
           pin.setMap(map);
+          attached = true;
           reveal(requested);
           return;
         }
@@ -348,6 +360,7 @@ function KakaoMapView({
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
       kakao.maps.event.removeListener(viewer, 'init', onInit);
       kakao.maps.event.removeListener(viewer, 'position_changed', syncPin);
       kakao.maps.event.removeListener(viewer, 'viewpoint_changed', syncPin);
