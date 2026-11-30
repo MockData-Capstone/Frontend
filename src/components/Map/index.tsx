@@ -26,6 +26,24 @@ export interface MapMarker {
   tone?: 'muted';
 }
 
+// 추천 범위 (반경 radiusMeters의 원). id는 같은 자리 마커의 id와 맞춰 강조를 함께 받는다.
+export interface MapArea {
+  id: number;
+  latitude: number;
+  longitude: number;
+  radiusMeters: number;
+}
+
+// 실거래가처럼 범위 안에 찍는 작은 점. label은 점 안 글자(예: 월세 "45"), dim이면 흐리게(조건 밖)
+export interface MapDot {
+  id: number;
+  latitude: number;
+  longitude: number;
+  label: string;
+  title: string;
+  dim?: boolean;
+}
+
 export type MapLayer = 'map' | 'terrain' | 'roadview';
 
 export interface RoadviewTarget {
@@ -52,12 +70,24 @@ interface MapViewProps {
   onRoadviewChange?: (open: boolean) => void;
   // 지도 위 안내 상자 (예: "AI 추천 2곳 / 저장한 후보지 3곳")
   info?: { title: string; detail?: string } | null;
+  // 추천 범위 원 (markers와 같이 넘기면 원 가운데에 이름 마커가 선다)
+  areas?: MapArea[];
+  // 범위 안 실거래가 점. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
+  dots?: MapDot[];
+  activeDotId?: number | null;
+  onDotClick?: (id: number) => void;
 }
 
 const APP_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 // 마커가 없을 때 보여줄 위치: 입지 분석 시범 지역인 대구(시청)
 const DEFAULT_CENTER = { latitude: 35.8714, longitude: 128.6014 };
 const LAYER_NOTICE_DURATION_MS = 5000;
+// 기본값을 매번 새 배열로 만들면 그리기 효과가 렌더마다 다시 돈다
+const NO_AREAS: MapArea[] = [];
+const NO_DOTS: MapDot[] = [];
+// 추천 범위 원 색 (--success 초록, 강조는 --danger 테라코타)
+const AREA_COLOR = '#3e7772';
+const AREA_ACTIVE_COLOR = '#aa6557';
 
 // 로드뷰는 지도 위에 떠 있는 PiP 창으로 연다. 창 크기는 이 브라우저에 기억한다(위치는 열려 있는 동안만).
 const PIP_KEY = 'zipfit.roadview.pip';
@@ -121,6 +151,10 @@ function KakaoMapView({
   roadviewAt = null,
   onRoadviewChange,
   info = null,
+  areas = NO_AREAS,
+  dots = NO_DOTS,
+  activeDotId = null,
+  onDotClick,
 }: MapViewProps & { appKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -162,6 +196,9 @@ function KakaoMapView({
   };
 
   const handleClick = useEffectEvent((id: number) => onMarkerClick?.(id));
+  const handleDotClick = useEffectEvent((id: number) => onDotClick?.(id));
+  const circleRefs = useRef(new Map<number, kakao.maps.Circle>());
+  const dotRefs = useRef(new Map<number, { el: HTMLButtonElement; overlay: kakao.maps.CustomOverlay }>());
   const handleHover = useEffectEvent((id: number, hovering: boolean) => onMarkerHover?.(id, hovering));
   const notifyRoadview = useEffectEvent((open: boolean) => onRoadviewChange?.(open));
   // 로드뷰 자리를 지도에서 PiP 창에 가리지 않는 곳에 보이게 옮긴다.
@@ -242,6 +279,76 @@ function KakaoMapView({
       registry.clear();
     };
   }, [map, markers]);
+
+  // 추천 범위 원. 마커보다 아래에 깔리고 지도 범위는 마커 기준으로 맞춘다.
+  useEffect(() => {
+    if (!map) return;
+    const registry = circleRefs.current;
+    for (const area of areas) {
+      const circle = new kakao.maps.Circle({
+        center: new kakao.maps.LatLng(area.latitude, area.longitude),
+        radius: area.radiusMeters,
+        strokeWeight: 2,
+        strokeColor: AREA_COLOR,
+        strokeOpacity: 0.8,
+        strokeStyle: 'shortdash',
+        fillColor: AREA_COLOR,
+        fillOpacity: 0.08,
+      });
+      circle.setMap(map);
+      registry.set(area.id, circle);
+    }
+    return () => {
+      registry.forEach((circle) => circle.setMap(null));
+      registry.clear();
+    };
+  }, [map, areas]);
+
+  useEffect(() => {
+    circleRefs.current.forEach((circle, id) => {
+      const active = id === activeId;
+      circle.setOptions({
+        strokeColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
+        fillColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
+        fillOpacity: active ? 0.14 : 0.08,
+      });
+    });
+  }, [activeId, map, areas]);
+
+  // 범위 안 실거래가 점
+  useEffect(() => {
+    if (!map) return;
+    const registry = dotRefs.current;
+    for (const dot of dots) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `map-dot${dot.dim ? ' is-dim' : ''}`;
+      el.textContent = dot.label;
+      el.title = dot.title;
+      el.setAttribute('aria-label', dot.title);
+      el.addEventListener('click', () => handleDotClick(dot.id));
+      const overlay = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(dot.latitude, dot.longitude),
+        content: el,
+        clickable: true,
+        zIndex: dot.dim ? 1 : 2,
+      });
+      overlay.setMap(map);
+      registry.set(dot.id, { el, overlay });
+    }
+    return () => {
+      registry.forEach(({ overlay }) => overlay.setMap(null));
+      registry.clear();
+    };
+  }, [map, dots]);
+
+  useEffect(() => {
+    dotRefs.current.forEach(({ el, overlay }, id) => {
+      const active = id === activeDotId;
+      el.classList.toggle('is-active', active);
+      overlay.setZIndex(active ? 5 : el.classList.contains('is-dim') ? 1 : 2);
+    });
+  }, [activeDotId, map, dots]);
 
   // 마커를 새로 그린 뒤에도 강조가 다시 적용되도록 map·markers에도 반응한다.
   useEffect(() => {

@@ -185,6 +185,36 @@
   border-color: var(--danger);
 }
 
+/* 추천 범위 안 실거래가 점. 글자는 월세(만원), 전세면 "전" */
+.map-dot {
+  min-width: 26px;
+  height: 22px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--success);
+  border: 1.5px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+/* 그룹 조건 밖 거래 */
+.map-dot.is-dim {
+  color: var(--text-sub);
+  background: #fff;
+  border-color: var(--border-strong);
+}
+
+.map-dot.is-active {
+  color: #fff;
+  background: var(--danger);
+  border-color: #fff;
+  transform: scale(1.25);
+}
+
 .map-view__info {
   position: absolute;
   top: 16px;
