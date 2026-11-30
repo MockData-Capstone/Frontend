@@ -130,6 +130,8 @@ function KakaoMapView({
   const [failed, setFailed] = useState(false);
   const [layer, setLayer] = useState<MapLayer>('map');
   const [showLayerNotice, setShowLayerNotice] = useState(false);
+  // 닫기(×)로 닫은 안내. 안내 내용이 바뀌거나 같은 모드를 다시 누르면 다시 보인다.
+  const [closedNotice, setClosedNotice] = useState<string | null>(null);
   const layerNoticeTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [roadview, setRoadview] = useState<RoadviewTarget | null>(null);
   const [status, setStatus] = useState<RoadviewStatus>({ kind: 'loading' });
@@ -148,6 +150,7 @@ function KakaoMapView({
 
   const selectLayer = (nextLayer: MapLayer) => {
     setLayer(nextLayer);
+    setClosedNotice(null);
     if (!autoHideLayerNotice) return;
 
     clearTimeout(layerNoticeTimeout.current);
@@ -487,7 +490,9 @@ function KakaoMapView({
   ];
 
   const open = roadview !== null;
-  const fadingNotice = autoHideLayerNotice && layer !== 'map' && !showLayerNotice;
+  const noticeKey = layer === 'map' ? (info?.title ?? '') : layer;
+  const noticeClosed = closedNotice === noticeKey;
+  const fadingNotice = noticeClosed || (autoHideLayerNotice && layer !== 'map' && !showLayerNotice);
 
   const statusDetail =
     status.kind === 'found'
@@ -530,10 +535,20 @@ function KakaoMapView({
       )}
       {(info || layer !== 'map') && !open && (
         <div
-          key={layer === 'map' ? info?.title : layer}
-          className={`map-view__info${fadingNotice ? ' map-view__info--fade-out' : ''}${layer === 'map' && autoHideLayerNotice ? ' map-view__info--timed' : ''}`}
+          key={noticeKey}
+          className={`map-view__info${fadingNotice ? ' map-view__info--fade-out' : ''}${layer === 'map' && autoHideLayerNotice && !noticeClosed ? ' map-view__info--timed' : ''}`}
           role="status"
         >
+          <button
+            type="button"
+            className="map-view__info-close"
+            aria-label="안내 닫기"
+            title="닫기"
+            tabIndex={fadingNotice ? -1 : undefined}
+            onClick={() => setClosedNotice(noticeKey)}
+          >
+            ×
+          </button>
           {layer === 'terrain' ? (
             <>
               <strong>경사도 보기</strong>
