@@ -529,7 +529,11 @@ function KakaoMapView({
         </>
       )}
       {(info || layer !== 'map') && !open && (
-        <div className={`map-view__info${fadingNotice ? ' map-view__info--fade-out' : ''}`} role="status">
+        <div
+          key={layer === 'map' ? info?.title : layer}
+          className={`map-view__info${fadingNotice ? ' map-view__info--fade-out' : ''}${layer === 'map' && autoHideLayerNotice ? ' map-view__info--timed' : ''}`}
+          role="status"
+        >
           {layer === 'terrain' ? (
             <>
               <strong>경사도 보기</strong>

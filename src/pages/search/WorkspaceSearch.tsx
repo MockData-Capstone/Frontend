@@ -382,6 +382,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             onMarkerHover={hover}
             onRoadviewChange={setRoadviewOpen}
             controls
+            autoHideLayerNotice
             info={
               items.length > 0 || (count ?? 0) > 0
                 ? {
