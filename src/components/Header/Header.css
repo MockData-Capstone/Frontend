@@ -11,6 +11,25 @@
   text-align: left;
 }
 
+/* 왼쪽 칸: 탭 + 장소 검색(돋보기 단추, 지도가 있는 화면만) */
+.site-header__start {
+  display: flex;
+  align-self: stretch;
+  gap: 24px;
+  min-width: 0;
+}
+
+.site-header__search {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.site-header__search:empty {
+  display: none;
+}
+
 .site-header__nav {
   display: flex;
   align-items: center;
@@ -120,6 +139,7 @@
     padding: 0 16px;
   }
 
+  .site-header__start,
   .site-header__nav {
     gap: 14px;
   }
