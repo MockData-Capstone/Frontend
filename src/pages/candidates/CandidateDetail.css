@@ -127,17 +127,14 @@
 }
 
 .candidate-detail__estimated {
-  margin: 14px 0 0;
-  padding: 8px 12px;
+  margin: 12px 0 0;
   font-size: 12px;
   color: var(--text);
-  background: var(--info-bg);
-  border-radius: 8px;
 }
 
 .candidate-detail__vehicle {
-  margin: 0 0 10px;
-  font-size: 22px;
+  margin: 0;
+  font-size: 30px;
   font-weight: 700;
   color: var(--text-h);
 }
@@ -150,56 +147,12 @@
   color: var(--danger);
 }
 
-/* 차량 진입 1차(로드뷰)·2차(VLM) 근거. 최종 판정을 정한 단계를 강조한다 */
-.vehicle-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-}
-
-.vehicle-steps li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  background: var(--info-bg);
-  border: 1px solid transparent;
-  border-radius: 8px;
-}
-
-.vehicle-steps li.is-decisive {
-  background: var(--selected-bg);
-  border-color: var(--selected-border);
-}
-
-.vehicle-steps__label {
+/* 판정·골목 폭 숫자 아래 한 줄 설명 */
+.candidate-detail__basis {
+  margin: 6px 0 0;
   font-size: 12px;
-  font-weight: 700;
-  color: var(--text-h);
-}
-
-.vehicle-steps__text {
-  font-size: 13px;
   line-height: 1.5;
   color: var(--text);
-}
-
-.vehicle-steps__link {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--success);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  background: none;
-  border: 0;
-  cursor: pointer;
 }
 
 .candidate-detail__reason,

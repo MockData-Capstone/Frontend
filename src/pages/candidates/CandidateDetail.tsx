@@ -12,10 +12,11 @@ import {
   removeCandidate,
   renameCandidate,
 } from '../../lib/candidateApi';
-import { vehicleVerdict } from '../../lib/roadview';
+import { vehicleBasis, vehicleVerdict } from '../../lib/roadview';
 import type { Candidate, CandidateRemovedData } from '../../types';
 import {
   badgeLetter,
+  formatMeters,
   formatPercent,
   gradeLabel,
   toMarkers,
@@ -158,6 +159,8 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   const { slope, vehicleAccess } = candidate.location;
   const roadviewState = roadviewStates[candidate.candidateId] ?? 'checking';
   const verdict = vehicleVerdict(vehicleAccess, roadviewState);
+  const basis = vehicleBasis(verdict);
+  const alleyWidth = vehicleAccess?.widthMeters ?? null;
   // 로드뷰 단추는 열고 닫기를 오간다. 열 때는 후보지 쪽을 바라보게 연다.
   const toggleRoadview = () =>
     setRoadviewAt(
@@ -310,27 +313,24 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             )}
 
             <h3 className="candidate-detail__section-title">차량 진입</h3>
-            <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
-              {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
-            </p>
-            <ol className="vehicle-steps">
-              <li className={verdict.stage === 'ROADVIEW' ? 'is-decisive' : undefined}>
-                <span className="vehicle-steps__label">1차 · 로드뷰</span>
-                <span className="vehicle-steps__text">{verdict.roadview}</span>
-                {roadviewState === 'found' && (
-                  <button type="button" className="vehicle-steps__link" onClick={toggleRoadview}>
-                    {roadviewOpen ? '로드뷰 닫기' : '로드뷰로 길 보기'}
-                  </button>
-                )}
-              </li>
-              <li className={verdict.stage === 'VLM' ? 'is-decisive' : undefined}>
-                <span className="vehicle-steps__label">2차 · 불법 주정차(VLM)</span>
-                <span className="vehicle-steps__text">{verdict.vlm}</span>
-              </li>
-            </ol>
-            {(verdict.stage !== 'VLM' || vehicleAccess?.estimated) && (
-              <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>
-            )}
+            <div className="candidate-detail__numbers">
+              <div>
+                <p className="candidate-detail__number-label">판정</p>
+                <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
+                  {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
+                </p>
+                {basis && <p className="candidate-detail__basis">{basis}</p>}
+              </div>
+              <div>
+                <p className="candidate-detail__number-label">골목 폭</p>
+                <p className="candidate-detail__number">{alleyWidth !== null ? formatMeters(alleyWidth) : '—'}</p>
+                <p className="candidate-detail__basis">
+                  {alleyWidth !== null ? '큰길에서 가장 좁은 곳' : '건물 자료 밖이라 계산 못 함'}
+                </p>
+              </div>
+            </div>
+            {verdict.stage !== 'VLM' && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
+
             <p className="candidate-detail__note">일조·소음은 준비 중이에요.</p>
 
             <div className="candidate-detail__card-actions">

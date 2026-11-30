@@ -1,5 +1,11 @@
 import type { MapMarker } from '../../components/Map';
-import type { Candidate, SlopeGrade, SlopeInfo, VehicleAccess, VehicleInfo } from '../../types';
+import type {
+  Candidate,
+  SlopeGrade,
+  SlopeInfo,
+  VehicleAccess,
+  VehicleInfo,
+} from '../../types';
 
 // 경사 등급 명칭은 PRD 4장, 진입성 판정 명칭은 기능명세서 LOC-02를 따른다.
 export function gradeLabel(grade: SlopeGrade): string {
@@ -11,6 +17,11 @@ export function gradeLabel(grade: SlopeGrade): string {
     case 'STEEP':
       return '가파름';
   }
+}
+
+// 골목 폭 2.4 → "2.4m"
+export function formatMeters(value: number): string {
+  return `${value.toFixed(1)}m`;
 }
 
 export function vehicleLabel(access: VehicleAccess): string {

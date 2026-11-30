@@ -95,6 +95,8 @@ export interface VehicleInfo {
   reason: string | null;
   source: string | null;
   estimated: boolean;
+  // LOC-02 골목 진입 폭(m): 큰길에서 후보지까지 가장 좁은 곳. 건물 외곽선으로 계산했을 때만 있다
+  widthMeters?: number | null;
 }
 
 // LOC-03 — CandidateResponse.location. 산출 자체가 안 됐으면 slope/vehicleAccess가 null("정보 없음").
