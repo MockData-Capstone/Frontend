@@ -17,7 +17,7 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { acceptSuggestion, getSuggestions } from '../../lib/conditionApi';
+import { acceptSuggestion, applyExtracted, changesCondition, getSuggestions } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
@@ -71,6 +71,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
   // 저장한 후보지 카드를 펼쳤는지. 접으면 제목 줄만 남는다. 후보지 상세의 [후보지에서 보기]로 오면 펼쳐서 보여 준다.
@@ -149,6 +150,21 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       showToast(getErrorMessage(err, '제안을 수락하지 못했어요.'));
     } finally {
       setAccepting(null);
+    }
+  };
+
+  // 06-B 분석 완료 창의 [조건에 적용]. 대화에서 뽑은 보증금·월세 등을 그룹 조건(상단 칩)에 덮어쓴다.
+  const applyAnalysis = async () => {
+    if (!analysis?.conditions) return;
+    setApplying(true);
+    try {
+      await conditions.save(applyExtracted(conditions.current, analysis.conditions));
+      setDoneOpen(false);
+      showToast('대화에서 뽑은 조건을 그룹 조건에 적용했어요. 모든 멤버에게 공유돼요.');
+    } catch (err) {
+      showToast(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'));
+    } finally {
+      setApplying(false);
     }
   };
 
@@ -503,6 +519,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           conditions={analysis.conditions}
           items={items}
           numbers={recommendationNumber}
+          applying={applying}
+          onApply={
+            conditions.loaded && analysis.conditions && changesCondition(conditions.current, analysis.conditions)
+              ? () => void applyAnalysis()
+              : undefined
+          }
           onShow={() => {
             setDoneOpen(false);
             navigate(`${base}/search?tab=ai`);

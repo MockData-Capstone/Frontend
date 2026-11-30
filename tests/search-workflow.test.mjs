@@ -70,6 +70,18 @@ test('condition validation rejects reversed ranges, negative, fractional currenc
     { areaMin: 30, areaMax: 20 }, { areaMin: NaN },
   ]) assert.equal(typeof validateCondition({ ...emptyCondition, ...change }), 'string');
 });
+test('analysis result overwrites only mentioned group conditions, ranges as a pair', async () => {
+  const { applyExtracted, changesCondition, emptyCondition } = await server.ssrLoadModule('/src/lib/conditionApi.ts');
+  const current = { ...emptyCondition, depositMin: 0, depositMax: 500, monthlyRentMin: 30, monthlyRentMax: 50, roomType: 'ONE_ROOM' };
+  const extracted = { ...emptyCondition, monthlyRentMin: null, monthlyRentMax: 20, avoidSlope: true,
+    region: '범어역', facilities: ['편의점'], destinations: [] };
+  const next = applyExtracted(current, extracted);
+  assert.deepEqual([next.monthlyRentMin, next.monthlyRentMax], [null, 20]); // 30~50에서 최솟값만 남아 30 > 20이 되지 않게 쌍으로 바꾼다
+  assert.deepEqual([next.depositMin, next.depositMax, next.roomType], [0, 500, 'ONE_ROOM']); // 미언급은 그대로
+  assert.equal(next.avoidSlope, true);
+  assert.equal(changesCondition(current, extracted), true);
+  assert.equal(changesCondition(next, extracted), false);
+});
 test('listing links reject executable or malformed URLs and allow web links', async () => {
   const { safeExternalUrl } = await server.ssrLoadModule('/src/lib/listingApi.ts');
   for (const unsafe of ['javascript:alert(1)', 'data:text/html,test', '//example.com', 'invalid']) assert.equal(safeExternalUrl(unsafe), null);
