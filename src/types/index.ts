@@ -302,6 +302,43 @@ export interface Tour {
   startedAt: string;
   endedAt: string | null;
   endReason: TourEndReason | null;
+  // 동의를 받는 중이거나 녹화 중인 녹화 (TOUR-07). 없으면 null
+  recording: TourRecording | null;
+}
+
+// TOUR-07~09 투어 녹화 — RecordingResponse. 시그널링 소켓 RECORDING_UPDATED의 data도 같다.
+// PENDING_CONSENT: 참여자 동의를 받는 중 / RECORDING: 모두 동의해 녹화 중 / COMPLETED: 다시 볼 수 있음 / CANCELLED: 녹화 안 함
+export type RecordingStatus = 'PENDING_CONSENT' | 'RECORDING' | 'COMPLETED' | 'CANCELLED';
+export type RecordingEndReason =
+  | 'STOPPED'
+  | 'CONSENT_WITHDRAWN'
+  | 'REFUSED'
+  | 'CONSENT_TIMEOUT'
+  | 'TOUR_ENDED'
+  | 'VISITOR_RECONNECTED'
+  | 'SIZE_LIMIT';
+export type ConsentDecision = 'PENDING' | 'AGREED' | 'REFUSED';
+
+export interface TourRecording {
+  recordingId: number;
+  tourId: number;
+  workspaceId: number;
+  status: RecordingStatus;
+  // 녹화하는 방문자 (방문자 기기의 카메라·마이크만 녹화한다)
+  recorder: { userId: number; nickname: string };
+  // 동의 팝업에 그대로 보여 주는 목적·보관 기간
+  purpose: string;
+  retentionDays: number;
+  mimeType: string;
+  chunkCount: number;
+  sizeBytes: number;
+  requestedAt: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  endReason: RecordingEndReason | null;
+  // 이 시각이 지나면 영상과 동의 기록이 자동으로 지워진다
+  expiresAt: string;
+  consents: { userId: number; nickname: string; decision: ConsentDecision; respondedAt: string | null }[];
 }
 
 // TOUR-02 보조 — STUN·TURN 서버. TURN 자격증명은 expiresAt까지만 쓸 수 있다.
