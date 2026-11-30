@@ -1,8 +1,10 @@
 import type { MapMarker } from '../../components/Map';
 import type {
   Candidate,
+  NoiseGrade,
   SlopeGrade,
   SlopeInfo,
+  SunlightGrade,
   VehicleAccess,
   VehicleInfo,
 } from '../../types';
@@ -16,6 +18,28 @@ export function gradeLabel(grade: SlopeGrade): string {
       return '보통';
     case 'STEEP':
       return '가파름';
+  }
+}
+
+export function sunlightLabel(grade: SunlightGrade): string {
+  switch (grade) {
+    case 'SUFFICIENT':
+      return '충분';
+    case 'MODERATE':
+      return '보통';
+    case 'INSUFFICIENT':
+      return '부족';
+  }
+}
+
+export function noiseLabel(grade: NoiseGrade): string {
+  switch (grade) {
+    case 'LOW':
+      return '낮음';
+    case 'MEDIUM':
+      return '보통';
+    case 'HIGH':
+      return '높음';
   }
 }
 

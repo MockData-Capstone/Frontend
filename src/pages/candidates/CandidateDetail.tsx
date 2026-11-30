@@ -19,6 +19,8 @@ import {
   formatMeters,
   formatPercent,
   gradeLabel,
+  noiseLabel,
+  sunlightLabel,
   toMarkers,
   vehicleLabel,
 } from './format';
@@ -156,7 +158,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const { slope, vehicleAccess } = candidate.location;
+  const { slope, vehicleAccess, sunlight = null, noise = null } = candidate.location;
   const roadviewState = roadviewStates[candidate.candidateId] ?? 'checking';
   const verdict = vehicleVerdict(vehicleAccess, roadviewState);
   const basis = vehicleBasis(verdict);
@@ -331,7 +333,48 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             </div>
             {verdict.stage !== 'VLM' && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
 
-            <p className="candidate-detail__note">일조·소음은 준비 중이에요.</p>
+            {/* LOC-04 일조·소음: 백엔드가 추정해 둔 값 (항상 추정치) */}
+            <h3 className="candidate-detail__section-title">일조 · 소음</h3>
+            <div className="candidate-detail__numbers">
+              <div>
+                <p className="candidate-detail__number-label">일조 (동지 기준)</p>
+                {sunlight ? (
+                  <>
+                    <p className={`candidate-detail__level is-sun-${sunlight.grade.toLowerCase()}`}>
+                      {sunlightLabel(sunlight.grade)}
+                    </p>
+                    <p className="candidate-detail__basis">{sunlight.message}</p>
+                  </>
+                ) : (
+                  <p className="candidate-detail__empty">정보 없음</p>
+                )}
+              </div>
+              <div>
+                <p className="candidate-detail__number-label">소음 위험</p>
+                {noise ? (
+                  <>
+                    <p className={`candidate-detail__level is-noise-${noise.grade.toLowerCase()}`}>
+                      {noiseLabel(noise.grade)}
+                    </p>
+                    <p className="candidate-detail__basis">
+                      {noise.warnings.length > 0 ? `주의할 곳 ${noise.warnings.length}곳` : '주변에 큰 소음원 없음'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="candidate-detail__empty">정보 없음</p>
+                )}
+              </div>
+            </div>
+            {noise && noise.warnings.length > 0 && (
+              <ul className="candidate-detail__warnings">
+                {noise.warnings.map((w) => (
+                  <li key={`${w.source}-${w.name ?? w.count}`} className={`is-${w.level.toLowerCase()}`}>
+                    {w.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(sunlight || noise) && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
 
             <div className="candidate-detail__card-actions">
               <button

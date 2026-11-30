@@ -147,7 +147,7 @@
   color: var(--danger);
 }
 
-/* 판정·골목 폭 숫자 아래 한 줄 설명 */
+/* 판정·골목 폭·일조·소음 숫자 아래 한 줄 설명 */
 .candidate-detail__basis {
   margin: 6px 0 0;
   font-size: 12px;
@@ -155,16 +155,61 @@
   color: var(--text);
 }
 
+/* 일조·소음 등급 (판정과 같은 크기) */
+.candidate-detail__level {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.candidate-detail__level.is-sun-sufficient,
+.candidate-detail__level.is-noise-low {
+  color: var(--success);
+}
+
+.candidate-detail__level.is-sun-insufficient,
+.candidate-detail__level.is-noise-high {
+  color: var(--danger);
+}
+
+/* 소음 주의 항목: 위험한 순서(백엔드 정렬), 높음은 테라코타 점 */
+.candidate-detail__warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate-detail__warnings li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-h);
+}
+
+.candidate-detail__warnings li::before {
+  content: '';
+  position: absolute;
+  top: 0.6em;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  background: var(--text);
+  border-radius: 50%;
+}
+
+.candidate-detail__warnings li.is-high::before {
+  background: var(--danger);
+}
+
 .candidate-detail__reason,
 .candidate-detail__empty {
   margin: 0;
   font-size: 13px;
-  color: var(--text);
-}
-
-.candidate-detail__note {
-  margin: 20px 0 0;
-  font-size: 12px;
   color: var(--text);
 }
 

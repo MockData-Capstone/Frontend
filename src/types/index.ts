@@ -99,10 +99,40 @@ export interface VehicleInfo {
   widthMeters?: number | null;
 }
 
-// LOC-03 — CandidateResponse.location. 산출 자체가 안 됐으면 slope/vehicleAccess가 null("정보 없음").
+// LOC-04 — LocationResponse.Sunlight (동지 기준 추정)
+export type SunlightGrade = 'SUFFICIENT' | 'MODERATE' | 'INSUFFICIENT';
+export interface SunlightInfo {
+  grade: SunlightGrade;
+  totalMinutes: number;
+  continuousMinutes: number;
+  message: string;
+  source: string | null;
+  estimated: boolean;
+}
+
+// LOC-04 — LocationResponse.Noise (주변 소음원으로 추정, dB 측정값 아님)
+export type NoiseGrade = 'LOW' | 'MEDIUM' | 'HIGH';
+export interface NoiseWarning {
+  source: string;
+  level: NoiseGrade;
+  name: string | null;
+  distanceMeters: number | null;
+  count: number | null;
+  message: string;
+}
+export interface NoiseInfo {
+  grade: NoiseGrade;
+  warnings: NoiseWarning[];
+  source: string | null;
+  estimated: boolean;
+}
+
+// LOC-03 — CandidateResponse.location. 산출 자체가 안 됐으면 각 항목이 null("정보 없음").
 export interface LocationInfo {
   slope: SlopeInfo | null;
   vehicleAccess: VehicleInfo | null;
+  sunlight?: SunlightInfo | null;
+  noise?: NoiseInfo | null;
 }
 
 // VOTE — Backend vote/entity/VoteChoice
