@@ -208,6 +208,23 @@
   color: var(--text-h);
 }
 
+.map-view__info--timed {
+  animation: map-view-info-hide 240ms ease 5s forwards;
+}
+
+@keyframes map-view-info-hide {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-view__info--timed {
+    animation-duration: 0s;
+  }
+}
+
 .map-view__info--fade-out {
   opacity: 0;
   visibility: hidden;
