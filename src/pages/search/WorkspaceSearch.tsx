@@ -8,7 +8,7 @@ import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
-import MapView, { type MapMarker } from '../../components/Map';
+import MapView, { type MapArea, type MapDot, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
 import VoteModal from '../../components/Vote';
@@ -17,6 +17,7 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
+import { dealDotLabel, dealPrice } from '../../lib/rentDealApi';
 import { acceptSuggestion, applyExtracted, changesCondition, getSuggestions } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
@@ -27,7 +28,9 @@ import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
 import ConditionBox from './ConditionBox';
+import RentDealPanel from './RentDealPanel';
 import { useRecommendations } from './useRecommendations';
+import { useRentDeals } from './useRentDeals';
 import { useWorkspaceCandidates } from './useWorkspaceCandidates';
 import '../candidates/CandidateList.css';
 import './WorkspaceSearch.css';
@@ -71,6 +74,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
+  // 추천 범위 안 집 정보 (실거래가 점·목록, 매물 사이트 링크)
+  const rentDeals = useRentDeals(workspace.id);
+  const [showAllDeals, setShowAllDeals] = useState(false);
+  const [activeDeal, setActiveDeal] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
@@ -131,6 +138,43 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     ],
     [candidates, items, recommendationNumber],
   );
+
+  // 추천 위치는 핀 대신 반경 원으로 보여 준다(가운데 이름 마커는 그대로). id는 추천 마커와 같다.
+  const areas = useMemo<MapArea[]>(
+    () =>
+      items.flatMap((item): MapArea[] =>
+        item.latitude !== null && item.longitude !== null && item.radiusMeters !== null
+          ? [{ id: -item.recommendationId, latitude: item.latitude, longitude: item.longitude, radiusMeters: item.radiusMeters }]
+          : [],
+      ),
+    [items],
+  );
+  const dots = useMemo<MapDot[]>(
+    () =>
+      (rentDeals.data?.deals ?? []).flatMap((deal, i): MapDot[] =>
+        showAllDeals || deal.matchesCondition
+          ? [
+              {
+                id: i + 1,
+                latitude: deal.latitude,
+                longitude: deal.longitude,
+                label: dealDotLabel(deal),
+                title: `${deal.name ?? deal.type} ${dealPrice(deal)}`,
+                dim: !deal.matchesCondition,
+              },
+            ]
+          : [],
+      ),
+    [rentDeals.data, showAllDeals],
+  );
+  const loadDeals = (recommendationId: number) => {
+    const item = items.find((i) => i.recommendationId === recommendationId);
+    if (!item || item.latitude === null || item.longitude === null) return;
+    setActiveDeal(null);
+    setShowAllDeals(false);
+    setFocus({ latitude: item.latitude, longitude: item.longitude });
+    void rentDeals.load(item);
+  };
 
   // 떠날 때는 지금 강조된 게 자기일 때만 지운다
   const hover = (id: number, hovering: boolean) =>
@@ -307,6 +351,26 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 accepting={accepting}
                 onRequest={() => void recommendations.requestAnalysis()}
                 onGoChat={() => navigate(`${base}/search`)}
+                dealsTargetId={rentDeals.target?.recommendationId ?? null}
+                onLoadDeals={loadDeals}
+                dealsPanel={
+                  rentDeals.target && (
+                    <RentDealPanel
+                      target={rentDeals.target}
+                      data={rentDeals.data}
+                      loading={rentDeals.loading}
+                      error={rentDeals.error}
+                      showAll={showAllDeals}
+                      activeId={activeDeal}
+                      onShowAll={setShowAllDeals}
+                      onHover={setActiveDeal}
+                      onClose={() => {
+                        rentDeals.close();
+                        setActiveDeal(null);
+                      }}
+                    />
+                  )
+                }
               />
               {recommendations.error && (
                 <p className="search-panel__error" role="alert">
@@ -413,6 +477,15 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               }}
               onMarkerHover={hover}
               onRoadviewChange={setRoadviewOpen}
+              areas={areas}
+              dots={dots}
+              activeDotId={activeDeal}
+              onDotClick={(id) => {
+                // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다
+                setActiveDeal(id);
+                if (tab !== 'ai') navigate(`${base}/search?tab=ai`);
+                requestAnimationFrame(() => document.getElementById(`rent-deal-${id}`)?.scrollIntoView({ block: 'nearest' }));
+              }}
               controls
               autoHideLayerNotice
               info={

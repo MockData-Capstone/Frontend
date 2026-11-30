@@ -25,6 +25,9 @@ export default function AiFeed({
   accepting,
   onRequest,
   onGoChat,
+  dealsTargetId = null,
+  onLoadDeals,
+  dealsPanel = null,
 }: {
   analysis: Analysis | null;
   items: Recommendation[];
@@ -43,6 +46,10 @@ export default function AiFeed({
   accepting: Suggestion['type'] | null;
   onRequest: () => void;
   onGoChat: () => void;
+  dealsTargetId?: number | null;
+  onLoadDeals?: (recommendationId: number) => void;
+  // 추천 범위 하나의 집 정보 (추천 목록 바로 아래)
+  dealsPanel?: ReactNode;
 }) {
   if (inProgress) {
     return (
@@ -115,7 +122,17 @@ export default function AiFeed({
         {items.length > 0 ? (
           <li className="ai-feed__entry">
             <p className="ai-feed__who">ZIPFIT AI · 추천 이유</p>
-            <RecommendationList items={items} numbers={numbers} activeId={activeId} adding={adding} onHover={onHover} onAdd={onAdd} />
+            <RecommendationList
+              items={items}
+              numbers={numbers}
+              activeId={activeId}
+              adding={adding}
+              onHover={onHover}
+              onAdd={onAdd}
+              dealsTargetId={dealsTargetId}
+              onLoadDeals={onLoadDeals}
+            />
+            {dealsPanel}
           </li>
         ) : (
           <li className="ai-feed__entry">

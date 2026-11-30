@@ -348,6 +348,174 @@
   color: var(--success);
 }
 
+.recommendation-card__deals {
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.recommendation-card__deals[aria-pressed='true'] {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+/* 추천 범위 안 집 정보 (실거래가 목록 + 매물 사이트 링크) */
+.rent-deals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--success);
+  border-radius: 10px;
+}
+
+.rent-deals__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rent-deals__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rent-deals__close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.rent-deals__close:hover {
+  background: var(--bg-muted);
+}
+
+.rent-deals__note,
+.rent-deals__source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.rent-deals__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rent-deals__links.is-block {
+  flex-direction: column;
+}
+
+.rent-deals__link {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.rent-deals__status {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.rent-deals__status.is-error {
+  color: var(--danger);
+}
+
+.rent-deals__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.rent-deals__count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.rent-deals__partial {
+  color: var(--text-sub);
+}
+
+.rent-deals__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.rent-deals__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.rent-deal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.rent-deal.is-dim {
+  background: var(--bg-muted);
+}
+
+.rent-deal.is-active {
+  background: var(--selected-bg);
+  border-color: var(--danger);
+}
+
+.rent-deal__price {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rent-deal.is-dim .rent-deal__price {
+  color: var(--text);
+}
+
+.rent-deal__meta,
+.rent-deal__addr {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rent-deal .rent-deals__links {
+  margin-top: 4px;
+}
+
 .search-layout__map {
   position: relative;
   min-width: 0;
