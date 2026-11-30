@@ -3,7 +3,7 @@ import { forceLogout, getTokens, refreshTokens } from './api';
 import { parseInstant } from './time';
 import { getIceServers } from './tourApi';
 import { WS_BASE_URL, WsClose, retryDelay, serverNow, syncServerClock } from './websocket';
-import type { IceServers, TourConnectionState, TourEndReason, TourRole } from '../types';
+import type { IceServers, TourConnectionState, TourEndReason, TourRecording, TourRole } from '../types';
 
 // 방문자 송출 상한. P2P는 시청자마다 영상을 따로 올려서 인원이 늘수록 업로드가 커진다 (PRD R7).
 const MAX_VIDEO_BITRATE = 1_000_000;
@@ -54,6 +54,8 @@ export interface TourConnectionOptions {
   collectStats?: boolean;
   // 참여자 입·퇴장·연결 상태가 바뀌었다 (투어 상태를 다시 조회할 때 쓴다)
   onRoomChange?: () => void;
+  // 녹화 요청·동의·시작·종료 (RECORDING_UPDATED, TOUR-07)
+  onRecordingChange?: (recording: TourRecording) => void;
 }
 
 // 시그널링 소켓 메시지의 data (Backend SignalingSocketHandler)
@@ -271,6 +273,9 @@ export class TourConnection {
         void this.addCandidate(fromUserId, candidate);
         return;
       }
+      case 'RECORDING_UPDATED':
+        this.options.onRecordingChange?.(message.data as TourRecording);
+        return;
       case 'TOUR_ENDED':
         // 이어서 서버가 4404로 닫는다.
         this.ended = (message.data as { reason: TourEndReason }).reason;

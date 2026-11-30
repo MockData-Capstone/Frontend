@@ -1,5 +1,5 @@
 import type { PeerRoute, TourEndState } from '../../lib/webrtc';
-import type { TourConnectionState } from '../../types';
+import type { RecordingEndReason, TourConnectionState, TourRecording } from '../../types';
 
 // 진행 시간 "03:05", 1시간이 넘으면 "1:02:03"
 export function formatElapsed(totalSeconds: number): string {
@@ -49,5 +49,32 @@ export function routeLabel(route: PeerRoute | null): string {
       return 'TURN 중계';
     case null:
       return '확인 중';
+  }
+}
+
+// TOUR-07 진행 중인 녹화만 남긴다(끝났거나 취소된 녹화는 화면에서 지운다).
+export function activeRecording(recording: TourRecording | null | undefined): TourRecording | null {
+  return recording && (recording.status === 'PENDING_CONSENT' || recording.status === 'RECORDING')
+    ? recording
+    : null;
+}
+
+// 녹화가 끝나거나 취소된 이유 (토스트·안내)
+export function recordingEndNotice(reason: RecordingEndReason | null): string {
+  switch (reason) {
+    case 'REFUSED':
+      return '녹화에 동의하지 않은 참여자가 있어 녹화하지 않았어요.';
+    case 'CONSENT_TIMEOUT':
+      return '1분 안에 모두 동의하지 않아 녹화하지 않았어요.';
+    case 'CONSENT_WITHDRAWN':
+      return '참여자가 동의를 철회해 녹화를 멈췄어요.';
+    case 'SIZE_LIMIT':
+      return '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요.';
+    case 'VISITOR_RECONNECTED':
+      return '방문자가 화면을 새로 열어 녹화를 멈췄어요.';
+    case 'TOUR_ENDED':
+    case 'STOPPED':
+    case null:
+      return '녹화를 멈췄어요.';
   }
 }

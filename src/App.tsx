@@ -25,6 +25,7 @@ const MiniGamePage = lazy(() => import('./pages/minigame/MiniGamePage'));
 const GameResultPage = lazy(() => import('./pages/minigame/GameResult'));
 const TourViewerPage = lazy(() => import('./pages/tour/TourViewer'));
 const TourVisitorPage = lazy(() => import('./pages/tour/TourVisitor'));
+const TourRecordingsPage = lazy(() => import('./pages/tour/TourRecordings'));
 const LinkAccount = lazy(() => import('./pages/LinkAccount'));
 const KakaoSignup = lazy(() => import('./pages/KakaoSignup'));
 const PolicyPage = lazy(() => import('./pages/policy/PolicyPage'));
@@ -118,6 +119,8 @@ function App() {
         <Route path="minigame/:gameId" element={<GameResultPage />} />
         {/* 23 실시간 집보기 시청 */}
         <Route path="tour" element={<TourViewerPage />} />
+        {/* TOUR-08 녹화된 집보기 (다시 보기·삭제) */}
+        <Route path="tour/recordings" element={<TourRecordingsPage />} />
       </Route>
     </Routes>
     </Suspense>

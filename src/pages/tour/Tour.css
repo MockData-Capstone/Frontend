@@ -237,7 +237,9 @@
 
 .broadcast__top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 24px 16px 16px;
   font-size: 14px;
   font-weight: 700;
@@ -316,7 +318,7 @@
 .broadcast__controls {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   padding: 22px 20px calc(22px + env(safe-area-inset-bottom));
   background: var(--video-bg);
 }
@@ -326,7 +328,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  min-width: 72px;
+  min-width: 60px;
   padding: 0;
   font: inherit;
   font-size: 12px;
@@ -389,4 +391,128 @@
     flex: 1;
     width: auto;
   }
+}
+
+/* TOUR-07 녹화 표시: 녹화 중에는 화면 위에 계속 띄운다 */
+.rec-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.rec-indicator--live {
+  background: var(--danger);
+}
+
+.rec-indicator__dot {
+  width: 8px;
+  height: 8px;
+  background: #fff;
+  border-radius: 999px;
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-indicator__dot {
+    animation: none;
+  }
+}
+
+/* 화면 위 왼쪽 위에 겹쳐 띄우는 녹화 표시 */
+.rec-overlay {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+}
+
+.rec-consent {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rec-consent dt {
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rec-consent dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.rec-consent__note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* TOUR-08 녹화 목록 */
+.rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.rec-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rec-item__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rec-item__meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.rec-item__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.rec-item__video {
+  width: 100%;
+  max-height: 70svh;
+  background: var(--video-screen);
+  border-radius: 6px;
 }
