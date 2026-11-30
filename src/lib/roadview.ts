@@ -3,8 +3,9 @@ import type { VehicleAccess, VehicleInfo } from '../types';
 // 차량 진입 판단 (LOC-02)
 // 1차: 카카오 로드뷰가 있는지. 로드뷰는 촬영 차량이 다닌 길에만 있으므로, 반경 안에 로드뷰가 있으면 진입 가능,
 //      없으면 진입 불가로 본다. 카카오 JS SDK(RoadviewClient)로 브라우저에서 확인한다.
-// 2차: VLM이 팀 촬영 사진에서 불법 주정차 등으로 길이 막혔는지 본 판정(백엔드 location.vehicleAccess).
-//      판정이 있으면(UNKNOWN이 아니면) 그 결과를 따르고, 없으면 1차 결과를 쓴다.
+// 2차: AI 서버 판정(백엔드 location.vehicleAccess). 팀 촬영 사진이 있으면 VLM이 불법 주정차 등을 보고,
+//      없으면 건물 외곽선으로 계산한 골목 폭(widthMeters)으로 본다. 판정이 있으면(UNKNOWN이 아니면) 그 결과를 따르고,
+//      없으면 1차 결과를 쓴다.
 
 export const ROADVIEW_RADIUS_M = 50;
 
@@ -13,8 +14,8 @@ export type RoadviewState = 'checking' | 'found' | 'none' | 'unavailable';
 
 export interface VehicleVerdict {
   access: VehicleAccess;
-  // 최종 판정을 정한 단계
-  stage: 'VLM' | 'ROADVIEW' | 'NONE';
+  // 최종 판정을 정한 단계 (ALLEY: 건물 외곽선 골목 폭)
+  stage: 'VLM' | 'ALLEY' | 'ROADVIEW' | 'NONE';
   // 1차(로드뷰)·2차(VLM) 설명 문장
   roadview: string;
   vlm: string;
@@ -34,7 +35,7 @@ export function vehicleVerdict(vehicle: VehicleInfo | null, roadview: RoadviewSt
   if (hasVlmVerdict(vehicle)) {
     return {
       access: vehicle.access,
-      stage: 'VLM',
+      stage: vehicle.widthMeters != null ? 'ALLEY' : 'VLM',
       roadview: roadviewText,
       vlm: vehicle.reason ?? 'VLM이 팀 촬영 사진으로 판정했어요.',
     };
@@ -55,10 +56,22 @@ const ACCESS_LABEL: Record<VehicleAccess, string> = {
   UNKNOWN: '판단 불가',
 };
 
-// 카드 한 줄: "차량 진입 가능 · 로드뷰 기준" / "차량 진입 불가 · 불법 주정차(VLM)"
+const BASIS_LABEL: Record<VehicleVerdict['stage'], string | null> = {
+  VLM: 'VLM 확인',
+  ALLEY: '골목 폭 기준',
+  ROADVIEW: '로드뷰 기준',
+  NONE: null,
+};
+
+// 판정 근거 한 마디 ("골목 폭 기준" 등). 판정이 없으면 null
+export function vehicleBasis(verdict: VehicleVerdict): string | null {
+  return BASIS_LABEL[verdict.stage];
+}
+
+// 카드 한 줄: "차량 진입 가능 · 로드뷰 기준" / "차량 진입 불가 · 골목 폭 기준"
 export function vehicleVerdictSummary(verdict: VehicleVerdict, roadview: RoadviewState): string {
   if (verdict.stage === 'NONE' && roadview === 'checking') return '차량 진입 확인 중';
-  const basis = verdict.stage === 'VLM' ? 'VLM 확인' : verdict.stage === 'ROADVIEW' ? '로드뷰 기준' : null;
+  const basis = vehicleBasis(verdict);
   return `차량 진입 ${ACCESS_LABEL[verdict.access]}${basis ? ` · ${basis}` : ''}`;
 }
 

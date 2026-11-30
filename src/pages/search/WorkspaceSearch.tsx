@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
@@ -7,7 +9,7 @@ import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
 import MapView, { type MapMarker } from '../../components/Map';
-import PlaceSearch from '../../components/PlaceSearch';
+import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
 import VoteModal from '../../components/Vote';
 import { useChat } from '../../hooks/useChat';
@@ -178,29 +180,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const chosen = selected ?? (activeMarker !== null && activeMarker > 0 ? activeMarker : null);
   const title = tab === 'ai' ? 'ZIPFIT AI' : tab === 'candidates' ? (count === undefined ? '후보지' : `후보지 ${count}곳`) : '대화';
   const visibleSuggestions = suggestions.filter((s) => !later.includes(s.type));
+  const searchSlot = useHeaderSearchSlot();
 
   return (
     <div className="search-layout">
-      <div className="search-toolbar">
-        <PlaceSearch
-          className="search-toolbar__search"
-          inputClassName="search-toolbar__input"
-          onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })}
-        />
-        <ConditionChips
-          value={conditions.current}
-          disabled={!conditions.loaded}
-          onApply={async (next) => {
-            try {
-              await conditions.save(next);
-              showToast('그룹 조건을 바꿨어요. 모든 멤버에게 공유돼요.');
-            } catch (err) {
-              throw new Error(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'), { cause: err });
-            }
-          }}
-        />
-      </div>
-
+      {/* 장소 검색은 상단바 [집보기] 오른쪽 돋보기 단추로 둔다. 그 자리만큼 대화 패널이 위까지 올라간다. */}
+      {searchSlot &&
+        createPortal(
+          <HeaderSearch onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })} />,
+          searchSlot,
+        )}
       <div className="search-layout__body">
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
@@ -365,94 +354,109 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             </>
           )}
         </aside>
-
-        <div className="search-layout__map">
-          <MapView
-            markers={markers}
-            activeId={activeMarker ?? chosen}
-            focus={focus}
-            onMarkerClick={(id) => {
-              // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
-              if (id > 0) setSelected(id);
-              else {
-                setActiveMarker(id);
-                if (tab !== 'ai') navigate(`${base}/search?tab=ai`);
+        <div className="search-layout__main">
+          <div className="search-toolbar">
+            <ConditionChips
+              value={conditions.current}
+              disabled={!conditions.loaded}
+              onApply={async (next) => {
+                try {
+                  await conditions.save(next);
+                  showToast('그룹 조건을 바꿨어요. 모든 멤버에게 공유돼요.');
+                } catch (err) {
+                  throw new Error(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'), { cause: err });
+                }
+              }}
+            />
+          </div>
+          <div className="search-layout__map">
+            <MapView
+              markers={markers}
+              activeId={activeMarker ?? chosen}
+              focus={focus}
+              onMarkerClick={(id) => {
+                // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
+                if (id > 0) setSelected(id);
+                else {
+                  setActiveMarker(id);
+                  if (tab !== 'ai') navigate(`${base}/search?tab=ai`);
+                }
+              }}
+              onMarkerHover={hover}
+              onRoadviewChange={setRoadviewOpen}
+              controls
+              autoHideLayerNotice
+              info={
+                items.length > 0 || (count ?? 0) > 0
+                  ? {
+                      title: `AI 추천 ${recommendedCount}곳 / 저장한 후보지 ${count ?? 0}곳`,
+                      detail: '재분석해도 저장한 후보지는 유지돼요.',
+                    }
+                  : null
               }
-            }}
-            onMarkerHover={hover}
-            onRoadviewChange={setRoadviewOpen}
-            controls
-            autoHideLayerNotice
-            info={
-              items.length > 0 || (count ?? 0) > 0
-                ? {
-                    title: `AI 추천 ${recommendedCount}곳 / 저장한 후보지 ${count ?? 0}곳`,
-                    detail: '재분석해도 저장한 후보지는 유지돼요.',
-                  }
-                : null
-            }
-          />
-          {tab !== 'candidates' && (
-            <section
-              className={`saved-card${roadviewOpen ? ' is-behind-roadview' : ''}`}
-              aria-labelledby="saved-card-title"
-            >
-              <h2 id="saved-card-title" className="saved-card__title">
-                {count === undefined ? '저장한 후보지' : `저장한 후보지 ${count}곳`}
-              </h2>
-              {candidatesError && <p className="search-candidates__error">{candidatesError}</p>}
-              {count === 0 && <p className="saved-card__hint">추천 위치를 후보지로 추가해 보세요.</p>}
-              {candidates && candidates.length > 0 && (
-                <ul className="saved-card__list">
-                  {candidates.map((c, i) => {
-                    const isChosen = chosen === c.candidateId;
-                    return (
-                      <li key={c.candidateId}>
-                        <div
-                          className={`saved-card__item${isChosen ? ' is-chosen' : ''}`}
-                          onMouseEnter={() => hover(c.candidateId, true)}
-                          onMouseLeave={() => hover(c.candidateId, false)}
-                        >
-                          <button
-                            type="button"
-                            className="saved-card__select"
-                            aria-pressed={isChosen}
-                            onClick={() => setSelected(c.candidateId)}
+            />
+            {tab !== 'candidates' && (
+              <section
+                className={`saved-card${roadviewOpen ? ' is-behind-roadview' : ''}`}
+                aria-labelledby="saved-card-title"
+              >
+                <h2 id="saved-card-title" className="saved-card__title">
+                  {count === undefined ? '저장한 후보지' : `저장한 후보지 ${count}곳`}
+                </h2>
+                {candidatesError && <p className="search-candidates__error">{candidatesError}</p>}
+                {count === 0 && <p className="saved-card__hint">추천 위치를 후보지로 추가해 보세요.</p>}
+                {candidates && candidates.length > 0 && (
+                  <ul className="saved-card__list">
+                    {candidates.map((c, i) => {
+                      const isChosen = chosen === c.candidateId;
+                      return (
+                        <li key={c.candidateId}>
+                          <div
+                            className={`saved-card__item${isChosen ? ' is-chosen' : ''}`}
+                            onMouseEnter={() => hover(c.candidateId, true)}
+                            onMouseLeave={() => hover(c.candidateId, false)}
                           >
-                            <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeLetter(i)}</span>
-                            <span className="saved-card__text">
-                              <span className="saved-card__name">{c.name}</span>
-                              <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
-                              <span className="saved-card__vehicle">{vehicleText(c)}</span>
-                            </span>
-                          </button>
-                          {isChosen && (
-                            <div className="saved-card__item-actions">
-                              {removeButton(c, 'saved-card__remove')}
-                              <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
-                                상세 보기
-                              </Link>
-                            </div>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <div className="saved-card__actions">
-                <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog">
-                  후보지 비교
-                </button>
-                <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
-                  투표하기
-                </button>
-                <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
-                  조건 검토 · 확정
-                </Link>
-              </div>
-            </section>
-          )}
+                            <button
+                              type="button"
+                              className="saved-card__select"
+                              aria-pressed={isChosen}
+                              onClick={() => setSelected(c.candidateId)}
+                            >
+                              <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeLetter(i)}</span>
+                              <span className="saved-card__text">
+                                <span className="saved-card__name">{c.name}</span>
+                                <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
+                                <span className="saved-card__vehicle">{vehicleText(c)}</span>
+                              </span>
+                            </button>
+                            {isChosen && (
+                              <div className="saved-card__item-actions">
+                                {removeButton(c, 'saved-card__remove')}
+                                <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
+                                  상세 보기
+                                </Link>
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <div className="saved-card__actions">
+                  <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog">
+                    후보지 비교
+                  </button>
+                  <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
+                    투표하기
+                  </button>
+                  <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
+                    조건 검토 · 확정
+                  </Link>
+                </div>
+              </section>
+            )}
+          </div>
         </div>
       </div>
       {modal === 'vote' && <VoteModal onClose={() => setModal(null)} />}

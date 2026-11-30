@@ -32,6 +32,15 @@ test('a VLM verdict (e.g. illegal parking) overrides the roadview result', () =>
   assert.equal(rv.vehicleVerdictSummary(verdict, 'found'), '차량 진입 불가 · VLM 확인');
 });
 
+test('a verdict computed from alley width (building outlines) is labelled as alley-width based', () => {
+  const narrow = { access: 'IMPOSSIBLE', reason: '가장 좁은 곳이 약 2.1m', source: '건물 외곽선', estimated: true, widthMeters: 2.1 };
+  const verdict = rv.vehicleVerdict(narrow, 'found');
+  assert.equal(verdict.access, 'IMPOSSIBLE');
+  assert.equal(verdict.stage, 'ALLEY');
+  assert.equal(rv.vehicleBasis(verdict), '골목 폭 기준');
+  assert.equal(rv.vehicleVerdictSummary(verdict, 'found'), '차량 진입 불가 · 골목 폭 기준');
+});
+
 test('card summary names the basis and shows checking while roadview loads', () => {
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'found'), 'found'), '차량 진입 가능 · 로드뷰 기준');
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'none'), 'none'), '차량 진입 불가 · 로드뷰 기준');

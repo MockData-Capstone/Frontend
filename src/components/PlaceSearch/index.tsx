@@ -10,11 +10,12 @@ export type PlaceSearchState =
 const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 const LABEL = '지역, 지하철역, 학교 검색';
 
-export default function PlaceSearch({ className, inputClassName, onSelect, onSearchState }: {
+export default function PlaceSearch({ className, inputClassName, onSelect, onSearchState, autoFocus = false }: {
   className: string;
   inputClassName: string;
   onSelect: (place: PlaceResult, index: number) => void;
   onSearchState?: (state: PlaceSearchState) => void;
+  autoFocus?: boolean;
 }) {
   const [keyword, setKeyword] = useState('');
   const [result, setResult] = useState<PlaceSearchState>({ status: 'idle' });
@@ -96,6 +97,7 @@ export default function PlaceSearch({ className, inputClassName, onSelect, onSea
       <input
         ref={input}
         type="search"
+        autoFocus={autoFocus}
         className={inputClassName}
         placeholder={LABEL}
         aria-label={LABEL}
