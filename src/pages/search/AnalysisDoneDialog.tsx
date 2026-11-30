@@ -11,6 +11,8 @@ export default function AnalysisDoneDialog({
   conditions,
   items,
   numbers,
+  applying = false,
+  onApply,
   onShow,
   onClose,
 }: {
@@ -18,6 +20,9 @@ export default function AnalysisDoneDialog({
   items: Recommendation[];
   // recommendationId → 지도 마커와 같은 번호
   numbers: Map<number, string>;
+  applying?: boolean;
+  // 추출 조건이 지금 그룹 조건(상단 칩)과 다를 때만 넘긴다. 없으면 [조건에 적용]을 숨긴다.
+  onApply?: () => void;
   onShow: () => void;
   onClose: () => void;
 }) {
@@ -77,11 +82,19 @@ export default function AnalysisDoneDialog({
           </div>
         ))}
       </dl>
-      <p className="analysis-done__note">
-        추출 조건은 검토 화면의 초기값이에요.
-        <br />
-        아직 최종 확정된 조건은 아니에요.
-      </p>
+      {onApply ? (
+        <p className="analysis-done__note">
+          상단 조건은 아직 그대로예요.
+          <br />
+          [조건에 적용]을 누르면 이 값으로 바뀌고 모든 멤버에게 공유돼요.
+        </p>
+      ) : (
+        <p className="analysis-done__note">
+          추출 조건은 검토 화면의 초기값이에요.
+          <br />
+          아직 최종 확정된 조건은 아니에요.
+        </p>
+      )}
       {items.length > 0 && (
         <ul className="analysis-done__places">
           {items.slice(0, 3).map((item) => (
@@ -99,6 +112,11 @@ export default function AnalysisDoneDialog({
         <button type="button" className="button button--primary button--lg button--block" onClick={onShow}>
           추천 · 추가 제안 보기
         </button>
+        {onApply && (
+          <button type="button" className="button button--outline button--block" onClick={onApply} disabled={applying}>
+            {applying ? '적용하는 중…' : '조건에 적용'}
+          </button>
+        )}
         <button type="button" className="button button--outline button--block" onClick={onClose}>
           닫기
         </button>
