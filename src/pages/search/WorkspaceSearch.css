@@ -456,6 +456,69 @@
   color: var(--text-h);
 }
 
+/* 접으면 제목 줄만 남는다 */
+.saved-card.is-collapsed {
+  padding-block: 12px;
+}
+
+/* 제목 줄 전체가 접기·펼치기 단추 (함께 정한 조건 띠와 같은 모양) */
+.saved-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.saved-card__head:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 2px;
+}
+
+.saved-card__toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.saved-card__head:hover .saved-card__toggle {
+  color: var(--text-h);
+}
+
+/* 카드가 지도 오른쪽 아래에 붙어 위로 펼쳐지므로 접힘: ^, 펼침: v */
+.saved-card__chevron {
+  width: 7px;
+  height: 7px;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: translateY(2px) rotate(45deg);
+}
+
+.saved-card:not(.is-collapsed) .saved-card__chevron {
+  transform: translateY(-2px) rotate(225deg);
+}
+
+/* 후보지가 많으면 목록만 스크롤된다 */
+.saved-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
 .saved-card__hint {
   margin: 0;
   font-size: 14px;
@@ -764,5 +827,14 @@
     max-height: none;
     margin: 12px;
     box-shadow: none;
+  }
+
+  /* 지도 아래에서는 아래로 펼쳐지므로 화살표를 반대로 (접힘: v, 펼침: ^) */
+  .saved-card.is-collapsed .saved-card__chevron {
+    transform: translateY(-2px) rotate(225deg);
+  }
+
+  .saved-card:not(.is-collapsed) .saved-card__chevron {
+    transform: translateY(2px) rotate(45deg);
   }
 }
