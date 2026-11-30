@@ -69,6 +69,25 @@ declare namespace kakao.maps {
     relayout(): void;
   }
 
+  // 추천 범위 원. 색은 CSS 변수를 못 쓰므로 #rrggbb로 넘긴다
+  interface CircleOptions {
+    center: LatLng;
+    radius: number;
+    strokeWeight?: number;
+    strokeColor?: string;
+    strokeOpacity?: number;
+    strokeStyle?: 'solid' | 'shortdash' | 'dash';
+    fillColor?: string;
+    fillOpacity?: number;
+    zIndex?: number;
+  }
+
+  class Circle {
+    constructor(options: CircleOptions);
+    setMap(map: Map | null): void;
+    setOptions(options: Partial<CircleOptions>): void;
+  }
+
   class CustomOverlay {
     constructor(options: {
       position: LatLng;
