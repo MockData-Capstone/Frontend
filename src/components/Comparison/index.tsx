@@ -6,7 +6,7 @@ import { getErrorMessage } from '../../lib/authApi';
 import { getComparison } from '../../lib/comparisonApi';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { vehicleVerdict, vehicleVerdictSummary, type RoadviewState } from '../../lib/roadview';
-import { badgeLetter, formatPercent, gradeLabel } from '../../pages/candidates/format';
+import { badgeNumber, formatPercent, gradeLabel } from '../../pages/candidates/format';
 import type { ComparisonResult, ComparisonRow } from '../../types/search';
 import LoadState from '../LoadState';
 import './Comparison.css';
@@ -118,7 +118,7 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
                       onClick={() => setSelected(item.candidateId)}
                     >
                       <span className={`letter-badge${item.candidateId === chosen ? ' letter-badge--outline' : ''}`}>
-                        {badgeLetter(index)}
+                        {badgeNumber(index)}
                       </span>
                       <span>
                         {item.name}

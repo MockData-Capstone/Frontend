@@ -4,11 +4,14 @@ import { useAuth } from '../../app/providers/useAuth';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
+import { requestRecording, stopRecording } from '../../lib/recordingApi';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
+import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
 import { TourConnection } from '../../lib/webrtc';
-import type { Tour, TourJoin } from '../../types';
+import type { Tour, TourJoin, TourRecording } from '../../types';
 import ConnectionStats from './ConnectionStats';
-import { endNotice, formatElapsed } from './format';
+import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
+import { RecordingIndicator } from './RecordingConsent';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
@@ -80,6 +83,10 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   const [facing, setFacing] = useState<Facing>('environment');
   const [micOn, setMicOn] = useState(true);
   const [busy, setBusy] = useState(false);
+  // TOUR-07 진행 중인 녹화(동의 대기 포함)와 마지막으로 끝난 녹화의 안내
+  const [recording, setRecording] = useState<TourRecording | null>(null);
+  const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
+  const recorderRef = useRef<TourRecorder | null>(null);
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -113,10 +120,16 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
           localStream: opened,
           forceRelay: devFlags.relay,
           collectStats: devFlags.debug,
+          onRecordingChange: (next) => {
+            const active = activeRecording(next);
+            setRecording(active);
+            if (!active) setRecordingNotice(recordingEndNotice(next.endReason));
+          },
         });
         setStream(opened);
         setConnection(created);
         setTour(join.tour);
+        setRecording(activeRecording(join.tour.recording));
         setPhase('live');
       } catch (err) {
         stopStream(opened);
@@ -147,9 +160,30 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
 
   const ended = snapshot?.ended ?? null;
 
-  // 끝나면 카메라·마이크를 바로 끈다.
+  // TOUR-07 모두 동의하면 송출 중인 카메라·마이크를 녹화해 올리고, 녹화가 끝나면(누가 멈춤·투어 종료) 남은 조각까지 올린다.
+  const recordingNow =
+    recording?.status === 'RECORDING' && recording.recorder.userId === meId && !ended ? recording : null;
   useEffect(() => {
-    if (ended) stopStream(stream);
+    if (!recordingNow || !stream) return;
+    const recorder = new TourRecorder(recordingNow.recordingId, stream, recordingNow.mimeType, () => {
+      setError('녹화 영상을 올리지 못해 녹화를 멈췄어요. 네트워크를 확인해 주세요.');
+      stopRecording(recordingNow.recordingId).catch(() => {});
+    });
+    recorderRef.current = recorder;
+    return () => {
+      void recorder.stop();
+      if (recorderRef.current === recorder) recorderRef.current = null;
+    };
+    // 같은 녹화의 상태 갱신(동의 기록 등)으로 다시 시작하지 않게 ID로만 본다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordingNow?.recordingId, stream]);
+
+  // 끝나면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다.
+  useEffect(() => {
+    if (!ended) return;
+    const recorder = recorderRef.current;
+    if (recorder) recorder.stop().finally(() => stopStream(stream));
+    else stopStream(stream);
   }, [ended, stream]);
 
   // 송출하는 동안 화면이 꺼지지 않게 한다. 화면이 꺼지면 카메라가 멈춰 투어가 끊긴다.
@@ -225,11 +259,38 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
     }
   };
 
+  // TOUR-07 녹화 요청(참여자 모두에게 동의를 묻는다) / 동의 대기 취소·녹화 멈춤
+  const recordingMimeType = pickRecordingMimeType();
+  const toggleRecording = async () => {
+    if (!tour) return;
+    setBusy(true);
+    setError(null);
+    setRecordingNotice(null);
+    try {
+      if (recording) {
+        await recorderRef.current?.stop();
+        const stopped = await stopRecording(recording.recordingId);
+        setRecording(null);
+        setRecordingNotice(
+          stopped.status === 'COMPLETED' ? '녹화를 멈췄어요. 녹화 목록에서 다시 볼 수 있어요.' : '녹화 요청을 취소했어요.',
+        );
+      } else if (recordingMimeType) {
+        setRecording(activeRecording(await requestRecording(tour.tourId, recordingMimeType)));
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, recording ? '녹화를 멈추지 못했어요.' : '녹화를 요청하지 못했어요.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleEnd = async () => {
     if (!tour || !window.confirm('집보기를 끝낼까요? 시청 중인 멤버의 연결도 모두 끊겨요.')) return;
     setBusy(true);
     setError(null);
     try {
+      // 녹화 중이면 남은 조각을 다 올린 뒤에 끝낸다.
+      await recorderRef.current?.stop();
       // 서버가 TOUR_ENDED를 보내면 종료 화면으로 바뀐다.
       await endTour(tour.tourId);
     } catch (err) {
@@ -271,12 +332,20 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
             ? `진행 중 ${formatElapsed(Math.max(0, Math.floor((now - parseInstant(tour.startedAt)) / 1000)))}`
             : '집보기'}
         </span>
+        {broadcasting && <RecordingIndicator recording={recording} />}
         <span>시청 {viewerCount}명</span>
       </header>
 
       {broadcasting && (
-        <p className="broadcast__notice">촬영 전에 중개사·임대인의 동의를 확인해주세요. 영상은 저장되지 않아요.</p>
+        <p className="broadcast__notice">
+          {recording?.status === 'RECORDING'
+            ? `참여자 모두 동의해 녹화 중이에요. 영상은 암호화해 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요.`
+            : recording
+              ? '참여자에게 녹화 동의를 받는 중이에요. 모두 동의하면 녹화가 시작돼요.'
+              : '촬영 전에 중개사·임대인의 동의를 확인해주세요. 녹화하지 않으면 영상은 저장되지 않아요.'}
+        </p>
       )}
+      {broadcasting && recordingNotice && <p className="broadcast__notice">{recordingNotice}</p>}
       {broadcasting && reconnecting && (
         <p className="broadcast__notice broadcast__notice--warn">
           연결이 끊겨 다시 연결하는 중이에요. 3분 안에 돌아오지 않으면 집보기가 끝나요.
@@ -306,6 +375,11 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
               <Link to={ended ? listPath : gamePath} className="button button--secondary">
                 {ended ? '후보지 목록으로' : '돌아가기'}
               </Link>
+              {ended && (
+                <Link to={`/workspaces/${workspaceId}/tour/recordings`} className="button button--secondary">
+                  녹화 목록
+                </Link>
+              )}
             </div>
           </div>
         ) : (
@@ -334,8 +408,23 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
         <button
           type="button"
           className="broadcast__control"
+          onClick={toggleRecording}
+          disabled={!broadcasting || busy || (!recording && !recordingMimeType)}
+          aria-pressed={recording !== null}
+          title={recordingMimeType ? undefined : '이 브라우저는 녹화를 지원하지 않아요.'}
+        >
+          <span className="broadcast__control-icon">
+            <RecordIcon on={recording !== null} />
+          </span>
+          <span>{recording?.status === 'RECORDING' ? '녹화 멈추기' : recording ? '녹화 취소' : '녹화'}</span>
+        </button>
+        {/* 녹화 중에 카메라 트랙을 바꾸면 브라우저 녹화가 끊겨서 녹화하는 동안은 막는다 */}
+        <button
+          type="button"
+          className="broadcast__control"
           onClick={switchCamera}
-          disabled={!broadcasting || busy}
+          disabled={!broadcasting || busy || recording !== null}
+          title={recording ? '녹화 중에는 카메라를 바꿀 수 없어요.' : undefined}
         >
           <span className="broadcast__control-icon">
             <CameraIcon />
@@ -373,6 +462,15 @@ function MicIcon({ off }: { off: boolean }) {
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       {off && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+function RecordIcon({ on }: { on: boolean }) {
+  return (
+    <svg {...iconProps}>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="4" fill={on ? 'currentColor' : 'none'} />
     </svg>
   );
 }

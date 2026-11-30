@@ -230,7 +230,7 @@
   color: var(--danger);
 }
 
-/* A·B·C 글자 상자 (후보지 표시) */
+/* 1·2·3 번호 상자 (후보지 표시) */
 .letter-badge {
   display: inline-flex;
   flex: none;

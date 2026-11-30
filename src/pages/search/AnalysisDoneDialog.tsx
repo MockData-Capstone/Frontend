@@ -10,11 +10,14 @@ const NONE = '미언급';
 export default function AnalysisDoneDialog({
   conditions,
   items,
+  numbers,
   onShow,
   onClose,
 }: {
   conditions: ExtractedConditions | null;
   items: Recommendation[];
+  // recommendationId → 지도 마커와 같은 번호
+  numbers: Map<number, string>;
   onShow: () => void;
   onClose: () => void;
 }) {
@@ -81,10 +84,10 @@ export default function AnalysisDoneDialog({
       </p>
       {items.length > 0 && (
         <ul className="analysis-done__places">
-          {items.slice(0, 3).map((item, i) => (
+          {items.slice(0, 3).map((item) => (
             <li key={item.recommendationId}>
               <strong>
-                {i + 1} · {item.placeName}
+                {numbers.get(item.recommendationId)} · {item.placeName}
               </strong>
               <span>{item.reason}</span>
             </li>

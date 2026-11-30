@@ -12,7 +12,7 @@ import { conditionSummary, roomTypeLabel } from '../lib/conditionFormat';
 import { getListingLinks, safeExternalUrl } from '../lib/listingApi';
 import { formatExactTime } from '../lib/relativeTime';
 import type { HouseCondition, ListingCondition, ListingLinks, RoomType, Suggestion } from '../types/search';
-import { badgeLetter } from './candidates/format';
+import { badgeNumber } from './candidates/format';
 import { useWorkspaceCandidates } from './search/useWorkspaceCandidates';
 import './WorkspaceSettings.css';
 import './Conditions.css';
@@ -341,7 +341,7 @@ export default function Conditions() {
                 onClick={() => setSelected(c.candidateId)}
               >
                 <span className={`letter-badge${c.candidateId === candidateId ? ' letter-badge--outline' : ''}`}>
-                  {badgeLetter(i)}
+                  {badgeNumber(i)}
                 </span>
                 {c.name}
               </button>
@@ -351,7 +351,7 @@ export default function Conditions() {
           <h3 className="card__subtitle conditions-links__title">외부 매물 플랫폼</h3>
           {(selectedCandidate || summary.length > 0) && (
             <p className="conditions-links__summary">
-              {selectedCandidate && `선택 지역 ${badgeLetter(selectedIndex)} · ${selectedCandidate.name}`}
+              {selectedCandidate && `선택 지역 ${badgeNumber(selectedIndex)} · ${selectedCandidate.name}`}
               {selectedCandidate && summary.length > 0 && ' / '}
               {summary.join(' · ')}
             </p>
