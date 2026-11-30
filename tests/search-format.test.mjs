@@ -75,3 +75,20 @@ test('chat time shows only the time today and adds the date on other days', () =
   assert.equal(time.formatChatTime('2026-11-15T01:05:00Z', now), '11월 15일 오전 10:05');
   assert.equal(time.formatChatTime('invalid', now), '');
 });
+
+test('candidates are numbered 1, 2, 3 and unsaved AI picks continue after them', async () => {
+  const { badgeNumber, recommendationNumbers, toMarkers } = await server.ssrLoadModule('/src/pages/candidates/format.ts');
+  const candidates = [
+    { candidateId: 11, name: '강창역 인근', latitude: 35.85, longitude: 128.49 },
+    { candidateId: 12, name: '계명대 인근', latitude: 35.86, longitude: 128.49 },
+  ];
+  const rec = (recommendationId, addedAsCandidate, candidateId = null) => ({ recommendationId, addedAsCandidate, candidateId });
+  assert.equal(badgeNumber(0), '1');
+  assert.equal(badgeNumber(26), '27');
+  assert.deepEqual(toMarkers(candidates).map((m) => m.label), ['1', '2']);
+  // 추가한 추천은 그 후보지 번호, 아직 아닌 추천은 3부터 차례로
+  const numbers = recommendationNumbers([rec(1, false), rec(2, true, 12), rec(3, false)], candidates);
+  assert.deepEqual([...numbers.entries()], [[1, '3'], [2, '2'], [3, '4']]);
+  // 후보지가 없으면 추천은 1부터
+  assert.deepEqual([...recommendationNumbers([rec(5, false)], []).values()], ['1']);
+});

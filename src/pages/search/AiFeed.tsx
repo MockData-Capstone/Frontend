@@ -11,6 +11,7 @@ import RecommendationList from './RecommendationList';
 export default function AiFeed({
   analysis,
   items,
+  numbers,
   suggestions,
   hasChat,
   inProgress,
@@ -27,6 +28,8 @@ export default function AiFeed({
 }: {
   analysis: Analysis | null;
   items: Recommendation[];
+  // recommendationId → 지도 마커와 같은 번호
+  numbers: Map<number, string>;
   suggestions: Suggestion[];
   hasChat: boolean;
   inProgress: boolean;
@@ -112,7 +115,7 @@ export default function AiFeed({
         {items.length > 0 ? (
           <li className="ai-feed__entry">
             <p className="ai-feed__who">ZIPFIT AI · 추천 이유</p>
-            <RecommendationList items={items} activeId={activeId} adding={adding} onHover={onHover} onAdd={onAdd} />
+            <RecommendationList items={items} numbers={numbers} activeId={activeId} adding={adding} onHover={onHover} onAdd={onAdd} />
           </li>
         ) : (
           <li className="ai-feed__entry">

@@ -18,7 +18,7 @@ import {
 import { vehicleBasis, vehicleVerdict } from '../../lib/roadview';
 import type { Candidate, CandidateRemovedData } from '../../types';
 import {
-  badgeLetter,
+  badgeNumber,
   formatMeters,
   formatPercent,
   gradeLabel,
@@ -64,7 +64,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
   useEffect(() => {
     let cancelled = false;
-    // 목록은 배지 글자(A·B·C)와 지도의 다른 후보지 마커에 쓴다.
+    // 목록은 배지 번호(1·2·3)와 지도의 다른 후보지 마커에 쓴다.
     Promise.all([getCandidate(candidateId), getCandidates(workspace.id)])
       .then(([detail, list]) => {
         if (cancelled) return;
@@ -79,7 +79,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
     };
   }, [candidateId, workspace.id]);
 
-  // 다른 멤버의 이름 수정·제외·투표와 새 후보지를 바로 반영한다(지도 마커·배지 글자도 같이 바뀐다).
+  // 다른 멤버의 이름 수정·제외·투표와 새 후보지를 바로 반영한다(지도 마커·배지 번호도 같이 바뀐다).
   useWorkspaceMessages((message) => {
     if (!isCandidateMessage(message)) return;
     const meId = me?.id ?? null;
@@ -159,7 +159,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   const index = all.findIndex((c) => c.candidateId === candidate.candidateId);
   // 이름 기본값이 장소명이라, 이름을 바꿨을 때만 원래 장소명을 붙인다.
   const subtitle = [
-    index >= 0 ? `${badgeLetter(index)} 후보지` : null,
+    index >= 0 ? `${badgeNumber(index)}번 후보지` : null,
     candidate.placeName !== candidate.name ? candidate.placeName : null,
   ]
     .filter(Boolean)
@@ -214,7 +214,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
       setBusy(false);
     }
   };
-  const letter = badgeLetter(Math.max(0, all.findIndex((c) => c.candidateId === candidate.candidateId)));
+  const number = badgeNumber(Math.max(0, all.findIndex((c) => c.candidateId === candidate.candidateId)));
 
   return (
     <div className="candidate-detail">
@@ -418,7 +418,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
       </div>
       <RemoveCandidateDialog
         candidate={confirmRemove ? candidate : null}
-        letter={letter}
+        number={number}
         busy={busy}
         onConfirm={() => void handleRemove()}
         onClose={() => setConfirmRemove(false)}

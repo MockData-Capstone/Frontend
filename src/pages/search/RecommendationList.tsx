@@ -1,15 +1,17 @@
 import type { Recommendation } from '../../types/search';
 
-// 분석이 찾은 추천 위치 (REC-02). 번호는 지도의 회색 마커와 같다.
-// [후보지로 추가]하면(CAND-01) 지도에서는 후보지 마커(A·B·C)로 바뀐다.
+// 분석이 찾은 추천 위치 (REC-02). 번호는 지도의 추천 마커와 같고, 후보지 번호 다음부터 이어진다.
+// [후보지로 추가]하면(CAND-01) 지도에서는 후보지 색 마커로 바뀌고, 이 목록 번호도 그 후보지 번호를 따른다.
 export default function RecommendationList({
   items,
+  numbers,
   activeId,
   adding,
   onHover,
   onAdd,
 }: {
   items: Recommendation[];
+  numbers: Map<number, string>;
   // 강조할 recommendationId (지도 마커에 올렸을 때)
   activeId: number | null;
   adding: number[];
@@ -22,7 +24,7 @@ export default function RecommendationList({
         추천 위치 {items.length}곳
       </h2>
       <ul className="recommendations__list">
-        {items.map((item, i) => {
+        {items.map((item) => {
           const busy = adding.includes(item.recommendationId);
           return (
             <li
@@ -31,8 +33,11 @@ export default function RecommendationList({
               onMouseEnter={() => onHover(item.recommendationId, true)}
               onMouseLeave={() => onHover(item.recommendationId, false)}
             >
-              <span className="recommendation-card__badge" aria-hidden="true">
-                {i + 1}
+              <span
+                className={`recommendation-card__badge${item.addedAsCandidate ? ' is-candidate' : ''}`}
+                aria-hidden="true"
+              >
+                {numbers.get(item.recommendationId)}
               </span>
               <div className="recommendation-card__body">
                 <p className="recommendation-card__name">{item.placeName}</p>

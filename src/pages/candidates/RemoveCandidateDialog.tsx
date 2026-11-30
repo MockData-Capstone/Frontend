@@ -6,13 +6,13 @@ import './RemoveCandidateDialog.css';
 // 요청은 연 쪽에서 한다(상세는 목록으로 이동, 그룹 홈은 목록에서 바로 뺀다).
 export default function RemoveCandidateDialog({
   candidate,
-  letter,
+  number,
   busy,
   onConfirm,
   onClose,
 }: {
   candidate: Candidate | null;
-  letter: string;
+  number: string;
   busy: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -25,7 +25,7 @@ export default function RemoveCandidateDialog({
         candidate && (
           <>
             <span className="remove-candidate__name">
-              <span className="letter-badge">{letter}</span> {candidate.name}
+              <span className="letter-badge">{number}</span> {candidate.name}
             </span>
             이 후보지의 투표도 함께 삭제돼요. 삭제한 후보지는 후보지 목록과 비교표에서 빠지고, 되돌릴 수 없어요.
           </>
