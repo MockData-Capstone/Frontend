@@ -3,15 +3,18 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import PlayerList, { type PlayerRow } from '../../components/PlayerList';
-import { getErrorMessage } from '../../lib/authApi';
+import { useToast } from '../../components/Toast/useToast';
+import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
+import { respondRecording, stopRecording } from '../../lib/recordingApi';
 import { parseInstant } from '../../lib/time';
 import { getCurrentTour, joinTour, leaveTour } from '../../lib/tourApi';
 import { TourConnection } from '../../lib/webrtc';
 import { getMembers } from '../../lib/workspaceApi';
-import type { Tour, WorkspaceMember } from '../../types';
+import type { Tour, TourRecording, WorkspaceMember } from '../../types';
 import ConnectionStats from './ConnectionStats';
-import { connectionLabel, endNotice, formatElapsed } from './format';
+import { activeRecording, connectionLabel, endNotice, formatElapsed, recordingEndNotice } from './format';
+import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
@@ -25,6 +28,7 @@ export default function TourViewerPage() {
   const navigate = useNavigate();
   const listPath = `/workspaces/${workspace.id}/candidates`;
   const homePath = `/workspaces/${workspace.id}/search`;
+  const recordingsPath = `/workspaces/${workspace.id}/tour/recordings`;
 
   // undefined: 불러오는 중, null: 진행 중인 집보기 없음
   const [tour, setTour] = useState<Tour | null | undefined>(undefined);
@@ -32,6 +36,11 @@ export default function TourViewerPage() {
   const [connection, setConnection] = useState<TourConnection | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
+  // TOUR-07 녹화 중인 투어에 들어가려면 먼저 동의한다. joinConsent는 동의하고 다시 참여할 때 true
+  const [joinPrompt, setJoinPrompt] = useState<TourRecording | null>(null);
+  const [joinConsent, setJoinConsent] = useState(false);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   const screenRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -64,6 +73,14 @@ export default function TourViewerPage() {
       .catch(() => {});
   });
 
+  // TOUR-07 녹화 요청·동의·종료를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
+  const updateRecording = (next: TourRecording) => {
+    const active = activeRecording(next);
+    setTour((current) => (current ? { ...current, recording: active } : current));
+    if (!active && tour?.recording?.recordingId === next.recordingId) showToast(recordingEndNotice(next.endReason));
+  };
+  const applyRecording = useEffectEvent((next: TourRecording) => updateRecording(next));
+
   const tourId = tour?.tourId ?? null;
   const isVisitor = Boolean(tour && tour.visitor.userId === meId);
 
@@ -73,7 +90,7 @@ export default function TourViewerPage() {
     let created: TourConnection | null = null;
     // StrictMode가 effect를 두 번 돌려도 참여·연결이 한 번만 되도록 한 틱 미룬다.
     const timer = setTimeout(() => {
-      joinTour(tourId)
+      joinTour(tourId, joinConsent)
         .then((join) => {
           if (cancelled) return;
           created = new TourConnection({
@@ -84,20 +101,33 @@ export default function TourViewerPage() {
             forceRelay: devFlags.relay,
             collectStats: devFlags.debug,
             onRoomChange: () => refreshTour(),
+            onRecordingChange: (next) => applyRecording(next),
           });
           setConnection(created);
           setTour(join.tour);
+          setJoinPrompt(null);
         })
-        .catch((err) => {
-          if (!cancelled) setError(getErrorMessage(err, '집보기에 참여하지 못했어요.'));
-        });
+        .catch(async (err) => {
+          if (cancelled) return;
+          // 녹화 중이다. 녹화 안내(목적·보관 기간)를 받아 동의를 묻는다.
+          if (getErrorCode(err) === 'RECORDING_CONSENT_REQUIRED') {
+            const current = await getCurrentTour(workspace.id).catch(() => null);
+            if (cancelled) return;
+            if (current?.recording) {
+              setJoinPrompt(current.recording);
+              return;
+            }
+          }
+          setError(getErrorMessage(err, '집보기에 참여하지 못했어요.'));
+        })
+        .finally(() => setConsentBusy(false));
     }, 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       created?.close();
     };
-  }, [tourId, meId, isVisitor]);
+  }, [tourId, meId, isVisitor, joinConsent, workspace.id]);
 
   const stream = snapshot?.remoteStream ?? null;
 
@@ -144,9 +174,14 @@ export default function TourViewerPage() {
           <h1 className="tour__title">실시간 집보기</h1>
           <p className="tour__subtitle">지금 진행 중인 집보기가 없어요.</p>
         </div>
-        <Link to={`/workspaces/${workspace.id}/minigame`} className="button button--secondary">
-          집보기 화면으로
-        </Link>
+        <div className="rec-item__actions">
+          <Link to={`/workspaces/${workspace.id}/minigame`} className="button button--secondary">
+            집보기 화면으로
+          </Link>
+          <Link to={recordingsPath} className="button button--secondary">
+            녹화 목록
+          </Link>
+        </div>
       </div>
     );
   }
@@ -157,6 +192,31 @@ export default function TourViewerPage() {
   }
 
   const ended = snapshot?.ended ?? null;
+  const recording = ended ? null : activeRecording(tour.recording);
+  const myConsent = recording?.consents.find((c) => c.userId === meId)?.decision;
+
+  // 녹화 요청에 답한다. 녹화 중 동의 철회도 거절로 보낸다.
+  const answerRecording = async (agreed: boolean) => {
+    if (!recording) return;
+    setConsentBusy(true);
+    try {
+      updateRecording(await respondRecording(recording.recordingId, agreed));
+    } catch (err) {
+      showToast(getErrorMessage(err, '녹화 동의를 보내지 못했어요.'));
+    } finally {
+      setConsentBusy(false);
+    }
+  };
+
+  const handleStopRecording = async () => {
+    if (!recording) return;
+    try {
+      updateRecording(await stopRecording(recording.recordingId));
+    } catch (err) {
+      showToast(getErrorMessage(err, '녹화를 멈추지 못했어요.'));
+    }
+  };
+
   const nicknameOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.nickname ??
     tour.participants.find((p) => p.userId === userId)?.nickname ??
@@ -173,6 +233,7 @@ export default function TourViewerPage() {
   else if (snapshot?.closed === 'replaced')
     placeholder = '다른 탭에서 집보기를 열어 이 화면의 연결을 끊었어요.';
   else if (error) placeholder = '집보기에 참여하지 못했어요.';
+  else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
   else if (!stream && snapshot?.signaling === 'joined' && !visitorLive)
     placeholder = '방문자 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
@@ -232,14 +293,20 @@ export default function TourViewerPage() {
         <p className="tour__subtitle">
           {workspace.name} · {tour.visitor.nickname} 님이 현장에서 영상을 보내고 있어요.
         </p>
-        {/* 이용약관 제9조: 영상은 저장하지 않고, 화면 녹화·캡처 공유는 금지 */}
-        <p className="tour__subtitle">영상은 저장되지 않아요. 화면을 녹화하거나 캡처해서 공유하지 마세요.</p>
+        {/* 이용약관 제9조: 참여자 모두가 동의한 녹화만 저장하고, 개인 화면 녹화·캡처 공유는 금지 */}
+        <p className="tour__subtitle">
+          {recording?.status === 'RECORDING'
+            ? `참여자 모두 동의해 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요.`
+            : '참여자 모두가 동의해 녹화할 때만 영상이 저장돼요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+        </p>
       </div>
 
       <div className="tour__columns">
         <section className="tour-stage">
           <div className="tour-stage__bar">
-            <span>{tour.visitor.nickname}의 카메라</span>
+            <span>
+              {tour.visitor.nickname}의 카메라 <RecordingIndicator recording={recording} />
+            </span>
             {live && (
               <span>
                 진행 중{' '}
@@ -262,9 +329,14 @@ export default function TourViewerPage() {
                 <p className="tour-stage__ended-text">
                   {endNotice(ended, tour.visitor.nickname, false)}
                 </p>
-                <Link to={listPath} className="button button--secondary">
-                  후보지 목록으로
-                </Link>
+                <div className="rec-item__actions">
+                  <Link to={listPath} className="button button--secondary">
+                    후보지 목록으로
+                  </Link>
+                  <Link to={recordingsPath} className="button button--secondary">
+                    녹화 목록
+                  </Link>
+                </div>
               </div>
             ) : (
               placeholder && <p className="tour-stage__placeholder">{placeholder}</p>
@@ -292,6 +364,11 @@ export default function TourViewerPage() {
             >
               전체 화면
             </button>
+            {recording && (
+              <button type="button" className="tour-stage__button" onClick={handleStopRecording}>
+                {recording.status === 'RECORDING' ? '녹화 멈추기' : '녹화 취소'}
+              </button>
+            )}
             <button type="button" className="tour-stage__button" onClick={handleLeave}>
               나가기
             </button>
@@ -324,6 +401,29 @@ export default function TourViewerPage() {
           </section>
         </aside>
       </div>
+
+      {joinPrompt && (
+        <RecordingConsentDialog
+          recording={joinPrompt}
+          mode="join"
+          busy={consentBusy}
+          onAgree={() => {
+            setConsentBusy(true);
+            setJoinConsent(true);
+          }}
+          onRefuse={() => navigate(homePath)}
+        />
+      )}
+      {/* 녹화 요청을 받았거나, 동의 기록 없이 녹화 중인 방에 다시 연결된 경우(끊겼다가 같은 화면에서 재연결) */}
+      {!joinPrompt && connection && recording && myConsent !== 'AGREED' && (
+        <RecordingConsentDialog
+          recording={recording}
+          mode={recording.status === 'PENDING_CONSENT' ? 'request' : 'recording'}
+          busy={consentBusy}
+          onAgree={() => void answerRecording(true)}
+          onRefuse={() => void answerRecording(false)}
+        />
+      )}
     </div>
   );
 }
