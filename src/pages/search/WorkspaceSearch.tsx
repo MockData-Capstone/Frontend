@@ -73,6 +73,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [doneOpen, setDoneOpen] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
+  // 저장한 후보지 카드를 펼쳤는지. 접으면 제목 줄만 남는다. 후보지 상세의 [후보지에서 보기]로 오면 펼쳐서 보여 준다.
+  const [savedOpen, setSavedOpen] = useState(() => focusId !== null || loadSavedOpen());
   // CAND-03 삭제 확인창을 띄운 후보지
   const [removeTarget, setRemoveTarget] = useState<Candidate | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -130,6 +132,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 떠날 때는 지금 강조된 게 자기일 때만 지운다
   const hover = (id: number, hovering: boolean) =>
     setActiveMarker((current) => (hovering ? id : current === id ? null : current));
+
+  const setSavedCardOpen = (open: boolean) => {
+    setSavedOpen(open);
+    saveSavedOpen(open);
+  };
 
   const accept = async (type: Suggestion['type']) => {
     setAccepting(type);
@@ -376,8 +383,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               focus={focus}
               onMarkerClick={(id) => {
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
-                if (id > 0) setSelected(id);
-                else {
+                if (id > 0) {
+                  setSelected(id);
+                  // 카드를 접어 뒀으면 펼쳐서 고른 후보지를 보여 준다
+                  if (tab !== 'candidates') setSavedCardOpen(true);
+                } else {
                   setActiveMarker(id);
                   if (tab !== 'ai') navigate(`${base}/search?tab=ai`);
                 }
@@ -397,63 +407,80 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             />
             {tab !== 'candidates' && (
               <section
-                className={`saved-card${roadviewOpen ? ' is-behind-roadview' : ''}`}
+                className={`saved-card${savedOpen ? '' : ' is-collapsed'}${roadviewOpen ? ' is-behind-roadview' : ''}`}
                 aria-labelledby="saved-card-title"
               >
-                <h2 id="saved-card-title" className="saved-card__title">
-                  {count === undefined ? '저장한 후보지' : `저장한 후보지 ${count}곳`}
+                {/* 접으면 제목 줄만 남아 지도를 가리지 않는다. 제목 줄 전체가 접기·펼치기 단추다 */}
+                <h2 className="saved-card__title">
+                  <button
+                    type="button"
+                    className="saved-card__head"
+                    aria-expanded={savedOpen}
+                    aria-controls="saved-card-body"
+                    onClick={() => setSavedCardOpen(!savedOpen)}
+                  >
+                    <span id="saved-card-title">{count === undefined ? '저장한 후보지' : `저장한 후보지 ${count}곳`}</span>
+                    <span className="saved-card__toggle">
+                      {savedOpen ? '접기' : '펼치기'}
+                      <span className="saved-card__chevron" aria-hidden="true" />
+                    </span>
+                  </button>
                 </h2>
-                {candidatesError && <p className="search-candidates__error">{candidatesError}</p>}
-                {count === 0 && <p className="saved-card__hint">추천 위치를 후보지로 추가해 보세요.</p>}
-                {candidates && candidates.length > 0 && (
-                  <ul className="saved-card__list">
-                    {candidates.map((c, i) => {
-                      const isChosen = chosen === c.candidateId;
-                      return (
-                        <li key={c.candidateId}>
-                          <div
-                            className={`saved-card__item${isChosen ? ' is-chosen' : ''}`}
-                            onMouseEnter={() => hover(c.candidateId, true)}
-                            onMouseLeave={() => hover(c.candidateId, false)}
-                          >
-                            <button
-                              type="button"
-                              className="saved-card__select"
-                              aria-pressed={isChosen}
-                              onClick={() => setSelected(c.candidateId)}
-                            >
-                              <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeLetter(i)}</span>
-                              <span className="saved-card__text">
-                                <span className="saved-card__name">{c.name}</span>
-                                <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
-                                <span className="saved-card__vehicle">{vehicleText(c)}</span>
-                              </span>
-                            </button>
-                            {isChosen && (
-                              <div className="saved-card__item-actions">
-                                {removeButton(c, 'saved-card__remove')}
-                                <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
-                                  상세 보기
-                                </Link>
+                {savedOpen && (
+                  <div id="saved-card-body" className="saved-card__body">
+                    {candidatesError && <p className="search-candidates__error">{candidatesError}</p>}
+                    {count === 0 && <p className="saved-card__hint">추천 위치를 후보지로 추가해 보세요.</p>}
+                    {candidates && candidates.length > 0 && (
+                      <ul className="saved-card__list">
+                        {candidates.map((c, i) => {
+                          const isChosen = chosen === c.candidateId;
+                          return (
+                            <li key={c.candidateId}>
+                              <div
+                                className={`saved-card__item${isChosen ? ' is-chosen' : ''}`}
+                                onMouseEnter={() => hover(c.candidateId, true)}
+                                onMouseLeave={() => hover(c.candidateId, false)}
+                              >
+                                <button
+                                  type="button"
+                                  className="saved-card__select"
+                                  aria-pressed={isChosen}
+                                  onClick={() => setSelected(c.candidateId)}
+                                >
+                                  <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeLetter(i)}</span>
+                                  <span className="saved-card__text">
+                                    <span className="saved-card__name">{c.name}</span>
+                                    <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
+                                    <span className="saved-card__vehicle">{vehicleText(c)}</span>
+                                  </span>
+                                </button>
+                                {isChosen && (
+                                  <div className="saved-card__item-actions">
+                                    {removeButton(c, 'saved-card__remove')}
+                                    <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
+                                      상세 보기
+                                    </Link>
+                                  </div>
+                                )}
                               </div>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    <div className="saved-card__actions">
+                      <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog">
+                        후보지 비교
+                      </button>
+                      <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
+                        투표하기
+                      </button>
+                      <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
+                        조건 검토 · 확정
+                      </Link>
+                    </div>
+                  </div>
                 )}
-                <div className="saved-card__actions">
-                  <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog">
-                    후보지 비교
-                  </button>
-                  <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
-                    투표하기
-                  </button>
-                  <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
-                    조건 검토 · 확정
-                  </Link>
-                </div>
               </section>
             )}
           </div>
@@ -481,6 +508,26 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       )}
     </div>
   );
+}
+
+// 저장한 후보지 카드는 기본으로 펼쳐 두고, 접은 상태만 이 브라우저에 기억한다(저장이 막힌 창에서는 펼친 채로 시작).
+const SAVED_CARD_COLLAPSED_KEY = 'zipfit.savedCard.collapsed';
+
+function loadSavedOpen() {
+  try {
+    return localStorage.getItem(SAVED_CARD_COLLAPSED_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+function saveSavedOpen(open: boolean) {
+  try {
+    if (open) localStorage.removeItem(SAVED_CARD_COLLAPSED_KEY);
+    else localStorage.setItem(SAVED_CARD_COLLAPSED_KEY, '1');
+  } catch {
+    // 저장이 막혀도 이번 화면에서는 그대로 접고 편다
+  }
 }
 
 function TrashIcon() {
