@@ -208,8 +208,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const accept = async (type: Suggestion['type']) => {
     setAccepting(type);
     try {
+      // 조건을 확정한 그룹은 수락하는 즉시 그룹 조건이 바뀐다. 확정 전이면 초안에만 들어간다.
+      const wasConfirmed = conditions.confirmed !== null;
       setSuggestions(await acceptSuggestion(workspace.id, type));
-      showToast('제안을 조건 초안에 넣었어요. 조건 검토에서 확정해 주세요.');
+      showToast(
+        wasConfirmed
+          ? '제안을 그룹 조건에 반영했어요. 모든 멤버에게 공유돼요.'
+          : '제안을 조건 초안에 넣었어요. 조건 검토에서 확정해 주세요.',
+      );
     } catch (err) {
       showToast(getErrorMessage(err, '제안을 수락하지 못했어요.'));
     } finally {
