@@ -1,6 +1,6 @@
 import { api } from './api';
 import { formatManwon } from './conditionFormat';
-import type { RentDeal, RentDeals } from '../types/search';
+import type { RentDeal, RentDealPrices, RentDeals, RentDongStat } from '../types/search';
 
 // 추천 범위(원) 안 전월세 실거래가와 네이버 부동산·직방 링크
 export async function getRentDeals(
@@ -26,6 +26,23 @@ export function dealPrice(deal: Pick<RentDeal, 'deposit' | 'monthlyRent'>): stri
 // 지도 점 안 글자: 월세(만원), 전세면 "전"
 export function dealDotLabel(deal: Pick<RentDeal, 'monthlyRent'>): string {
   return deal.monthlyRent === 0 ? '전' : String(deal.monthlyRent);
+}
+
+// 동 통계 한 줄: "보증금 300만 / 월세 30만 (중간값)". 계약이 없으면 null
+export function dongPrice(prices: RentDealPrices): string | null {
+  if (prices.count === 0 || prices.medianDeposit === null || prices.medianMonthlyRent === null) return null;
+  return `${dealPrice({ deposit: prices.medianDeposit, monthlyRent: prices.medianMonthlyRent })} (중간값)`;
+}
+
+// 지도에 동 이름과 함께 띄우는 글: 원룸 크기 계약이 있으면 "원룸 월세 30만", 없으면 "월세 35만". 월세 계약이 없으면 null
+export function dongMapLabel(stat: Pick<RentDongStat, 'monthly' | 'oneRoom'>): string | null {
+  if (stat.oneRoom.medianMonthlyRent !== null && stat.oneRoom.count > 0) {
+    return `원룸 월세 ${formatManwon(stat.oneRoom.medianMonthlyRent)}`;
+  }
+  if (stat.monthly.medianMonthlyRent !== null && stat.monthly.count > 0) {
+    return `월세 ${formatManwon(stat.monthly.medianMonthlyRent)}`;
+  }
+  return null;
 }
 
 // "연립다세대 · 29.5㎡ · 3층 · 2026.10 계약"

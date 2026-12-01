@@ -8,7 +8,7 @@ import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
-import MapView, { type MapArea, type MapDot, type MapMarker } from '../../components/Map';
+import MapView, { type MapArea, type MapDot, type MapLabel, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
 import VoteModal from '../../components/Vote';
@@ -17,7 +17,7 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { dealDotLabel, dealPrice } from '../../lib/rentDealApi';
+import { dealDotLabel, dealPrice, dongMapLabel } from '../../lib/rentDealApi';
 import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
@@ -175,6 +175,17 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           : [],
       ),
     [rentDeals.data, showAllDeals],
+  );
+  // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
+  const dongLabels = useMemo<MapLabel[]>(
+    () =>
+      (rentDeals.data?.dongStats ?? []).flatMap((stat): MapLabel[] => {
+        const text = dongMapLabel(stat);
+        return text && stat.latitude !== null && stat.longitude !== null
+          ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
+          : [];
+      }),
+    [rentDeals.data],
   );
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
@@ -490,6 +501,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onRoadviewChange={setRoadviewOpen}
               areas={areas}
               dots={dots}
+              labels={dongLabels}
               activeDotId={activeDeal}
               onDotClick={(id) => {
                 // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다
