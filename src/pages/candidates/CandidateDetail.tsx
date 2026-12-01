@@ -218,6 +218,10 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
   return (
     <div className="candidate-detail">
+      {/* 지도 아래 버튼까지 내려가지 않아도 목록으로 돌아갈 수 있게 맨 위에도 둔다 */}
+      <Link to={listPath} className="candidate-detail__back">
+        ← 후보지 목록
+      </Link>
       <div className="candidate-detail__heading">
         {editing ? (
           <form className="candidate-detail__rename" onSubmit={handleRename}>
