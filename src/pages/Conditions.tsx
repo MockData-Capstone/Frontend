@@ -178,9 +178,15 @@ export default function Conditions() {
   const accept = async (type: Suggestion['type']) => {
     setAccepting(type);
     try {
+      // 조건을 확정한 그룹은 수락하는 즉시 그룹 조건이 바뀐다. 확정 전이면 초안에만 들어간다.
+      const wasConfirmed = conditions.confirmed !== null;
       setSuggestions(await acceptSuggestion(workspace.id, type));
       await conditions.reload();
-      showToast('제안을 조건에 넣었어요. 검토 후 확정해주세요.');
+      showToast(
+        wasConfirmed
+          ? '제안을 그룹 조건에 반영했어요. 모든 멤버에게 공유돼요.'
+          : '제안을 조건에 넣었어요. 검토 후 확정해주세요.',
+      );
     } catch (err) {
       showToast(getErrorMessage(err, '제안을 수락하지 못했어요.'));
     } finally {
@@ -360,19 +366,21 @@ export default function Conditions() {
           <div className="conditions-links" role="group" aria-label="매물 플랫폼 링크" aria-describedby={linksHint ? 'listing-links-hint' : undefined}>
             {(links?.links ?? [{ site: 'naver', siteName: '네이버부동산' }, { site: 'zigbang', siteName: '직방' }]).map((link) => {
               const url = 'url' in link ? safeExternalUrl(link.url) : null;
-              return url ? (
+              // 사이트마다 검색 주소에 넣지 못한 조건이 달라서, 직접 설정 안내를 그 사이트 버튼 바로 밑에 둔다.
+              const excluded = 'excludedConditions' in link ? link.excludedConditions : [];
+              const hintId = `listing-link-excluded-${link.site}`;
+              const button = url ? (
                 <a
-                  key={link.site}
                   className="button button--primary button--lg button--block"
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
+                  aria-describedby={excluded.length > 0 ? hintId : undefined}
                 >
                   {link.siteName}에서 보기 ↗
                 </a>
               ) : (
                 <button
-                  key={link.site}
                   type="button"
                   className="button button--primary button--lg button--block conditions-links__disabled"
                   disabled
@@ -380,16 +388,18 @@ export default function Conditions() {
                   {link.siteName}에서 보기 ↗
                 </button>
               );
+              return (
+                <div key={link.site} className="conditions-links__item">
+                  {button}
+                  {excluded.length > 0 && (
+                    <p id={hintId} className="field__hint conditions-links__excluded">
+                      {excluded.map((c) => CONDITION_NAMES[c]).join('·')}은(는) {link.siteName}에서 직접 선택해주세요
+                    </p>
+                  )}
+                </div>
+              );
             })}
           </div>
-          {links?.links.some((l) => l.excludedConditions.length > 0) && (
-            <p className="field__hint conditions-links__excluded">
-              {links.links
-                .filter((l) => l.excludedConditions.length > 0)
-                .map((l) => `${l.siteName}: ${l.excludedConditions.map((c) => CONDITION_NAMES[c]).join('·')}은(는) 이동한 사이트에서 직접 선택해주세요`)
-                .join(' / ')}
-            </p>
-          )}
           {linksError && (
             <p className="field__error" role="alert">
               {linksError}

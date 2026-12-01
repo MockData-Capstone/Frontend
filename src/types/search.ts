@@ -18,6 +18,8 @@ export interface ExtractedConditions extends HouseCondition {
 export interface Analysis {
   analysisId: number; status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   failure: string | null; failureMessage: string | null; conditions: ExtractedConditions | null;
+  // 바로 전에 완료된 분석의 추출 조건. 두 결과를 비교해 그 사이 대화에서 바뀐 항목을 찾는다
+  previousConditions: ExtractedConditions | null;
   requestedAt: string; completedAt: string | null;
 }
 export interface Recommendation {
@@ -34,9 +36,19 @@ export interface RentDeal {
   area: number | null; floor: number | null; buildYear: number | null; contractDate: string;
   latitude: number; longitude: number; matchesCondition: boolean; links: RentDealLink[];
 }
+// 단독·다가구는 지번이 공개되지 않아 법정동별 통계로만 온다. 중간값은 월세 계약 기준, 계약이 없으면 null
+export interface RentDealPrices { count: number; medianDeposit: number | null; medianMonthlyRent: number | null }
+export interface RentDongStat {
+  dong: string; latitude: number | null; longitude: number | null;
+  count: number; jeonseCount: number; matchingCount: number;
+  // monthly: 월세 계약 전체, oneRoom: 그중 계약면적 33㎡ 이하
+  monthly: RentDealPrices; oneRoom: RentDealPrices;
+}
 export interface RentDeals {
   // false면 서버에 실거래가 키가 없어 links만 온다
   available: boolean; partial: boolean; from: string; to: string; links: RentDealLink[]; deals: RentDeal[];
+  // 예전 서버는 보내지 않는다
+  dongStats?: RentDongStat[];
 }
 export interface SavedCondition extends HouseCondition { lastModifiedBy: MemberProfile; updatedAt: string }
 export interface ConditionView { condition: SavedCondition | null; draft: HouseCondition | null }

@@ -82,6 +82,33 @@ test('analysis result overwrites only mentioned group conditions, ranges as a pa
   assert.equal(changesCondition(current, extracted), true);
   assert.equal(changesCondition(next, extracted), false);
 });
+test('after the group condition is set, analysis shows group values and offers only talk that came later', async () => {
+  const { conditionChanges, talkedSince, withGroupCondition, emptyCondition } = await server.ssrLoadModule('/src/lib/conditionApi.ts');
+  const group = { ...emptyCondition, depositMax: 1000, monthlyRentMax: 70, roomType: 'TWO_ROOM' };
+  const extracted = { ...emptyCondition, depositMax: 500, monthlyRentMax: 50, region: '중앙로역', facilities: ['편의점'], destinations: [] };
+  // 상단 칩과 같은 그룹 조건 값을 보여 주고, 그룹 조건에 없는 지역·편의시설만 분석 결과에서 가져온다
+  const shown = withGroupCondition(extracted, group);
+  assert.deepEqual([shown.depositMax, shown.monthlyRentMax, shown.roomType, shown.region], [1000, 70, 'TWO_ROOM', '중앙로역']);
+  assert.equal(withGroupCondition(extracted, null), extracted);
+  assert.deepEqual(conditionChanges(group, extracted), [
+    { label: '보증금', from: '~1,000만', to: '~500만' },
+    { label: '월세', from: '~70만', to: '~50만' },
+  ]);
+  // 조건을 바꾼 뒤 월세 얘기만 했다: 대화 전체를 다시 읽은 결과에 예전 보증금 500이 남아 있어도 바뀐 월세만 내놓는다
+  const previous = { ...extracted };
+  const again = { ...extracted, monthlyRentMax: 80 };
+  const changes = conditionChanges(group, again, previous);
+  assert.deepEqual(changes, [{ label: '월세', from: '~70만', to: '~80만' }]);
+  const { applyChanges } = await server.ssrLoadModule('/src/lib/conditionApi.ts');
+  assert.deepEqual(applyChanges(group, again, changes), { ...group, monthlyRentMax: 80 });
+  const updatedAt = '2026-12-01T01:00:00Z';
+  const requestedAt = '2026-12-01T01:10:00Z';
+  const at = (createdAt, deleted = false) => ({ createdAt, deleted });
+  assert.equal(talkedSince([at('2026-12-01T00:50:00Z')], updatedAt, requestedAt), false); // 조건을 바꾸기 전 대화뿐
+  assert.equal(talkedSince([at('2026-12-01T01:05:00Z', true)], updatedAt, requestedAt), false); // 지운 메시지
+  assert.equal(talkedSince([at('2026-12-01T01:20:00Z')], updatedAt, requestedAt), false); // 분석 요청 뒤 대화
+  assert.equal(talkedSince([at('2026-12-01T01:05:00Z')], updatedAt, requestedAt), true);
+});
 test('listing links reject executable or malformed URLs and allow web links', async () => {
   const { safeExternalUrl } = await server.ssrLoadModule('/src/lib/listingApi.ts');
   for (const unsafe of ['javascript:alert(1)', 'data:text/html,test', '//example.com', 'invalid']) assert.equal(safeExternalUrl(unsafe), null);

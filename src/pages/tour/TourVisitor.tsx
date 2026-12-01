@@ -30,6 +30,22 @@ const videoConstraints = (facing: Facing): MediaTrackConstraints => ({
 // 카메라 권한은 HTTPS(또는 localhost)에서만 요청할 수 있다 (NFR-011)
 const canUseCamera = () => window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
 
+// 실제로 켜진 카메라가 전면인지. 노트북 웹캠처럼 방향을 알려 주지 않으면 요청한 방향을 따른다.
+const isFrontCamera = (track: MediaStreamTrack | undefined, requested: Facing) => {
+  const actual = track?.getSettings().facingMode;
+  return actual ? actual === 'user' : requested === 'user';
+};
+
+// 기기의 카메라 수. 권한을 받은 뒤에 세야 정확하다. 셀 수 없으면 null.
+async function countCameras(): Promise<number | null> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.filter((d) => d.kind === 'videoinput').length;
+  } catch {
+    return null;
+  }
+}
+
 const stopStream = (stream: MediaStream | null) => stream?.getTracks().forEach((track) => track.stop());
 
 function cameraErrorMessage(err: unknown): string | null {
@@ -81,6 +97,10 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   const [connection, setConnection] = useState<TourConnection | null>(null);
   const [tour, setTour] = useState<Tour | null>(null);
   const [facing, setFacing] = useState<Facing>('environment');
+  // 미리보기 좌우 반전은 요청한 방향이 아니라 실제로 켜진 카메라 기준으로 정한다.
+  const [mirrored, setMirrored] = useState(false);
+  // 카메라가 하나뿐이면 전환할 곳이 없어 [카메라 전환]을 숨긴다.
+  const [cameraCount, setCameraCount] = useState<number | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [busy, setBusy] = useState(false);
   // TOUR-07 진행 중인 녹화(동의 대기 포함)와 마지막으로 끝난 녹화의 안내
@@ -107,6 +127,9 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
           stopStream(opened);
           return;
         }
+        // 장치 이름·수는 권한을 받은 뒤에야 제대로 보여서 카메라를 연 다음에 센다.
+        const cameras = await countCameras();
+        if (!cancelled) setCameraCount(cameras);
         const join = await startOrRejoin(workspaceId, meId);
         if (cancelled) {
           stopStream(opened);
@@ -126,6 +149,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
             if (!active) setRecordingNotice(recordingEndNotice(next.endReason));
           },
         });
+        setMirrored(isFrontCamera(opened.getVideoTracks()[0], 'environment'));
         setStream(opened);
         setConnection(created);
         setTour(join.tour);
@@ -243,6 +267,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
       stream.addTrack(track);
       await connection.replaceVideoTrack(track, stream);
       setFacing(target);
+      setMirrored(isFrontCamera(track, target));
     };
     try {
       await attach(next);
@@ -356,7 +381,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
       <div className="broadcast__screen">
         <video
           ref={videoRef}
-          className={`broadcast__video${facing === 'user' ? ' is-mirrored' : ''}`}
+          className={`broadcast__video${mirrored ? ' is-mirrored' : ''}`}
           autoPlay
           playsInline
           muted
@@ -418,19 +443,21 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
           </span>
           <span>{recording?.status === 'RECORDING' ? '녹화 멈추기' : recording ? '녹화 취소' : '녹화'}</span>
         </button>
-        {/* 녹화 중에 카메라 트랙을 바꾸면 브라우저 녹화가 끊겨서 녹화하는 동안은 막는다 */}
-        <button
-          type="button"
-          className="broadcast__control"
-          onClick={switchCamera}
-          disabled={!broadcasting || busy || recording !== null}
-          title={recording ? '녹화 중에는 카메라를 바꿀 수 없어요.' : undefined}
-        >
-          <span className="broadcast__control-icon">
-            <CameraIcon />
-          </span>
-          <span>카메라 전환</span>
-        </button>
+        {/* 녹화 중에 카메라 트랙을 바꾸면 브라우저 녹화가 끊겨서 녹화하는 동안은 막는다. 카메라가 하나면 숨긴다. */}
+        {(cameraCount === null || cameraCount > 1) && (
+          <button
+            type="button"
+            className="broadcast__control"
+            onClick={switchCamera}
+            disabled={!broadcasting || busy || recording !== null}
+            title={recording ? '녹화 중에는 카메라를 바꿀 수 없어요.' : undefined}
+          >
+            <span className="broadcast__control-icon">
+              <CameraIcon />
+            </span>
+            <span>카메라 전환</span>
+          </button>
+        )}
         <button
           type="button"
           className="broadcast__end"

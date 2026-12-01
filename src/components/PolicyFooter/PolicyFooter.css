@@ -23,7 +23,8 @@
   text-decoration: underline;
 }
 
-.policy-footer__links .policy-footer__privacy {
+.policy-footer__links .policy-footer__privacy,
+.policy-footer__links a.active {
   font-weight: 700;
   color: var(--text-h);
 }

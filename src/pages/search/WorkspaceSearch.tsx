@@ -8,7 +8,7 @@ import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
-import MapView, { type MapArea, type MapDot, type MapMarker } from '../../components/Map';
+import MapView, { type MapArea, type MapDot, type MapLabel, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
 import VoteModal from '../../components/Vote';
@@ -17,8 +17,8 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { dealDotLabel, dealPrice } from '../../lib/rentDealApi';
-import { acceptSuggestion, applyExtracted, changesCondition, getSuggestions } from '../../lib/conditionApi';
+import { dealDotLabel, dealPrice, dongMapLabel } from '../../lib/rentDealApi';
+import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
@@ -91,6 +91,15 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const base = `/workspaces/${workspace.id}`;
   const { analysis, items } = recommendations;
   const inProgress = recommendations.requesting || analysis?.status === 'IN_PROGRESS';
+  // 분석은 대화만 읽어서 그룹 조건을 모른다. 그룹 조건이 있으면 보증금·월세 등은 그룹 조건으로 보여 주고,
+  // 그룹 조건을 정한 뒤 분석 전까지 나눈 대화가 있을 때만 대화 값을 바꿀 거리로 내놓는다.
+  const groupCondition = conditions.confirmed ? conditions.current : null;
+  const shownConditions = analysis?.conditions ? withGroupCondition(analysis.conditions, groupCondition) : null;
+  const analysisChanges =
+    groupCondition && conditions.confirmed && analysis?.conditions &&
+    talkedSince(chat.messages, conditions.confirmed.updatedAt, analysis.requestedAt)
+      ? conditionChanges(groupCondition, analysis.conditions, analysis.previousConditions)
+      : [];
 
   // 분석을 지켜보던 중(진행 중을 본 뒤) 완료되면 06-B 팝업을 한 번 띄운다
   useEffect(() => {
@@ -167,6 +176,17 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       ),
     [rentDeals.data, showAllDeals],
   );
+  // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
+  const dongLabels = useMemo<MapLabel[]>(
+    () =>
+      (rentDeals.data?.dongStats ?? []).flatMap((stat): MapLabel[] => {
+        const text = dongMapLabel(stat);
+        return text && stat.latitude !== null && stat.longitude !== null
+          ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
+          : [];
+      }),
+    [rentDeals.data],
+  );
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
     if (!item || item.latitude === null || item.longitude === null) return;
@@ -188,8 +208,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const accept = async (type: Suggestion['type']) => {
     setAccepting(type);
     try {
+      // 조건을 확정한 그룹은 수락하는 즉시 그룹 조건이 바뀐다. 확정 전이면 초안에만 들어간다.
+      const wasConfirmed = conditions.confirmed !== null;
       setSuggestions(await acceptSuggestion(workspace.id, type));
-      showToast('제안을 조건 초안에 넣었어요. 조건 검토에서 확정해 주세요.');
+      showToast(
+        wasConfirmed
+          ? '제안을 그룹 조건에 반영했어요. 모든 멤버에게 공유돼요.'
+          : '제안을 조건 초안에 넣었어요. 조건 검토에서 확정해 주세요.',
+      );
     } catch (err) {
       showToast(getErrorMessage(err, '제안을 수락하지 못했어요.'));
     } finally {
@@ -197,14 +223,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     }
   };
 
-  // 06-B 분석 완료 창의 [조건에 적용]. 대화에서 뽑은 보증금·월세 등을 그룹 조건(상단 칩)에 덮어쓴다.
+  // 06-B 분석 완료 창의 [대화 값으로 바꾸기]. 창에 보여 준 항목(analysisChanges)만 그룹 조건(상단 칩)에 덮어쓴다.
   const applyAnalysis = async () => {
     if (!analysis?.conditions) return;
     setApplying(true);
     try {
-      await conditions.save(applyExtracted(conditions.current, analysis.conditions));
+      await conditions.save(applyChanges(conditions.current, analysis.conditions, analysisChanges));
       setDoneOpen(false);
-      showToast('대화에서 뽑은 조건을 그룹 조건에 적용했어요. 모든 멤버에게 공유돼요.');
+      showToast('대화 값으로 그룹 조건을 바꿨어요. 모든 멤버에게 공유돼요.');
     } catch (err) {
       showToast(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'));
     } finally {
@@ -336,6 +362,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             <div className="candidate-panel__body">
               <AiFeed
                 analysis={analysis}
+                conditions={shownConditions}
+                grouped={groupCondition !== null}
                 items={items}
                 numbers={recommendationNumber}
                 suggestions={visibleSuggestions}
@@ -479,6 +507,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onRoadviewChange={setRoadviewOpen}
               areas={areas}
               dots={dots}
+              labels={dongLabels}
               activeDotId={activeDeal}
               onDotClick={(id) => {
                 // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다
@@ -589,15 +618,13 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       />
       {doneOpen && analysis && (
         <AnalysisDoneDialog
-          conditions={analysis.conditions}
+          conditions={shownConditions}
+          grouped={groupCondition !== null}
+          changes={analysisChanges}
           items={items}
           numbers={recommendationNumber}
           applying={applying}
-          onApply={
-            conditions.loaded && analysis.conditions && changesCondition(conditions.current, analysis.conditions)
-              ? () => void applyAnalysis()
-              : undefined
-          }
+          onApply={analysisChanges.length > 0 ? () => void applyAnalysis() : undefined}
           onShow={() => {
             setDoneOpen(false);
             navigate(`${base}/search?tab=ai`);

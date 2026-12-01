@@ -516,6 +516,40 @@
   margin-top: 4px;
 }
 
+.rent-deals__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rent-deals__subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rent-deals__subtitle span,
+.rent-dong__count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+
+.rent-deals__list--dongs {
+  max-height: none;
+}
+
+.rent-dong__row {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.rent-dong__row b {
+  color: var(--text-h);
+}
+
 .search-layout__map {
   position: relative;
   min-width: 0;
@@ -956,6 +990,15 @@
 .analysis-done__keep {
   margin: 0 0 12px;
   font-size: 13px;
+}
+
+.analysis-done__note p {
+  margin: 0;
+}
+
+.analysis-done__changes {
+  margin: 6px 0;
+  padding-left: 18px;
 }
 
 .analysis-done__places {

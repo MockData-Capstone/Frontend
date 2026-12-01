@@ -6,6 +6,19 @@
   box-sizing: border-box;
 }
 
+.candidate-detail__back {
+  display: inline-block;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.candidate-detail__back:hover {
+  color: var(--text-h);
+  text-decoration: underline;
+}
+
 .candidate-detail__heading {
   margin-bottom: 20px;
 }

@@ -1,8 +1,9 @@
 import { safeExternalUrl } from '../../lib/listingApi';
-import { dealMeta, dealPrice } from '../../lib/rentDealApi';
-import type { Recommendation, RentDeal, RentDealLink, RentDeals } from '../../types/search';
+import { dealMeta, dealPrice, dongPrice } from '../../lib/rentDealApi';
+import type { Recommendation, RentDeal, RentDealLink, RentDeals, RentDongStat } from '../../types/search';
 
-// 추천 범위 안 집 정보: 최근 전월세 실거래가(지도 점과 같은 목록)와 네이버 부동산·직방으로 가는 링크.
+// 추천 범위 안 집 정보: 범위가 걸친 동의 단독·다가구 시세(지도의 동 라벨), 연립다세대·오피스텔 실거래가(지도 점과 같은 목록),
+// 네이버 부동산·직방으로 가는 링크.
 // 실거래가는 신고된 계약이라 지금 나와 있는 매물이 아니다. 실제 매물은 사이트로 보낸다(매물 데이터는 가져오지 않는다).
 export default function RentDealPanel({
   target,
@@ -27,6 +28,7 @@ export default function RentDealPanel({
   onClose: () => void;
 }) {
   const deals = data?.deals ?? [];
+  const dongStats = (data?.dongStats ?? []).filter((s) => s.count > 0);
   const matching = deals.filter((d) => d.matchesCondition).length;
   const shown = deals.map((deal, i) => ({ deal, id: i + 1 })).filter(({ deal }) => showAll || deal.matchesCondition);
 
@@ -61,8 +63,32 @@ export default function RentDealPanel({
           서버에 공공데이터포털 키가 없어 실거래가를 보여 줄 수 없어요. 매물은 위 사이트에서 볼 수 있어요.
         </p>
       )}
+      {data?.available && data.dongStats && (
+        <section className="rent-deals__section" aria-labelledby="rent-dongs-title">
+          <h3 id="rent-dongs-title" className="rent-deals__subtitle">
+            동네 원룸 시세 <span>단독·다가구</span>
+          </h3>
+          <p className="rent-deals__source">
+            대학가 원룸은 대부분 다가구예요. 지번이 공개되지 않아 집마다 찍지 않고 동 단위로 모았어요.
+          </p>
+          {dongStats.length === 0 ? (
+            <p className="rent-deals__status">이 범위의 동에서 최근 신고된 단독·다가구 전월세 계약이 없어요.</p>
+          ) : (
+            <ul className="rent-deals__list rent-deals__list--dongs">
+              {dongStats.map((stat) => (
+                <DongStatItem key={stat.dong} stat={stat} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {data?.available && (
         <>
+          {data.dongStats && (
+            <h3 className="rent-deals__subtitle">
+              지도에 찍은 거래 <span>연립다세대·오피스텔</span>
+            </h3>
+          )}
           <div className="rent-deals__summary">
             <p className="rent-deals__count">
               조건에 맞는 거래 <strong>{matching}건</strong> · 전체 {deals.length}건
@@ -86,10 +112,35 @@ export default function RentDealPanel({
               ))}
             </ul>
           )}
-          <p className="rent-deals__source">단독·다가구는 지번이 공개되지 않아 지도에 표시하지 않아요.</p>
+          {!data.dongStats && (
+            <p className="rent-deals__source">단독·다가구는 지번이 공개되지 않아 지도에 표시하지 않아요.</p>
+          )}
         </>
       )}
     </section>
+  );
+}
+
+function DongStatItem({ stat }: { stat: RentDongStat }) {
+  const oneRoom = dongPrice(stat.oneRoom);
+  const monthly = dongPrice(stat.monthly);
+  return (
+    <li className="rent-deal rent-dong">
+      <p className="rent-deal__price">
+        {stat.dong} <span className="rent-dong__count">계약 {stat.count}건 · 조건에 맞는 {stat.matchingCount}건</span>
+      </p>
+      {oneRoom && (
+        <p className="rent-dong__row">
+          <b>원룸(33㎡ 이하) 월세 {stat.oneRoom.count}건</b> {oneRoom}
+        </p>
+      )}
+      {monthly && (
+        <p className="rent-dong__row">
+          월세 전체 {stat.monthly.count}건 {monthly}
+        </p>
+      )}
+      {stat.jeonseCount > 0 && <p className="rent-dong__row">전세 {stat.jeonseCount}건</p>}
+    </li>
   );
 }
 

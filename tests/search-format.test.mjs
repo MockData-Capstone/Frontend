@@ -101,4 +101,11 @@ test('rent deal labels: 월세·전세 금액, 지도 점 글자, 유형·면적
   assert.equal(rentDeal.dealDotLabel({ monthlyRent: 0 }), '전');
   assert.equal(rentDeal.dealMeta({ type: '연립다세대', area: 29.97, floor: 3, contractDate: '2026-10-05' }), '연립다세대 · 30㎡ · 3층 · 2026.10 계약');
   assert.equal(rentDeal.dealMeta({ type: '오피스텔', area: null, floor: -1, contractDate: '2026-09-01' }), '오피스텔 · 지하 1층 · 2026.09 계약');
+
+  const prices = (count, medianDeposit, medianMonthlyRent) => ({ count, medianDeposit, medianMonthlyRent });
+  assert.equal(rentDeal.dongPrice(prices(41, 300, 30)), '보증금 300만 / 월세 30만 (중간값)');
+  assert.equal(rentDeal.dongPrice(prices(0, null, null)), null);
+  assert.equal(rentDeal.dongMapLabel({ monthly: prices(75, 300, 32), oneRoom: prices(41, 300, 30) }), '원룸 월세 30만');
+  assert.equal(rentDeal.dongMapLabel({ monthly: prices(5, 1000, 55), oneRoom: prices(0, null, null) }), '월세 55만');
+  assert.equal(rentDeal.dongMapLabel({ monthly: prices(0, null, null), oneRoom: prices(0, null, null) }), null);
 });
