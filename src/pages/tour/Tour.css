@@ -516,3 +516,45 @@
   background: var(--video-screen);
   border-radius: 6px;
 }
+
+/* 녹화 목록 제목 줄. 진행 중인 집보기가 있으면 오른쪽에 바로 참여하는 버튼을 둔다 */
+.rec-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rec-heading__live {
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.rec-heading__dot {
+  width: 8px;
+  height: 8px;
+  background: var(--danger);
+  border-radius: 999px;
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+
+.rec-heading__cta {
+  margin-left: 8px;
+  padding-left: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  border-left: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-heading__dot {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .rec-heading__live {
+    width: 100%;
+  }
+}
