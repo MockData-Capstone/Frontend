@@ -6,8 +6,9 @@ import Dialog from '../../components/Dialog';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorMessage } from '../../lib/authApi';
 import { deleteRecording, getRecordingVideo, getRecordings } from '../../lib/recordingApi';
+import { getCurrentTour } from '../../lib/tourApi';
 import { parseInstant } from '../../lib/time';
-import type { TourRecording } from '../../types';
+import type { Tour, TourRecording } from '../../types';
 import { formatElapsed } from './format';
 import './Tour.css';
 
@@ -56,6 +57,8 @@ export default function TourRecordingsPage() {
   const [loadingId, setLoadingId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<TourRecording | null>(null);
   const [busy, setBusy] = useState(false);
+  // 진행 중인 집보기가 있을 때만 제목 옆에 [집보기 참여]를 띄운다. 없으면 가 봐야 빈 화면이라 감춘다.
+  const [liveTour, setLiveTour] = useState<Tour | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +69,11 @@ export default function TourRecordingsPage() {
       .catch((err) => {
         if (!cancelled) setError(getErrorMessage(err, '녹화 목록을 불러오지 못했어요.'));
       });
+    getCurrentTour(workspace.id)
+      .then((tour) => {
+        if (!cancelled) setLiveTour(tour);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -116,11 +124,22 @@ export default function TourRecordingsPage() {
 
   return (
     <div className="tour">
-      <div className="tour__heading">
-        <h1 className="tour__title">녹화된 집보기</h1>
-        <p className="tour__subtitle">
-          참여자 모두가 동의해 녹화한 집보기예요. 이 그룹 멤버만 볼 수 있고, 보관 기간이 지나면 자동으로 지워져요.
-        </p>
+      <div className="tour__heading rec-heading">
+        <div>
+          <h1 className="tour__title">녹화된 집보기</h1>
+          <p className="tour__subtitle">
+            참여자 모두가 동의해 녹화한 집보기예요. 이 그룹 멤버만 볼 수 있고, 보관 기간이 지나면 자동으로 지워져요.
+          </p>
+        </div>
+        {liveTour && (
+          <Link to={`/workspaces/${workspace.id}/tour`} className="button button--outline rec-heading__live">
+            <span className="rec-heading__dot" aria-hidden="true" />
+            <span>
+              {liveTour.visitor.nickname} 님이 지금 집보기 중
+              <span className="rec-heading__cta">참여하기</span>
+            </span>
+          </Link>
+        )}
       </div>
 
       {error && <p className="tour__error">{error}</p>}
@@ -180,10 +199,6 @@ export default function TourRecordingsPage() {
           })}
         </ul>
       )}
-
-      <p className="tour__subtitle">
-        <Link to={`/workspaces/${workspace.id}/tour`}>실시간 집보기로</Link>
-      </p>
 
       <Dialog
         open={deleting !== null}
