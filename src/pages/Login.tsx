@@ -104,14 +104,12 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="auth-divider">또는</p>
-
           <button
             type="button"
             className="auth-button--kakao"
             onClick={handleKakaoLogin}
           >
-            카카오로 로그인
+            카카오 로그인
           </button>
 
           <p className="auth-footer">

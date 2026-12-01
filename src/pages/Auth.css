@@ -144,16 +144,29 @@
   font-size: 16px;
   font-weight: 600;
   font-family: inherit;
-  color: var(--text-h);
-  background: var(--code-bg);
+  /* 카카오 로그인 디자인 가이드: 배경 #FEE500, 글자 #000000 85%, 모서리 12px, 말풍선 심볼 필수 */
+  color: rgba(0, 0, 0, 0.85);
+  background: #fee500;
   border: none;
-  border-radius: 6px;
+  border-radius: 12px;
   cursor: pointer;
-  transition: background-color 0.15s;
+  transition: filter 0.15s;
+}
+
+.auth-button--kakao::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: url('../assets/kakao-symbol.svg') no-repeat center / contain;
 }
 
 .auth-button--kakao:hover {
-  background: #e2e1e1;
+  filter: brightness(0.96);
+}
+
+/* 로그인 화면: '또는'을 뺀 뒤 로그인 버튼과 붙지 않게 */
+form + .auth-button--kakao {
+  margin-top: 12px;
 }
 
 .auth-checkbox {
