@@ -1,5 +1,6 @@
 import { api } from './api';
-import type { ConditionView, HouseCondition, SavedCondition, Suggestion } from '../types/search';
+import type { ChatMessage, ConditionView, ExtractedConditions, HouseCondition, SavedCondition, Suggestion } from '../types/search';
+import { formatAreaRange, formatManwonRange, roomTypeLabel } from './conditionFormat';
 export async function getConditions(workspaceId: number): Promise<ConditionView> {
   return (await api.get<ConditionView>(`/api/workspaces/${workspaceId}/condition`)).data;
 }
@@ -40,6 +41,64 @@ export function applyExtracted(current: HouseCondition, extracted: HouseConditio
 export function changesCondition(current: HouseCondition, extracted: HouseCondition): boolean {
   const next = applyExtracted(current, extracted);
   return (Object.keys(next) as (keyof HouseCondition)[]).some((key) => next[key] !== current[key]);
+}
+
+export interface ConditionChange { label: string; from: string; to: string }
+
+const NONE = '없음';
+const FIELDS: [string, (c: HouseCondition) => string][] = [
+  ['보증금', (c) => formatManwonRange(c.depositMin, c.depositMax) ?? NONE],
+  ['월세', (c) => formatManwonRange(c.monthlyRentMin, c.monthlyRentMax) ?? NONE],
+  ['방 구조', (c) => (c.roomType ? roomTypeLabel(c.roomType) : NONE)],
+  ['면적', (c) => formatAreaRange(c.areaMin, c.areaMax) ?? NONE],
+  ['경사', (c) => (c.avoidSlope ? '오르막 피하기' : NONE)],
+  ['차량', (c) => (c.needVehicleAccess ? '차량 진입 필요' : NONE)],
+];
+
+// 분석 결과를 적용하면 바뀌는 항목. 분석 완료 창에 "월세 ~70만 → ~80만"처럼 보여 준다.
+// 분석은 매번 대화 전체를 다시 읽으므로, previous(바로 전 분석 결과)를 주면 그때와 달라진 항목만 남긴다.
+// 그래야 조건을 바꾼 뒤 월세 얘기만 했을 때 예전 대화의 보증금이 다시 끼어들지 않는다.
+export function conditionChanges(current: HouseCondition, extracted: HouseCondition, previous: HouseCondition | null = null): ConditionChange[] {
+  const next = applyExtracted(current, extracted);
+  return FIELDS
+    .filter(([, show]) => previous === null || show(applyExtracted(current, previous)) !== show(next))
+    .map(([label, show]) => ({ label, from: show(current), to: show(next) }))
+    .filter((change) => change.from !== change.to);
+}
+
+// [대화 값으로 바꾸기]: conditionChanges에 나온 항목만 바꾼다
+export function applyChanges(current: HouseCondition, extracted: HouseCondition, changes: ConditionChange[]): HouseCondition {
+  const next = applyExtracted(current, extracted);
+  const keys: Record<string, (keyof HouseCondition)[]> = {
+    보증금: ['depositMin', 'depositMax'], 월세: ['monthlyRentMin', 'monthlyRentMax'], '방 구조': ['roomType'],
+    면적: ['areaMin', 'areaMax'], 경사: ['avoidSlope'], 차량: ['needVehicleAccess'],
+  };
+  const result = { ...current };
+  for (const change of changes) for (const key of keys[change.label] ?? []) (result as Record<string, unknown>)[key] = next[key];
+  return result;
+}
+
+// 그룹 조건을 정한 뒤(updatedAt) 분석을 요청하기(until) 전까지 나눈 대화가 있는지.
+// 없으면 분석 결과의 보증금·월세 등은 그룹 조건보다 오래된 대화에서 나온 값이다.
+export function talkedSince(messages: Pick<ChatMessage, 'createdAt' | 'deleted'>[], updatedAt: string, until: string): boolean {
+  const since = Date.parse(updatedAt);
+  const end = Date.parse(until);
+  return messages.some((m) => {
+    const at = Date.parse(m.createdAt);
+    return !m.deleted && at > since && at <= end;
+  });
+}
+
+// 화면에 보여 줄 조건: 그룹 조건이 있으면 그 값을 쓰고, 그룹 조건에 없는 지역·목적지·편의시설만 분석 결과에서 가져온다.
+export function withGroupCondition(extracted: ExtractedConditions, group: HouseCondition | null): ExtractedConditions {
+  if (!group) return extracted;
+  return {
+    ...extracted,
+    depositMin: group.depositMin, depositMax: group.depositMax,
+    monthlyRentMin: group.monthlyRentMin, monthlyRentMax: group.monthlyRentMax,
+    roomType: group.roomType, areaMin: group.areaMin, areaMax: group.areaMax,
+    avoidSlope: group.avoidSlope, needVehicleAccess: group.needVehicleAccess,
+  };
 }
 
 export function validateCondition(condition: HouseCondition): string | null {

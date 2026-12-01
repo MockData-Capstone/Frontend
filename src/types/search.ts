@@ -18,6 +18,8 @@ export interface ExtractedConditions extends HouseCondition {
 export interface Analysis {
   analysisId: number; status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   failure: string | null; failureMessage: string | null; conditions: ExtractedConditions | null;
+  // 바로 전에 완료된 분석의 추출 조건. 두 결과를 비교해 그 사이 대화에서 바뀐 항목을 찾는다
+  previousConditions: ExtractedConditions | null;
   requestedAt: string; completedAt: string | null;
 }
 export interface Recommendation {
