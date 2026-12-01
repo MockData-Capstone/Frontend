@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { countConditions } from '../../lib/conditionFormat';
 import { formatExactTime } from '../../lib/relativeTime';
-import type { Analysis, Recommendation, Suggestion } from '../../types/search';
+import type { Analysis, ExtractedConditions, Recommendation, Suggestion } from '../../types/search';
 import RecommendationList from './RecommendationList';
 
 // 06-A ZIPFIT AI 탭 (UI v0.4.3, REC-01~03). 공유 분석 결과를 대화처럼 보여준다:
@@ -10,6 +10,8 @@ import RecommendationList from './RecommendationList';
 // 분석 중·실패·대화 없음·추출 조건 없음·추천 위치 없음은 "AI 분석 상태·예외" 카드로 보여준다.
 export default function AiFeed({
   analysis,
+  conditions = analysis?.conditions ?? null,
+  grouped = false,
   items,
   numbers,
   suggestions,
@@ -30,6 +32,10 @@ export default function AiFeed({
   dealsPanel = null,
 }: {
   analysis: Analysis | null;
+  // 보여 줄 조건. 그룹 조건이 있으면 보증금·월세 등을 그룹 조건으로 바꿔서 넘긴다.
+  conditions?: ExtractedConditions | null;
+  // 그룹 조건(상단 칩)이 있는지
+  grouped?: boolean;
   items: Recommendation[];
   // recommendationId → 지도 마커와 같은 번호
   numbers: Map<number, string>;
@@ -91,7 +97,7 @@ export default function AiFeed({
     );
   }
 
-  const conditionCount = countConditions(analysis.conditions);
+  const conditionCount = countConditions(conditions);
   const pending = suggestions.filter((s) => !s.accepted);
   const time = formatExactTime(analysis.completedAt ?? analysis.requestedAt);
 
@@ -114,7 +120,7 @@ export default function AiFeed({
             <p className="ai-feed__bubble is-ai">
               <strong>조건 {conditionCount}개를 정리했어요.</strong>
               <br />
-              검토 후 확정할 수 있어요.
+              {grouped ? '보증금·월세·방 구조 등은 상단의 그룹 조건을 따라요.' : '검토 후 확정할 수 있어요.'}
             </p>
             <time className="ai-feed__time">{time}</time>
           </div>
@@ -167,10 +173,10 @@ export default function AiFeed({
       </ol>
       <p className="ai-feed__shared">공유 분석 · 모든 멤버가 같은 결과를 확인해요</p>
       <div className="ai-feed__next">
-        <p className="ai-feed__next-title">다음 · 추출 조건 검토</p>
-        <p className="ai-feed__next-desc">검토·수정한 뒤 그룹 조건으로 확정해요</p>
+        <p className="ai-feed__next-title">{grouped ? '다음 · 그룹 조건 확인' : '다음 · 추출 조건 검토'}</p>
+        <p className="ai-feed__next-desc">{grouped ? '정해 둔 그룹 조건을 보고 고칠 수 있어요' : '검토·수정한 뒤 그룹 조건으로 확정해요'}</p>
         <Link to={conditionsPath} className="button button--primary button--lg button--block">
-          추출 조건 검토
+          {grouped ? '그룹 조건 확인' : '추출 조건 검토'}
         </Link>
         <button type="button" className="button button--outline button--block" onClick={onGoChat}>
           멤버 대화에 조건 보충

@@ -1,14 +1,19 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { countConditions, formatAreaRange, formatManwonRange, roomTypeLabel } from '../../lib/conditionFormat';
+import type { ConditionChange } from '../../lib/conditionApi';
 import type { ExtractedConditions, Recommendation } from '../../types/search';
 
 const NONE = '미언급';
 
 // 06-B 대화 분석 완료 → 추천 · 제안 확인 (UI v0.4.3, REC-01·02).
-// 이 화면에서 분석을 지켜보다가 완료되면 한 번 띄운다. 추출 조건은 검토 화면의 초기값이며 아직 확정 조건이 아니다.
+// 이 화면에서 분석을 지켜보다가 완료되면 한 번 띄운다.
+// 그룹 조건이 아직 없으면 추출 조건은 검토 화면의 초기값이다. 그룹 조건이 있으면 그 값을 보여 주고(conditions에 이미 합쳐서 온다),
+// 그룹 조건을 정한 뒤 대화에서 다른 값이 나왔을 때만 바뀔 항목(changes)과 [대화 값으로 바꾸기]를 보여 준다.
 export default function AnalysisDoneDialog({
   conditions,
+  grouped = false,
+  changes = [],
   items,
   numbers,
   applying = false,
@@ -17,11 +22,15 @@ export default function AnalysisDoneDialog({
   onClose,
 }: {
   conditions: ExtractedConditions | null;
+  // 그룹 조건(상단 칩)이 있는지
+  grouped?: boolean;
+  // onApply를 누르면 바뀌는 항목
+  changes?: ConditionChange[];
   items: Recommendation[];
   // recommendationId → 지도 마커와 같은 번호
   numbers: Map<number, string>;
   applying?: boolean;
-  // 추출 조건이 지금 그룹 조건(상단 칩)과 다를 때만 넘긴다. 없으면 [조건에 적용]을 숨긴다.
+  // 그룹 조건을 정한 뒤 나온 대화의 값이 그룹 조건과 다를 때만 넘긴다. 없으면 버튼을 숨긴다.
   onApply?: () => void;
   onShow: () => void;
   onClose: () => void;
@@ -82,11 +91,23 @@ export default function AnalysisDoneDialog({
           </div>
         ))}
       </dl>
-      {onApply ? (
+      {onApply && changes.length > 0 ? (
+        <div className="analysis-done__note">
+          <p>조건을 정한 뒤 나눈 대화에 상단 조건과 다른 값이 있어요.</p>
+          <ul className="analysis-done__changes">
+            {changes.map((change) => (
+              <li key={change.label}>
+                {change.label} {change.from} → <strong>{change.to}</strong>
+              </li>
+            ))}
+          </ul>
+          <p>[대화 값으로 바꾸기]를 누르면 이 항목만 바뀌고 모든 멤버에게 공유돼요.</p>
+        </div>
+      ) : grouped ? (
         <p className="analysis-done__note">
-          상단 조건은 아직 그대로예요.
+          보증금·월세·방 구조 등은 상단의 그룹 조건이에요.
           <br />
-          [조건에 적용]을 누르면 이 값으로 바뀌고 모든 멤버에게 공유돼요.
+          지역·목적지·편의시설은 이번 대화에서 찾은 값이에요.
         </p>
       ) : (
         <p className="analysis-done__note">
@@ -112,9 +133,9 @@ export default function AnalysisDoneDialog({
         <button type="button" className="button button--primary button--lg button--block" onClick={onShow}>
           추천 · 추가 제안 보기
         </button>
-        {onApply && (
+        {onApply && changes.length > 0 && (
           <button type="button" className="button button--outline button--block" onClick={onApply} disabled={applying}>
-            {applying ? '적용하는 중…' : '조건에 적용'}
+            {applying ? '바꾸는 중…' : '대화 값으로 바꾸기'}
           </button>
         )}
         <button type="button" className="button button--outline button--block" onClick={onClose}>
