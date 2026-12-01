@@ -44,6 +44,15 @@ export interface MapDot {
   dim?: boolean;
 }
 
+// 지도 위 글 상자 (예: 동 이름과 원룸 시세). 누를 수 없다.
+export interface MapLabel {
+  id: string;
+  latitude: number;
+  longitude: number;
+  title: string;
+  text: string;
+}
+
 export type MapLayer = 'map' | 'terrain' | 'roadview';
 
 export interface RoadviewTarget {
@@ -76,6 +85,8 @@ interface MapViewProps {
   dots?: MapDot[];
   activeDotId?: number | null;
   onDotClick?: (id: number) => void;
+  // 동 단위 시세 같은 글 상자. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
+  labels?: MapLabel[];
 }
 
 const APP_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
@@ -85,6 +96,7 @@ const LAYER_NOTICE_DURATION_MS = 5000;
 // 기본값을 매번 새 배열로 만들면 그리기 효과가 렌더마다 다시 돈다
 const NO_AREAS: MapArea[] = [];
 const NO_DOTS: MapDot[] = [];
+const NO_LABELS: MapLabel[] = [];
 // 추천 범위 원 색 (--success 초록, 강조는 --danger 테라코타)
 const AREA_COLOR = '#3e7772';
 const AREA_ACTIVE_COLOR = '#aa6557';
@@ -155,6 +167,7 @@ function KakaoMapView({
   dots = NO_DOTS,
   activeDotId = null,
   onDotClick,
+  labels = NO_LABELS,
 }: MapViewProps & { appKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -341,6 +354,28 @@ function KakaoMapView({
       registry.clear();
     };
   }, [map, dots]);
+
+  // 동 시세 라벨. 점·마커보다 아래에 깐다
+  useEffect(() => {
+    if (!map) return;
+    const overlays = labels.map((label) => {
+      const el = document.createElement('div');
+      el.className = 'map-label';
+      const title = document.createElement('strong');
+      title.textContent = label.title;
+      const text = document.createElement('span');
+      text.textContent = label.text;
+      el.append(title, text);
+      const overlay = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(label.latitude, label.longitude),
+        content: el,
+        zIndex: 0,
+      });
+      overlay.setMap(map);
+      return overlay;
+    });
+    return () => overlays.forEach((overlay) => overlay.setMap(null));
+  }, [map, labels]);
 
   useEffect(() => {
     dotRefs.current.forEach(({ el, overlay }, id) => {
