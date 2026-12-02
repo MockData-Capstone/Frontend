@@ -7,15 +7,14 @@ export const POLICY_INFO = {
   operatorNote: '캡스톤 디자인 프로젝트',
   contactEmail: null as string | null,
   privacyOfficer: null as string | null,
-  version: '1.0',
-  effectiveDate: '2026년 11월 23일',
 };
 
 export type PolicyDoc = 'terms' | 'privacy';
 
-export const POLICY_DOCS: Record<PolicyDoc, { title: string; path: string }> = {
-  terms: { title: '이용약관', path: '/policy/terms' },
-  privacy: { title: '개인정보 처리방침', path: '/policy/privacy' },
+// 버전·시행일은 문서마다 따로 둔다. 한쪽만 바뀌어도 다른 쪽 시행일은 그대로다.
+export const POLICY_DOCS: Record<PolicyDoc, { title: string; path: string; version: string; effectiveDate: string }> = {
+  terms: { title: '이용약관', path: '/policy/terms', version: '1.0', effectiveDate: '2026년 11월 23일' },
+  privacy: { title: '개인정보 처리방침', path: '/policy/privacy', version: '1.1', effectiveDate: '2026년 11월 30일' },
 };
 
 export function isPolicyDoc(value: string | undefined): value is PolicyDoc {

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
 import Header from '../../components/Header';
 import PolicyFooter from '../../components/PolicyFooter';
-import { isPolicyDoc, POLICY_DOCS, POLICY_INFO, type PolicyDoc } from '../../lib/policy';
+import { isPolicyDoc, POLICY_DOCS, type PolicyDoc } from '../../lib/policy';
 import { PolicyHighlights, PrivacyPolicy, TermsOfService } from './documents';
 import './Policy.css';
 
@@ -42,7 +42,7 @@ export default function PolicyPage() {
           <header className="policy-page__doc-head">
             <h2 id="policy-doc-title">ZIPFIT {POLICY_DOCS[doc].title}</h2>
             <p>
-              버전 {POLICY_INFO.version} · 시행일 {POLICY_INFO.effectiveDate}
+              버전 {POLICY_DOCS[doc].version} · 시행일 {POLICY_DOCS[doc].effectiveDate}
             </p>
           </header>
           {doc === 'terms' ? <TermsOfService /> : <PrivacyPolicy />}

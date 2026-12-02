@@ -5,7 +5,7 @@ import { POLICY_DOCS, POLICY_INFO, privacyOfficerText } from '../../lib/policy';
 // 이용약관·개인정보 처리방침 본문. 약관 페이지(/policy/*)와 가입 화면의 [보기] 팝업이 같이 쓴다.
 // 실제 동작(백엔드 develop 기준)과 맞춰 썼다. 수집 항목·보관·탈퇴 처리·외부 서비스가 바뀌면 여기도 고칠 것.
 
-const { operator, effectiveDate, contactEmail } = POLICY_INFO;
+const { operator, contactEmail } = POLICY_INFO;
 
 function Article({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
@@ -191,7 +191,7 @@ export function TermsOfService({ newTab = false }: { newTab?: boolean }) {
         </p>
       </Article>
       <Article title="부칙">
-        <p>이 약관은 {effectiveDate}부터 시행합니다.</p>
+        <p>이 약관은 {POLICY_DOCS.terms.effectiveDate}부터 시행합니다.</p>
       </Article>
     </div>
   );
@@ -301,8 +301,8 @@ export function PrivacyPolicy() {
           </li>
           <li>혼자 있는 그룹은 탈퇴할 때 그룹의 모든 정보와 함께 파기합니다.</li>
           <li>
-            전자 파일은 복구할 수 없는 방법으로 지웁니다. 다만 데이터베이스 서비스가 장애 복구용으로 보관하는 기록에는 짧은 기간
-            남았다가 자동으로 지워질 수 있습니다.
+            전자 파일은 복구할 수 없는 방법으로 지웁니다. 다만 장애 복구용 백업에는 최대 7일 동안 남았다가 자동으로
+            지워집니다.
           </li>
           <li>서비스를 끝내면 모든 개인정보를 파기합니다.</li>
         </ol>
@@ -325,11 +325,7 @@ export function PrivacyPolicy() {
             <tbody>
               <tr>
                 <th scope="row">Amazon Web Services (서울 리전)</th>
-                <td>서버 운영, 프로필 사진 보관, 집보기 연결 중계</td>
-              </tr>
-              <tr>
-                <th scope="row">Neon (AWS 시드니 리전)</th>
-                <td>데이터베이스 보관</td>
+                <td>서버 운영, 데이터베이스 보관, 프로필 사진 보관, 집보기 연결 중계</td>
               </tr>
               <tr>
                 <th scope="row">Google (Gmail)</th>
@@ -348,18 +344,14 @@ export function PrivacyPolicy() {
         </div>
       </Article>
       <Article id="privacy-abroad" title="제6조 (개인정보의 국외 이전)">
-        <p>서비스 제공을 위해 다음과 같이 개인정보를 국외에 보관하거나 국외 서버를 거쳐 처리합니다.</p>
+        <p>비밀번호 재설정 메일을 보내기 위해 다음과 같이 개인정보를 국외 서버를 거쳐 처리합니다.</p>
         <ul>
-          <li>
-            <b>Neon</b> — 이전 국가: 호주(AWS 시드니 리전) / 항목: 제1조의 회원 정보와 서비스 이용 정보(영상·음성 제외) / 시기와
-            방법: 서비스를 이용할 때마다 암호화된 연결로 전송 / 목적과 기간: 데이터베이스 보관, 제3조의 보유 기간과 같음
-          </li>
           <li>
             <b>Google LLC</b> — 이전 국가: 미국 / 항목: 이메일 주소, 비밀번호 재설정 메일 내용 / 시기와 방법: 비밀번호 재설정을
             요청할 때 메일 서버로 전송 / 목적: 비밀번호 재설정 메일 발송
           </li>
         </ul>
-        <p>국외 이전을 원하지 않으면 가입하지 않거나 탈퇴할 수 있습니다. 이 경우 서비스를 이용할 수 없습니다.</p>
+        <p>국외 이전을 원하지 않으면 비밀번호 재설정을 요청하지 않으면 됩니다. 이 경우 메일로 비밀번호를 재설정할 수 없습니다.</p>
       </Article>
       <Article title="제7조 (회원의 권리와 행사 방법)">
         <ol>
@@ -412,7 +404,16 @@ export function PrivacyPolicy() {
         </ul>
       </Article>
       <Article title="제12조 (처리방침의 변경)">
-        <p>이 처리방침은 {effectiveDate}부터 적용합니다. 바뀌는 경우 시행 7일 전부터 서비스 안에 알립니다.</p>
+        <p>
+          이 처리방침은 {POLICY_DOCS.privacy.effectiveDate}부터 적용합니다. 바뀌는 경우 시행 7일 전부터 서비스 안에 알립니다.
+        </p>
+        <ul>
+          <li>
+            버전 1.1 ({POLICY_DOCS.privacy.effectiveDate}): 데이터베이스를 호주(Neon, AWS 시드니 리전)에서 서울(AWS 서울
+            리전)로 옮겨 제3조 백업 보관 기간, 제5조 처리 위탁, 제6조 국외 이전을 고쳤습니다.
+          </li>
+          <li>버전 1.0 (2026년 11월 23일): 처음 시행</li>
+        </ul>
       </Article>
     </div>
   );
@@ -446,7 +447,7 @@ export function PrivacyConsentSummary() {
       </div>
       <p>동의를 거부할 수 있지만, 거부하면 가입할 수 없어요.</p>
       <p>
-        데이터베이스는 호주(Neon, AWS 시드니 리전)에 있어요. 그룹 대화 분석, 외부 서비스, 국외 이전 등 자세한 내용은{' '}
+        데이터베이스는 서울(AWS 서울 리전)에 있어요. 그룹 대화 분석, 외부 서비스, 국외 이전 등 자세한 내용은{' '}
         <Link to={POLICY_DOCS.privacy.path} target="_blank" rel="noreferrer">
           개인정보 처리방침
         </Link>

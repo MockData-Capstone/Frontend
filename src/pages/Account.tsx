@@ -12,7 +12,7 @@ import { validateNewPassword, validateProfileImage } from '../lib/accountValidat
 import { getErrorCode, getErrorMessage } from '../lib/authApi';
 import { cropToBlob, type CropArea } from '../lib/cropImage';
 import { beginOAuth } from '../lib/oauth';
-import { POLICY_DOCS, POLICY_INFO } from '../lib/policy';
+import { POLICY_DOCS } from '../lib/policy';
 import {
   changePassword,
   linkSocialAccount,
@@ -222,7 +222,9 @@ export default function Account() {
             {POLICY_DOCS.privacy.title}
           </Link>
           <p className="account-card__desc account-card__version">
-            버전 {POLICY_INFO.version} · 시행일 {POLICY_INFO.effectiveDate}
+            {POLICY_DOCS.terms.title} 버전 {POLICY_DOCS.terms.version} · 시행일 {POLICY_DOCS.terms.effectiveDate}
+            <br />
+            {POLICY_DOCS.privacy.title} 버전 {POLICY_DOCS.privacy.version} · 시행일 {POLICY_DOCS.privacy.effectiveDate}
           </p>
         </section>
 
