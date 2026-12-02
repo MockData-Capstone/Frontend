@@ -364,7 +364,7 @@ export default function Conditions() {
           )}
           {linksHint && <p id="listing-links-hint" className="conditions-links__summary" role="status">{linksHint}</p>}
           <div className="conditions-links" role="group" aria-label="매물 플랫폼 링크" aria-describedby={linksHint ? 'listing-links-hint' : undefined}>
-            {(links?.links ?? [{ site: 'naver', siteName: '네이버부동산' }, { site: 'zigbang', siteName: '직방' }]).map((link) => {
+            {(links?.links ?? [{ site: 'naver', siteName: '네이버부동산' }, { site: 'dabang', siteName: '다방' }]).map((link) => {
               const url = 'url' in link ? safeExternalUrl(link.url) : null;
               // 사이트마다 검색 주소에 넣지 못한 조건이 달라서, 직접 설정 안내를 그 사이트 버튼 바로 밑에 둔다.
               const excluded = 'excludedConditions' in link ? link.excludedConditions : [];
