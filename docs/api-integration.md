@@ -6,7 +6,7 @@
 
 | 화면 | 변경 | 관련 API |
 |---|---|---|
-| 07 후보지 상세 · 차량 진입 (LOC-02) | 판정(가능·제한적·불가)과 근거 한 마디, 골목 폭(m)을 나란히 표시. 근거는 "골목 폭 기준"(`widthMeters` 있음) / "VLM 확인" / "로드뷰 기준" | `location.vehicleAccess` (`widthMeters` 11-30 추가) |
+| 07 후보지 상세 · 차량 진입 (LOC-02) | 판정(가능·불가, API의 제한적도 표시 지원)과 근거 한 마디, 골목 폭(m)을 나란히 표시. 근거는 "골목 폭 기준"(`widthMeters` 있음) / "VLM 확인" / "로드뷰 기준" | `location.vehicleAccess` (`widthMeters` 11-30 추가) |
 | 차량 진입 1차 판단 (LOC-02) | 백엔드 판정이 `UNKNOWN`이면 카카오 JS SDK로 후보지 50m 안에 로드뷰가 있는지만 확인해 가능/불가로 본다 (`lib/roadview.ts`, `hooks/useRoadviewAccess.ts`). 후보지 카드·비교표에도 같은 판정 | 카카오맵 JS SDK `RoadviewClient` (로드뷰 이미지는 분석하지 않음) |
 | 07 후보지 상세 · 일조·소음 (LOC-04) | 일조(동지 기준 충분·보통·부족), 소음 위험(낮음·보통·높음)과 주의 항목 목록. 값이 없으면 "정보 없음", 있으면 추정치 안내 | `location.sunlight`, `location.noise` |
 | 로드뷰 (LOC-05) | 로드뷰를 PiP 창으로 열고, 위치를 집 모양 캐릭터와 바라보는 방향 부채꼴로 표시. 로드뷰를 여는 동안 저장한 후보지 카드 숨김 | 카카오맵 JS SDK |
