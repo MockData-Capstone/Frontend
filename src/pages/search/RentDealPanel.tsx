@@ -3,7 +3,7 @@ import { dealMeta, dealPrice, dongPrice } from '../../lib/rentDealApi';
 import type { Recommendation, RentDeal, RentDealLink, RentDeals, RentDongStat } from '../../types/search';
 
 // 추천 범위 안 집 정보: 범위가 걸친 동의 단독·다가구 시세(지도의 동 라벨), 연립다세대·오피스텔 실거래가(지도 점과 같은 목록),
-// 네이버 부동산·직방으로 가는 링크.
+// 네이버 부동산·다방으로 가는 링크.
 // 실거래가는 신고된 계약이라 지금 나와 있는 매물이 아니다. 실제 매물은 사이트로 보낸다(매물 데이터는 가져오지 않는다).
 export default function RentDealPanel({
   target,
@@ -44,7 +44,7 @@ export default function RentDealPanel({
       </div>
       <p className="rent-deals__note">
         국토교통부에 신고된 최근 전월세 계약{data ? `(${data.from.replace('-', '.')}~${data.to.replace('-', '.')})` : ''}이에요.
-        지금 나와 있는 매물은 아니어서, 실제 매물은 네이버 부동산·직방에서 확인해 주세요.
+        지금 나와 있는 매물은 아니어서, 실제 매물은 네이버 부동산·다방에서 확인해 주세요.
       </p>
       {data && <SiteLinks links={data.links} label="이 범위 매물 보기" block />}
 

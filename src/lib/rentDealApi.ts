@@ -2,7 +2,7 @@ import { api } from './api';
 import { formatManwon } from './conditionFormat';
 import type { RentDeal, RentDealPrices, RentDeals, RentDongStat } from '../types/search';
 
-// 추천 범위(원) 안 전월세 실거래가와 네이버 부동산·직방 링크
+// 추천 범위(원) 안 전월세 실거래가와 네이버 부동산·다방 링크
 export async function getRentDeals(
   workspaceId: number,
   latitude: number,
