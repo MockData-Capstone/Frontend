@@ -48,7 +48,7 @@
 | 4. 후보지·비교 | `CAND`, `CMP` | 후보지 추가/제외/이름 수정, 경사도·진입성 비교표 |
 | 5. 투표 | `VOTE` | 후보지별 👍/👎, 멤버당 1표(변경 가능), "의견 갈림" 하이라이트 |
 | 6. 조건 확정·매물 검색 | `COND`, `LINK` | LLM 추출 조건을 초기값으로 검토·확정, 백엔드가 생성한 네이버부동산/다방 검색결과 딥링크로 이동 |
-| 7. 미니게임·실시간 투어 | `GAME`, `TOUR`, `SIG` | 방문자 뽑기(룰렛/가위바위보), WebRTC 화상통화(P2P 우선, TURN 전환)로 워크스페이스 멤버 실시간 참여. 최대 6인, 끊김 시 자동 재연결. 참여자 전원 동의 시 녹화·다시 보기(30일 보관) |
+| 7. 미니게임·실시간 투어 | `GAME`, `TOUR`, `SIG` | 방문자 뽑기(룰렛/가위바위보), WebRTC 화상통화(P2P 우선, TURN 전환)로 워크스페이스 멤버 실시간 참여. 최대 6인, 끊김 시 자동 재연결. 투어 시작부터 끝까지 자동 녹화(녹화 중 참여는 동의 필요)·구간 이어 다시 보기(30일 보관) |
 | 공통. 알림 | `NOTI` | 새 멤버 입장·새 메시지·AI 분석 완료·투표·투어 시작 앱 내 알림 + 알림함(P1). 웹 푸시(P2)는 구독 UI 미구현 |
 
 ---
@@ -164,7 +164,7 @@ src/
     websocket.ts          # Workspace 소켓
     notificationSocket.ts # 알림 소켓
     webrtc.ts             # RTCPeerConnection·시그널링 소켓
-    tourRecorder.ts       # 투어 녹화 (MediaRecorder 4초 조각 업로드)
+    tourRecorder.ts       # 투어 녹화 (1분 구간, MediaRecorder 4초 조각 업로드)
     kakaoMap.ts, roadview.ts  # 카카오맵 SDK 로드, 로드뷰 유무로 차량 진입 1차 판단
     push.ts               # 웹 푸시 구독 (UI 미연결)
   pages/                  # 라우트 단위 페이지 (search/, candidates/, minigame/, tour/, policy/ 하위 폴더)
@@ -192,7 +192,7 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 | `CMP` 비교 · `VOTE` 투표 | 그룹 홈 [후보지 비교], [투표하기] | `components/Comparison`, `components/Vote` |
 | `COND`, `REC-03`, `LINK` 조건 확정·매물 검색 | `/workspaces/:id/conditions` | `pages/Conditions` |
 | `GAME` 미니게임 | `/workspaces/:id/minigame`, `/minigame/:gameId` | `pages/minigame` (룰렛·가위바위보·결과) |
-| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/broadcast` (방문자), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourVisitor`, `TourViewer`, `TourRecordings`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
+| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/broadcast` (방문자), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourVisitor`, `TourViewer`, `TourRecordings`, `RecordingPlayer`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
 | `NOTI` 알림 | 상단바 | `components/Notification` |
 
 ---
@@ -202,8 +202,9 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 - **카카오맵 JS SDK만 클라이언트에서 직접 호출**한다 (도메인 제한된 JS 키 사용, 로드뷰 이미지 캡처/저장 금지). 차량 진입 1차 판단은 로드뷰 이미지가 아니라 후보지 50m 안에 로드뷰가 **있는지만**(`RoadviewClient.getNearestPanoId`) 본다. 백엔드 AI 판정(골목 폭·VLM)이 있으면 그 결과를 따른다.
 - **OpenAI 등 외부 LLM API, 카카오 로컬/모빌리티/도보경로 API는 프론트에서 직접 호출하지 않는다.** REC·LOC·LINK의 실제 조회/조합(로컬 LLM 분석, 경사도·진입성 산출, 딥링크 생성)은 백엔드가 서버 키·자체 GPU 서버로 담당하고, 프론트는 결과 표시와 링크 이동만 수행한다.
 - 매물 검색 링크는 백엔드가 만들어준 딥링크로 단순 이동만 하며, 프론트에서 URL 파라미터를 직접 조합하지 않는다(크롤링 금지 정책은 Backend README 참고).
-- 실시간 투어 영상은 서버에 저장하지 않는다. 시그널링(SDP/ICE)만 서버를 거치고 영상 스트림은 P2P(또는 TURN 중계)로만 흐른다. 방문자 화면에 "녹화하지 않으면 영상은 저장되지 않음" 안내를 표시한다.
-- 투어 녹화(TOUR-07~09)는 참여자 전원이 동의했을 때만 방문자 기기가 `MediaRecorder`로 녹화해 4초 조각으로 올린다(`lib/tourRecorder.ts`). 서버가 암호화해 저장하고 30일 뒤 지운다. 녹화 중에는 모든 화면에 "녹화 중"을 띄우고, 녹화 중 카메라 전환은 막는다(브라우저 녹화가 끊긴다).
+- 실시간 투어 영상 스트림은 서버를 거치지 않는다. 시그널링(SDP/ICE)만 서버를 거치고 영상은 P2P(또는 TURN 중계)로 흐른다. 호스트는 1920×1080으로 찍고, 실시간 송출은 720p·1Mbps로 줄여 보낸다(`lib/webrtc.ts`).
+- 투어 녹화(TOUR-07~09)는 투어를 시작하면 서버가 만든다. 호스트 기기가 `MediaRecorder`(4Mbps)로 녹화해 1분 구간, 4초 조각으로 올린다(`lib/tourRecorder.ts`). 카메라를 바꾸거나 화면을 새로 열면 새 구간을 연다. 녹화 중인 투어는 녹화에 동의해야 참여한다. 서버가 암호화해 DB에 저장하고 30일 뒤 지운다. 저장 공간(녹화 합계 상한)이 모자라면 녹화 없이 시작하고 화면에 알린다.
+- 다시 보기는 재생 티켓을 붙인 구간 영상 주소(Range)로 구간을 이어 재생한다(`pages/tour/RecordingPlayer.tsx`). 브라우저 녹화(webm)에는 탐색 색인이 없어, 아직 받지 않은 위치로 가면 그 구간 처음부터 받는다. 구간을 1분으로 둔 이유다.
 
 ---
 

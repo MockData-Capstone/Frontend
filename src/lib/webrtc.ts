@@ -68,7 +68,7 @@ export interface TourConnectionOptions {
   collectStats?: boolean;
   // 참여자 입·퇴장·연결 상태가 바뀌었다 (투어 상태를 다시 조회할 때 쓴다)
   onRoomChange?: () => void;
-  // 녹화 요청·동의·시작·종료 (RECORDING_UPDATED, TOUR-07)
+  // 녹화 중 참여자 동의·녹화 종료 (RECORDING_UPDATED, TOUR-07)
   onRecordingChange?: (recording: TourRecording) => void;
 }
 
