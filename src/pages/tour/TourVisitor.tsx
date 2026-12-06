@@ -23,11 +23,12 @@ type Facing = 'environment' | 'user';
 // taken: 다른 멤버가 먼저 시작함 (TOUR-10)
 type Phase = 'preparing' | 'live' | 'denied' | 'unsupported' | 'taken' | 'error';
 
-// 휴대폰 세로 화면 기준 720p. 시청자가 늘수록 업로드가 커져 상한을 둔다 (PRD R7).
+// 녹화를 1080p로 남기려고 1920×1080으로 찍는다(12-06 결정). 카메라가 지원하지 않으면 브라우저가 가까운 해상도를 고른다.
+// 실시간 송출은 시청자가 늘수록 업로드가 커져(PRD R7) lib/webrtc.ts에서 720p로 줄여 보낸다.
 const videoConstraints = (facing: Facing): MediaTrackConstraints => ({
   facingMode: { ideal: facing },
-  width: { ideal: 1280 },
-  height: { ideal: 720 },
+  width: { ideal: 1920 },
+  height: { ideal: 1080 },
   frameRate: { ideal: 24, max: 30 },
 });
 

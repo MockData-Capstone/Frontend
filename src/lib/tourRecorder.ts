@@ -3,7 +3,8 @@ import { openRecordingSegment, uploadSegmentChunk } from './recordingApi';
 
 // 이 간격마다 녹화 조각을 서버에 올린다. 중간에 연결이 끊겨도 그때까지 올린 부분은 남는다.
 const TIMESLICE_MS = 4000;
-const VIDEO_BITRATE = 1_500_000;
+// 1080p 녹화 (12-06 결정). 1시간에 약 1.8GB
+const VIDEO_BITRATE = 4_000_000;
 // 조각을 이만큼 쉬며 3번 다시 보내도 안 되면 그 구간은 그만 올리고 새 구간으로 이어 간다(집보기 설계 0.6절 11번).
 // 서버는 구간마다 순번이 이어져야 받으므로, 한 조각을 놓친 구간에는 뒤 조각을 더 붙일 수 없다.
 const RETRY_DELAYS_MS = [2000, 4000, 8000];
