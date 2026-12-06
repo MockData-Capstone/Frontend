@@ -10,7 +10,8 @@ import { parseInstant } from '../../lib/time';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
 import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
-import type { Candidate, Tour, TourJoin, TourRecording } from '../../types';
+import { serverNow } from '../../lib/websocket';
+import type { Candidate, Tour, TourHostChange, TourHostHandoff, TourJoin, TourRecording } from '../../types';
 import {
   cameraErrorMessage,
   canUseCamera,
@@ -25,7 +26,9 @@ import {
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import DeviceCheck from './DeviceCheck';
-import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
+import { activeRecording, endNotice, formatElapsed, recordingEndNotice, secondsLeft } from './format';
+import { claimHandover, type HostHandover, parkHandover, peekHandover } from './handover';
+import HostHandoffDialog from './HostHandoffDialog';
 import { RecordingIndicator } from './RecordingConsent';
 import RemoteAudio from './RemoteAudio';
 import TourChecklist from './TourChecklist';
@@ -37,7 +40,13 @@ import './Tour.css';
 
 // preparing: 카메라·투어 준비 중 / check: 시작 전 확인 창 (C2) / live: 송출 중 / denied: 카메라 권한 거부
 // unsupported: HTTPS가 아니라 카메라를 못 씀 / taken: 다른 멤버가 호스트인 집보기가 진행 중 (TOUR-10)
-type Phase = 'preparing' | 'check' | 'live' | 'denied' | 'unsupported' | 'taken' | 'error';
+// handedOver: 호스트를 넘겨 시청 화면으로 옮기는 중 (TOUR-11)
+type Phase = 'preparing' | 'check' | 'live' | 'denied' | 'unsupported' | 'taken' | 'handedOver' | 'error';
+
+// 호스트를 넘긴 뒤 남은 녹화 조각을 올리며 기다리는 최대 시간. 넘으면 먼저 시청 화면으로 옮기고 올리기는 뒤에서 잇는다
+// (서버는 닫힌 구간의 늦은 조각을 2분 동안 받는다).
+const HANDOVER_UPLOAD_WAIT_MS = 10_000;
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // 다른 멤버가 이미 집보기 중이다. 그룹에서 한 번에 하나만 할 수 있어 늦게 시작한 쪽은 그 집보기에 참여하게 한다.
 class TourTakenError extends Error {
@@ -81,6 +90,8 @@ export default function TourVisitorPage() {
 // 카메라 권한을 받은 뒤 시작 전 확인 창(C2)에서 캠·마이크를 확인하고 투어를 시작한다. 진행 중인 내 투어면 바로 다시 들어간다.
 // 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
 // 마이크를 켠 시청자는 영상 오른쪽 위 참가자 칸에 보이고, 처음 켜면 스피커로 나온다고 알린다 (집보기 설계 C8).
+// [호스트 넘기기]로 연결된 참여자에게 넘길 수 있다. 넘기면 녹화를 멈추고 연결을 끊지 않은 채 시청 화면으로 옮긴다 (TOUR-11).
+// 시청 화면에서 넘겨받아 왔으면 넘겨받기 확인 창의 카메라·마이크와 연결을 그대로 쓰고, 녹화를 새 구간으로 잇는다.
 function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
@@ -90,23 +101,29 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // 돌아가면 고른 후보지를 그대로 다시 고른 상태로 둔다.
   const readyPath = `/workspaces/${workspaceId}/tour/ready${candidateId === undefined ? '' : `?candidateId=${candidateId}`}`;
 
-  const [phase, setPhase] = useState<Phase>(() => (canUseCamera() ? 'preparing' : 'unsupported'));
+  // TOUR-11 시청 화면에서 호스트를 넘겨받아 왔다. 첫 렌더부터 송출 중으로 그린다(꺼내는 것은 아래 effect).
+  const [adopted] = useState<HostHandover | null>(() => peekHandover(workspaceId, 'host'));
+  const [phase, setPhase] = useState<Phase>(() =>
+    adopted ? 'live' : canUseCamera() ? 'preparing' : 'unsupported',
+  );
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [connection, setConnection] = useState<TourConnection | null>(null);
-  const [tour, setTour] = useState<Tour | null>(null);
-  const [facing, setFacing] = useState<Facing>('environment');
+  const [stream, setStream] = useState<MediaStream | null>(adopted?.stream ?? null);
+  const [connection, setConnection] = useState<TourConnection | null>(adopted?.connection ?? null);
+  const [tour, setTour] = useState<Tour | null>(adopted?.tour ?? null);
+  const [facing, setFacing] = useState<Facing>(adopted?.facing ?? 'environment');
   // 미리보기 좌우 반전은 요청한 방향이 아니라 실제로 켜진 카메라 기준으로 정한다.
-  const [mirrored, setMirrored] = useState(false);
+  const [mirrored, setMirrored] = useState(adopted?.mirrored ?? false);
   // 카메라가 하나뿐이면 전환할 곳이 없어 [카메라 전환]을 숨긴다.
-  const [cameraCount, setCameraCount] = useState<number | null>(null);
-  const [micOn, setMicOn] = useState(true);
+  const [cameraCount, setCameraCount] = useState<number | null>(adopted?.cameraCount ?? null);
+  const [micOn, setMicOn] = useState(() => adopted?.stream.getAudioTracks()[0]?.enabled ?? true);
   // C4 캠. 영상 트랙을 끄기만(enabled) 해서 시청자 화면에는 "캠을 껐어요"가, 녹화에는 그동안 검은 화면이 남는다.
-  const [camOn, setCamOn] = useState(true);
+  const [camOn, setCamOn] = useState(() => adopted?.stream.getVideoTracks()[0]?.enabled ?? true);
   const [busy, setBusy] = useState(false);
   // TOUR-07 진행 중인 녹화와 녹화 안내(끝난 이유, 놓친 조각, 녹화 실패)
-  const [recording, setRecording] = useState<TourRecording | null>(null);
+  const [recording, setRecording] = useState<TourRecording | null>(() =>
+    adopted ? activeRecording(adopted.tour.recording) : null,
+  );
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
   // TOUR-10 다른 멤버가 먼저 시작했을 때 그 멤버 이름
   const [takenBy, setTakenBy] = useState<string | null>(null);
@@ -118,10 +135,15 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const [sheetOpen, setSheetOpen] = useState(false);
   // 시청자 목소리 자동 재생이 막혔다(화면을 누르기 전에 새로 열었을 때). 누르면 다시 재생한다.
   const [soundBlocked, setSoundBlocked] = useState(false);
+  // TOUR-11 [호스트 넘기기] 창 / 보내고 수락을 기다리는 요청 / 넘겨받은 사람 이름(시청 화면으로 옮기는 중)
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [pendingHandoff, setPendingHandoff] = useState<TourHostHandoff | null>(null);
+  const [handedTo, setHandedTo] = useState<string | null>(null);
   const recorderRef = useRef<TourRecorder | null>(null);
-  // 이 화면이 연 카메라·마이크와 연결. 화면을 떠나면 닫는다.
+  // 이 화면이 연 카메라·마이크와 연결. 화면을 떠나면 닫는다. 호스트를 넘기면 시청 화면에 맡기고 비운다.
   const streamRef = useRef<MediaStream | null>(null);
   const connectionRef = useRef<TourConnection | null>(null);
+  const leftRef = useRef(false);
   // C8 스피커 안내는 집보기마다 한 번만 띄운다.
   const speakerNoticedRef = useRef(false);
   const { showToast } = useToast();
@@ -137,11 +159,54 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
       .catch(() => {});
   };
 
+  // TOUR-11 호스트를 넘겼다. 녹화를 멈추고 남은 조각을 올린 뒤(최대 10초) 연결을 끊지 않고 시청 화면으로 옮긴다.
+  // 카메라는 끄고, 마이크는 켜 두었으면 시청 화면에서 그대로 쓴다(Claude 제안). 녹화는 넘겨받은 기기가 새 구간으로 잇는다.
+  const handOver = async (change: TourHostChange) => {
+    const current = connectionRef.current;
+    if (!current || !tour || phase === 'handedOver') return;
+    setPhase('handedOver');
+    setHandedTo(change.hostNickname);
+    setPendingHandoff(null);
+    setHandoffOpen(false);
+    setSheetOpen(false);
+    const recorder = recorderRef.current;
+    if (recorder) await Promise.race([recorder.stop(), delay(HANDOVER_UPLOAD_WAIT_MS)]);
+    if (leftRef.current) return;
+    const owned = streamRef.current;
+    owned?.getVideoTracks().forEach((track) => track.stop());
+    await current.replaceVideoTrack(null);
+    const micTrack = owned?.getAudioTracks()[0] ?? null;
+    const keptMic = micTrack?.enabled ? micTrack : null;
+    if (!keptMic) {
+      micTrack?.stop();
+      await current.setMic(null);
+    }
+    if (leftRef.current) return;
+    streamRef.current = null;
+    connectionRef.current = null;
+    parkHandover({
+      role: 'viewer',
+      workspaceId,
+      tour: { ...tour, host: { userId: change.hostUserId, nickname: change.hostNickname } },
+      connection: current,
+      mic: keptMic,
+    });
+    navigate(viewerPath, { replace: true });
+  };
+
   const onConnectionEvent = useEffectEvent((event: TourConnectionEvent) => {
     switch (event.type) {
       case 'room':
-      case 'hostChanged':
         refreshTour();
+        return;
+      case 'hostChanged':
+        if (event.change.hostUserId === meId) refreshTour();
+        else void handOver(event.change);
+        return;
+      case 'handoffRejected':
+        if (pendingHandoff?.target.userId !== event.request.target.userId) return;
+        setPendingHandoff(null);
+        showToast(`${event.request.target.nickname} 님이 호스트 넘기기를 거절했어요.`);
         return;
       case 'recording': {
         const active = activeRecording(event.recording);
@@ -156,7 +221,10 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // 화면을 떠나면 연결을 닫고 카메라·마이크를 끈다. 카메라를 바꿔도 같은 MediaStream에 트랙을 바꿔 끼우므로 여기서 모두 끈다.
   useEffect(() => {
     const owned = { stream: streamRef, connection: connectionRef };
+    const left = leftRef;
+    left.current = false;
     return () => {
+      left.current = true;
       owned.connection.current?.close();
       stopStream(owned.stream.current);
     };
@@ -245,12 +313,21 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     if (meId === null || !canUseCamera()) return;
     let cancelled = false;
     // StrictMode가 effect를 두 번 돌려도 카메라·투어 시작이 한 번만 되도록 한 틱 미룬다.
-    const timer = setTimeout(() => void prepare(() => cancelled), 0);
+    const timer = setTimeout(() => {
+      // TOUR-11 넘겨받은 연결·카메라를 이 화면 것으로 삼는다. 그사이 버려졌으면 처음처럼 준비한다(내가 호스트라 다시 들어감).
+      const claimed = adopted && attempt === 0 ? claimHandover(workspaceId, 'host') : null;
+      if (claimed) {
+        streamRef.current = claimed.stream;
+        connectionRef.current = claimed.connection;
+        return;
+      }
+      void prepare(() => cancelled);
+    }, 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [meId, attempt]);
+  }, [meId, attempt, adopted, workspaceId]);
 
   // 시작 전 확인 창 [집보기 시작]: 고른 캠·마이크 상태 그대로 시작한다. 그사이 다른 멤버가 시작했으면 그 집보기에 참여하게 한다.
   const begin = async () => {
@@ -329,6 +406,18 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     if (recorder) recorder.stop().finally(() => stopStream(stream));
     else stopStream(stream);
   }, [ended, stream]);
+
+  // TOUR-11 보낸 요청은 1분(expiresAt)이 지나면 무효다. 서버는 따로 알리지 않아 여기서 시간으로 판단한다.
+  const expireHandoff = useEffectEvent((request: TourHostHandoff) => {
+    setPendingHandoff(null);
+    showToast(`${request.target.nickname} 님이 시간 안에 수락하지 않아 호스트는 그대로예요.`);
+  });
+  useEffect(() => {
+    if (!pendingHandoff) return;
+    const wait = Math.max(0, parseInstant(pendingHandoff.expiresAt) - serverNow());
+    const timer = setTimeout(() => expireHandoff(pendingHandoff), wait);
+    return () => clearTimeout(timer);
+  }, [pendingHandoff]);
 
   // 송출하는 동안 화면이 꺼지지 않게 한다. 화면이 꺼지면 카메라가 멈춰 투어가 끊긴다.
   const broadcasting = phase === 'live' && !ended;
@@ -468,6 +557,11 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   let message: { title: string; text?: string } | null = null;
   if (ended) {
     message = { title: '집보기가 끝났어요', text: endNotice(ended, tour?.host.nickname ?? '', true) };
+  } else if (phase === 'handedOver') {
+    message = {
+      title: `${handedTo} 님에게 호스트를 넘겼어요`,
+      text: '남은 녹화를 올리고 시청 화면으로 옮기는 중이에요.',
+    };
   } else if (snapshot?.closed === 'replaced') {
     message = { title: '다른 탭에서 송출을 이어가고 있어요', text: '이 화면의 연결은 끊었어요.' };
   } else if (phase === 'unsupported') {
@@ -498,19 +592,35 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         <span>시청 {viewerCount}명</span>
       </header>
 
-      {tour?.candidate && (
+      {(tour?.candidate || broadcasting) && (
         <div className="broadcast__candidate">
-          {found && <span className="letter-badge">{found.number}</span>}
-          {found?.candidate.name ?? tour.candidate.name}
+          {tour?.candidate && (
+            <>
+              {found && <span className="letter-badge">{found.number}</span>}
+              <span className="broadcast__candidate-name">{found?.candidate.name ?? tour.candidate.name}</span>
+            </>
+          )}
           {broadcasting && (
-            <button
-              type="button"
-              className="broadcast__checklist-open"
-              aria-expanded={sheetOpen}
-              onClick={toggleSheet}
-            >
-              확인 목록{checklist ? ` ${checklist.length}` : ''}
-            </button>
+            <div className="broadcast__candidate-actions">
+              {tour?.candidate && (
+                <button
+                  type="button"
+                  className="broadcast__checklist-open"
+                  aria-expanded={sheetOpen}
+                  onClick={toggleSheet}
+                >
+                  확인 목록{checklist ? ` ${checklist.length}` : ''}
+                </button>
+              )}
+              <button
+                type="button"
+                className="broadcast__checklist-open"
+                aria-haspopup="dialog"
+                onClick={() => setHandoffOpen(true)}
+              >
+                호스트 넘기기
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -527,6 +637,12 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </p>
       )}
       {broadcasting && recordingNotice && <p className="broadcast__notice">{recordingNotice}</p>}
+      {broadcasting && pendingHandoff && (
+        <p className="broadcast__notice" role="status">
+          {pendingHandoff.target.nickname} 님에게 호스트 넘기기를 요청했어요.{' '}
+          {secondsLeft(pendingHandoff.expiresAt, now)}초 안에 수락하면 넘어가요.
+        </p>
+      )}
       {broadcasting && reconnecting && (
         <p className="broadcast__notice broadcast__notice--warn">
           연결이 끊겨 다시 연결하는 중이에요. 3분 안에 돌아오지 않으면 집보기가 끝나요.
@@ -595,10 +711,13 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
                   집보기 참여
                 </Link>
               )}
-              {/* 본 후보지 상세로 돌아간다. 투어 중에 지워졌거나 후보지 없이 시작했으면 목록으로 */}
-              <Link to={ended ? (detailPath ?? listPath) : readyPath} className="button button--secondary">
-                {ended ? (detailPath ? '후보지 상세로' : '후보지 목록으로') : '돌아가기'}
-              </Link>
+              {/* 본 후보지 상세로 돌아간다. 투어 중에 지워졌거나 후보지 없이 시작했으면 목록으로.
+                  호스트를 넘기고 시청 화면으로 옮기는 중에는 버튼을 두지 않는다 */}
+              {(ended || phase !== 'handedOver') && (
+                <Link to={ended ? (detailPath ?? listPath) : readyPath} className="button button--secondary">
+                  {ended ? (detailPath ? '후보지 상세로' : '후보지 목록으로') : '돌아가기'}
+                </Link>
+              )}
               {ended && (
                 <Link to={`/workspaces/${workspaceId}/tour/recordings`} className="button button--secondary">
                   녹화 목록
@@ -669,6 +788,19 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </button>
       </footer>
 
+      {handoffOpen && broadcasting && tour && (
+        <HostHandoffDialog
+          tourId={tour.tourId}
+          viewers={tour.participants
+            .filter((p) => p.userId !== tour.host.userId)
+            .map((p) => ({ userId: p.userId, nickname: p.nickname, connected: p.connectionState === 'CONNECTED' }))}
+          onRequested={(request) => {
+            setPendingHandoff(request);
+            setHandoffOpen(false);
+          }}
+          onClose={() => setHandoffOpen(false)}
+        />
+      )}
       <Dialog
         open={phase === 'check'}
         title="집보기 시작 전 확인"
