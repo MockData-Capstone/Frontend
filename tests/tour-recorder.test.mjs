@@ -21,7 +21,7 @@ const settle = async () => {
 };
 
 // failUpload(segmentNo, seq, attempt)가 오류를 돌려주면 그 업로드를 실패시킨다.
-function setup({ failOpen = () => null, failUpload = () => null } = {}) {
+function setup({ failOpen = () => null, failUpload = () => null, source = {} } = {}) {
   const log = { opened: [], uploaded: [], attempts: new Map(), events: [], waits: [], order: [] };
   const recorders = [];
   // 예약한 구간 교체. fire()로 시간이 지난 것처럼 부른다.
@@ -44,9 +44,10 @@ function setup({ failOpen = () => null, failUpload = () => null } = {}) {
       if (error) throw error;
       log.uploaded.push(key);
     },
-    record: (_stream, _mime, onData, onStop) => {
+    record: (stream, _mime, onData, onStop) => {
       const index = recorders.length;
       const rec = {
+        stream,
         stopped: false,
         emit: (text) => onData(new Blob([text])),
         stop() {
@@ -77,7 +78,7 @@ function setup({ failOpen = () => null, failUpload = () => null } = {}) {
     onFinished: () => log.events.push('finished'),
     onFailed: () => log.events.push('failed'),
   };
-  const recorder = new TourRecorder(7, {}, 'video/webm', events, deps);
+  const recorder = new TourRecorder(7, source, 'video/webm', events, deps);
   return { recorder, recorders, log, timers };
 }
 
@@ -266,5 +267,17 @@ test('브라우저가 녹화를 시작하지 못하면 알리고 더 열지 않�
   await recorder.resume();
   assert.deepEqual(log.events, ['failed']);
   assert.deepEqual(log.opened, [0]);
+  await recorder.stop();
+});
+
+test('녹화할 스트림을 함수로 주면 구간을 열 때마다 불러 그때의 트랙으로 녹화한다 (D7)', async () => {
+  let version = 0;
+  const { recorder, recorders, timers } = setup({ source: () => ({ version: ++version }) });
+  await settle();
+  timers[0].fire();
+  await settle();
+  await recorder.suspend();
+  await recorder.resume();
+  assert.deepEqual(recorders.map((r) => r.stream.version), [1, 2, 3]);
   await recorder.stop();
 });

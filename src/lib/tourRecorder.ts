@@ -97,13 +97,16 @@ interface Segment {
   cancelRotation: () => void;
 }
 
+// 녹화할 스트림. 함수면 구간을 열 때마다 불러 그때의 트랙으로 녹화한다(카메라 전환·목소리 섞기, D7).
+export type RecordingSource = MediaStream | (() => MediaStream);
+
 // TOUR-07 호스트 기기에서 송출 중인 카메라·마이크를 구간별로 녹화해 조각을 순서대로 올린다.
 // 녹화기 1개가 구간 1개다. 브라우저 녹화는 트랙이 바뀌면 끊겨서, 카메라를 바꿀 때는 suspend() → 트랙 교체 → resume()으로
 // 새 구간을 연다. 1분마다 새 구간으로 바꾸고, 이때는 새 녹화기를 먼저 켠 뒤 앞 녹화기를 꺼서 영상이 비지 않게 한다.
 // 조각은 구간마다 한 번에 하나씩 올리고, 실패하면 쉬었다가 같은 순번으로 다시 보낸다(서버는 받은 순번을 무시한다).
 export class TourRecorder {
   readonly recordingId: number;
-  private readonly stream: MediaStream;
+  private readonly source: RecordingSource;
   private readonly mimeType: string;
   private readonly events: RecorderEvents;
   private readonly deps: RecorderDeps;
@@ -122,13 +125,13 @@ export class TourRecorder {
 
   constructor(
     recordingId: number,
-    stream: MediaStream,
+    source: RecordingSource,
     mimeType: string,
     events: RecorderEvents,
     deps: RecorderDeps = browserDeps,
   ) {
     this.recordingId = recordingId;
-    this.stream = stream;
+    this.source = source;
     this.mimeType = mimeType;
     this.events = events;
     this.deps = deps;
@@ -201,7 +204,8 @@ export class TourRecorder {
       lost: false,
       cancelRotation: () => {},
     };
-    segment.handle = this.deps.record(this.stream, this.mimeType, (chunk) => this.enqueue(segment, chunk), markStopped);
+    const stream = typeof this.source === 'function' ? this.source() : this.source;
+    segment.handle = this.deps.record(stream, this.mimeType, (chunk) => this.enqueue(segment, chunk), markStopped);
     segment.cancelRotation = this.deps.later(ROTATE_MS, () => {
       void this.schedule(() => this.rotate(segment));
     });
