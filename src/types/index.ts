@@ -385,6 +385,8 @@ export interface TourRecording {
   recordingId: number;
   tourId: number;
   workspaceId: number;
+  // 녹화한 집보기에서 본 후보지. 후보지 없이 시작했으면 null (집보기 설계 A7)
+  candidate?: TourCandidate | null;
   status: RecordingStatus;
   // 투어를 시작한 사람 (첫 구간 녹화자)
   recorder: { userId: number; nickname: string };

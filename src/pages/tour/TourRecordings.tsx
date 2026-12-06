@@ -9,9 +9,11 @@ import { deleteRecording, getRecordings } from '../../lib/recordingApi';
 import { getCurrentTour } from '../../lib/tourApi';
 import { parseInstant } from '../../lib/time';
 import type { Tour, TourRecording } from '../../types';
+import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
 import { formatElapsed } from './format';
 import RecordingReplay from './RecordingReplay';
 import { buildTimeline } from './recordingTimeline';
+import { findTourCandidate } from './tourCandidate';
 import './Tour.css';
 
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
@@ -32,7 +34,8 @@ function durationOf(recording: TourRecording): string | null {
 }
 
 // TOUR-08·09 녹화된 집보기. 그룹 멤버만 보고, 녹화한 방문자·동의한 참여자·호스트가 지운다.
-// 보관 기간이 지나면 서버가 자동으로 지운다. 재생하면 영상 옆에 그때 나눈 대화를 띄운다(집보기 설계 D8).
+// 보관 기간이 지나면 서버가 자동으로 지운다. 녹화마다 본 후보지를 보여 주고(집보기 설계 A7),
+// 재생하면 영상 옆에 그때 나눈 대화를 띄운다(D8).
 export default function TourRecordingsPage() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -46,6 +49,8 @@ export default function TourRecordingsPage() {
   const [busy, setBusy] = useState(false);
   // 진행 중인 집보기가 있을 때만 제목 옆에 [집보기 참여]를 띄운다. 없으면 가 봐야 빈 화면이라 감춘다.
   const [liveTour, setLiveTour] = useState<Tour | null>(null);
+  // 본 후보지의 번호(후보지 목록·지도와 같은 번호). 지워졌으면 녹화에 남은 이름만 보여 준다
+  const { candidates } = useWorkspaceCandidates(workspace.id, me?.id ?? null);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +122,8 @@ export default function TourRecordingsPage() {
           {recordings.map((recording) => {
             const duration = durationOf(recording);
             const agreed = recording.consents.filter((c) => c.decision === 'AGREED').map((c) => c.nickname);
+            const seen = recording.candidate ?? null;
+            const found = seen && candidates ? findTourCandidate(candidates, seen.candidateId) : null;
             return (
               <li key={recording.recordingId} className="rec-item">
                 <div className="rec-item__head">
@@ -126,6 +133,12 @@ export default function TourRecordingsPage() {
                   </h2>
                   <p className="rec-item__meta">{DATE.format(parseInstant(recording.expiresAt))}에 자동 삭제</p>
                 </div>
+                {seen && (
+                  <p className="tour__candidate rec-item__candidate">
+                    {found && <span className="letter-badge">{found.number}</span>}
+                    {found?.candidate.name ?? seen.name}
+                  </p>
+                )}
                 <p className="rec-item__meta">
                   {[duration && `길이 ${duration}`, formatSize(recording.sizeBytes), `동의 ${agreed.join(', ')}`]
                     .filter(Boolean)

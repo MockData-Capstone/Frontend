@@ -1476,6 +1476,11 @@
   background: var(--success);
 }
 
+/* 녹화 목록: 본 후보지 (집보기 설계 A7) */
+.rec-item__candidate {
+  margin: 0;
+}
+
 /* TOUR-08 다시보기 + 그때 대화 (집보기 설계 D8, 8.6절). PC는 영상 오른쪽 280px, 휴대폰은 영상 아래 */
 .rec-replay {
   display: grid;
