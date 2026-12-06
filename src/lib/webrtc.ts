@@ -8,6 +8,8 @@ import type {
   TourConnectionState,
   TourDevice,
   TourEndReason,
+  TourHostChange,
+  TourHostHandoff,
   TourMediaState,
   TourRecording,
 } from '../types';
@@ -99,11 +101,20 @@ export interface TourConnectionOptions {
   forceRelay?: boolean;
   // 연결 방식·RTT를 주기적으로 잰다 (측정 표시용)
   collectStats?: boolean;
-  // 참여자 입·퇴장·연결 상태가 바뀌었다 (투어 상태를 다시 조회할 때 쓴다)
-  onRoomChange?: () => void;
-  // 녹화 중 참여자 동의·녹화 종료 (RECORDING_UPDATED, TOUR-07)
-  onRecordingChange?: (recording: TourRecording) => void;
 }
+
+// 연결이 화면에 알리는 일. 호스트를 넘기면 연결은 그대로 두고 화면만 바뀌므로(TOUR-11), 화면마다 listen으로 받는다.
+export type TourConnectionEvent =
+  // 참여자 입·퇴장·연결 상태가 바뀌었다 (투어 상태를 다시 조회할 때 쓴다)
+  | { type: 'room' }
+  // 녹화 중 참여자 동의·녹화 종료 (RECORDING_UPDATED, TOUR-07)
+  | { type: 'recording'; recording: TourRecording }
+  // 지금 호스트가 나에게 호스트를 넘기려 한다 (HOST_HANDOFF_REQUESTED, TOUR-11)
+  | { type: 'handoffRequested'; request: TourHostHandoff }
+  // 넘기려던 상대가 거절했다 (HOST_HANDOFF_REJECTED, 요청한 호스트에게만)
+  | { type: 'handoffRejected'; request: TourHostHandoff }
+  // 호스트가 바뀌었다 (HOST_CHANGED). 연결은 이미 새 호스트 기준으로 영상 자리를 바꿨다
+  | { type: 'hostChanged'; change: TourHostChange };
 
 // 시그널링 소켓 메시지의 data (Backend SignalingSocketHandler)
 interface JoinedData {
@@ -142,6 +153,7 @@ interface Peer {
 // 연결 요청(offer)은 새로 들어온 사람이 이미 있는 모두에게 보낸다 — 입장 응답(JOINED)의 참여자에게. 먼저 있던 사람은 답만 한다.
 // 연결마다 음성·영상 자리(transceiver)를 처음부터 만들어 두어, 마이크를 켜고 끄거나 호스트가 바뀌어도 트랙만 바꿔 끼운다.
 // 영상·소리는 서버를 거치지 않고, 시그널링 소켓은 연결 정보(SDP·ICE)와 캠·마이크 상태만 상대에게 전한다.
+// 호스트를 넘기면(TOUR-11) 연결은 그대로 두고 영상 자리만 새 호스트 것으로 바꾼다. 화면은 listen으로 알림을 받는다.
 export class TourConnection {
   private readonly options: TourConnectionOptions;
   private readonly device = detectDevice();
@@ -170,6 +182,7 @@ export class TourConnection {
   private iceTimer: ReturnType<typeof setTimeout> | undefined;
   private statsTimer: ReturnType<typeof setInterval> | undefined;
   private readonly listeners = new Set<() => void>();
+  private readonly eventListeners = new Set<(event: TourConnectionEvent) => void>();
   private snapshot: TourSnapshot;
 
   constructor(options: TourConnectionOptions) {
@@ -196,9 +209,18 @@ export class TourConnection {
 
   getSnapshot = () => this.snapshot;
 
-  // 호스트: 카메라를 바꾸면 모든 연결의 영상 자리에 바꿔 끼운다(다시 연결하지 않음).
+  // 참여자 입·퇴장, 녹화, 호스트 넘기기 알림을 받는다. 돌려받은 함수를 부르면 그만 받는다.
+  listen(listener: (event: TourConnectionEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => {
+      this.eventListeners.delete(listener);
+    };
+  }
+
+  // 보낼 카메라를 바꾼다. 모든 연결의 영상 자리에 바꿔 끼운다(다시 연결하지 않음). null이면 영상을 보내지 않는다.
+  // 지금 호스트가 아니면 넣어 두기만 하고, 호스트가 되는 순간(HOST_CHANGED) 싣는다.
   // 바꾼 카메라의 해상도가 다를 수 있어 줄여 보내는 비율을 다시 정한다.
-  async replaceVideoTrack(track: MediaStreamTrack) {
+  async replaceVideoTrack(track: MediaStreamTrack | null) {
     markDetail(track);
     this.cameraTrack = track;
     await this.applyTrack('video');
@@ -235,6 +257,7 @@ export class TourConnection {
     this.peers.forEach(({ pc }) => pc.close());
     this.peers.clear();
     this.listeners.clear();
+    this.eventListeners.clear();
   }
 
   private isHost() {
@@ -349,7 +372,7 @@ export class TourConnection {
         // 새로 온 사람이 연결을 요청하므로 기다린다.
         const { userId } = message.data as PeerData;
         this.roomUserIds.add(userId);
-        this.options.onRoomChange?.();
+        this.notify({ type: 'room' });
         return;
       }
       case 'PEER_LEFT': {
@@ -358,11 +381,11 @@ export class TourConnection {
         this.mediaStates.delete(userId);
         this.closePeer(userId);
         this.emit();
-        this.options.onRoomChange?.();
+        this.notify({ type: 'room' });
         return;
       }
       case 'PEER_STATE':
-        this.options.onRoomChange?.();
+        this.notify({ type: 'room' });
         return;
       case 'MEDIA_STATE': {
         const state = message.data as TourMediaState;
@@ -388,7 +411,16 @@ export class TourConnection {
         return;
       }
       case 'RECORDING_UPDATED':
-        this.options.onRecordingChange?.(message.data as TourRecording);
+        this.notify({ type: 'recording', recording: message.data as TourRecording });
+        return;
+      case 'HOST_HANDOFF_REQUESTED':
+        this.notify({ type: 'handoffRequested', request: message.data as TourHostHandoff });
+        return;
+      case 'HOST_HANDOFF_REJECTED':
+        this.notify({ type: 'handoffRejected', request: message.data as TourHostHandoff });
+        return;
+      case 'HOST_CHANGED':
+        this.onHostChanged(message.data as TourHostChange);
         return;
       case 'TOUR_ENDED':
         // 이어서 서버가 4404로 닫는다.
@@ -417,7 +449,20 @@ export class TourConnection {
     this.reportMedia();
     peers.forEach((peer) => void this.offerTo(peer.userId));
     this.emit();
-    this.options.onRoomChange?.();
+    this.notify({ type: 'room' });
+  }
+
+  // TOUR-11 호스트가 바뀌었다. 연결은 새로 맺지 않고 영상 자리만 바꾼다:
+  // 새 호스트는 넣어 둔 카메라를 싣고, 이전 호스트는 영상을 뺀다. 다른 참여자는 새 호스트 연결의 영상을 본다.
+  private onHostChanged(change: TourHostChange) {
+    this.hostUserId = change.hostUserId;
+    void this.applyTrack('video');
+    // 참여자 목록의 "연결됨"은 호스트와의 연결 기준이다. 새 호스트는 송출 중이라 연결됨이다.
+    const hostLink = this.peers.get(change.hostUserId)?.pc.connectionState;
+    this.report(this.isHost() || hostLink === 'connected' ? 'CONNECTED' : 'CONNECTING');
+    this.reportMedia();
+    this.emit();
+    this.notify({ type: 'hostChanged', change });
   }
 
   // 새로 들어온 나 → 먼저 있던 참여자 offer (SIG-02·03). 음성·영상 자리를 둘 다 만든다.
@@ -675,6 +720,10 @@ export class TourConnection {
   private emit() {
     this.snapshot = this.buildSnapshot();
     this.listeners.forEach((listener) => listener());
+  }
+
+  private notify(event: TourConnectionEvent) {
+    this.eventListeners.forEach((listener) => listener(event));
   }
 
   private buildSnapshot(): TourSnapshot {

@@ -12,7 +12,8 @@ export interface TourStatus {
 }
 
 // 진행 중인 집보기와 가장 최근에 끝난 집보기 (TOUR-03·06).
-// Workspace 소켓의 TOUR_STARTED·TOUR_ENDED를 받으면 다시 조회한다.
+// Workspace 소켓의 TOUR_STARTED·TOUR_ENDED·TOUR_HOST_CHANGED(TOUR-11)를 받으면 다시 조회한다.
+const TOUR_EVENTS = new Set(['TOUR_STARTED', 'TOUR_ENDED', 'TOUR_HOST_CHANGED']);
 export function useTourStatus(workspaceId: number): TourStatus {
   const [status, setStatus] = useState<TourStatus>({
     tour: undefined,
@@ -42,7 +43,7 @@ export function useTourStatus(workspaceId: number): TourStatus {
   }, [load]);
 
   useWorkspaceMessages((message) => {
-    if (message.type === 'TOUR_STARTED' || message.type === 'TOUR_ENDED') {
+    if (TOUR_EVENTS.has(message.type)) {
       load()
         .then(setStatus)
         .catch(() => {});

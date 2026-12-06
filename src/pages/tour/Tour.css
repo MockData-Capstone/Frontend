@@ -200,7 +200,69 @@
   border: none;
 }
 
-/* 참여 전 확인 창 (집보기 설계 C3, 프로토타입 v0.4) */
+/* 참여 전·시작 전·넘겨받기 확인 창 (집보기 설계 C2·C3, 프로토타입 v0.4) */
+.device-check__preview {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 0 0 4px;
+  overflow: hidden;
+  background: var(--video-bg);
+  border-radius: 8px;
+}
+
+.device-check__video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.device-check__video.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.device-check__tag {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+}
+
+.device-check__off {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #c9c9c9;
+}
+
+.device-check__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--video-screen);
+  border-radius: 999px;
+}
+
+.device-check__facing {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .device-check__rows {
   margin: 0;
   padding: 0;
@@ -554,6 +616,7 @@
 
 .broadcast__end {
   flex: 1;
+  min-width: 0;
   height: 48px;
   margin-left: auto;
   font: inherit;
@@ -564,6 +627,27 @@
   border: none;
   border-radius: 4px;
   cursor: pointer;
+}
+
+/* 버튼이 4개(마이크·캠·카메라 전환·호스트 넘기기)면 휴대폰 폭에 맞춰 좁힌다 (프로토타입 v0.4).
+   글자는 두 줄까지 쓰고, 아이콘 위치를 맞추려고 위쪽에 붙인다. */
+.broadcast__controls--tight {
+  align-items: flex-start;
+  gap: 6px;
+  padding-right: 14px;
+  padding-left: 14px;
+}
+
+.broadcast__controls--tight .broadcast__control {
+  min-width: 52px;
+  max-width: 60px;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.broadcast__controls--tight .broadcast__end {
+  white-space: nowrap;
 }
 
 @media (max-width: 1100px) {
@@ -1200,4 +1284,69 @@
   .candidate-picker__split {
     display: none;
   }
+}
+
+/* TOUR-11 송출 화면 후보지 줄: 이름이 길면 줄이고, [확인 목록]·[호스트 넘기기]는 오른쪽에 둔다 */
+.broadcast__candidate-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.broadcast__candidate-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* TOUR-11 [호스트 넘기기] 창의 넘겨받을 참여자 목록 */
+.handoff-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.handoff-target {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.handoff-target input {
+  accent-color: var(--success);
+}
+
+.handoff-target:has(input:checked) {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+}
+
+.handoff-target.is-disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.handoff-target__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handoff-target__state {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-sub);
 }

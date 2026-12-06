@@ -220,6 +220,71 @@ test('after a failed connection only the side that offered first offers again', 
   assert.deepEqual(socket.ofType('CONNECTION_STATE').map((m) => m.state), ['CONNECTING', 'CONNECTED', 'DISCONNECTED']);
 });
 
+test('a viewer who takes over as host puts the waiting camera on every connection without a new offer (TOUR-11)', async () => {
+  const socket = connect();
+  const events = [];
+  connection.listen((event) => events.push(event));
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  socket.receive('ANSWER', { fromUserId: 1, sdp: 'answer' });
+  socket.receive('ANSWER', { fromUserId: 3, sdp: 'answer' });
+  await flush();
+  pcFor(socket, 1).connect();
+
+  // The camera opened in the accept dialog waits until the server says this viewer is the host.
+  const camera = track('video', 'camera');
+  await connection.replaceVideoTrack(camera);
+  await connection.setMic(track('audio', 'mic'));
+  assert.deepEqual(pcFor(socket, 3).kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', null]]);
+
+  socket.receive('HOST_CHANGED', { tourId: 9, previousHostUserId: 1, hostUserId: 2, hostNickname: '서연' });
+  await flush();
+  for (const userId of [1, 3]) {
+    assert.deepEqual(pcFor(socket, userId).kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', 'camera']]);
+  }
+  const snapshot = connection.getSnapshot();
+  assert.equal(snapshot.hostUserId, 2);
+  assert.equal(snapshot.hostVideo, null);
+  assert.deepEqual(socket.ofType('MEDIA_STATE').at(-1), { camera: true, mic: true, device: 'PC' });
+  assert.deepEqual(socket.ofType('CONNECTION_STATE').map((m) => m.state), ['CONNECTING', 'CONNECTED']);
+  assert.equal(socket.ofType('OFFER').length, 2);
+  assert.deepEqual(events.filter((e) => e.type === 'hostChanged').map((e) => e.change.hostUserId), [2]);
+});
+
+test('the previous host stops sending video and watches the new host on the existing connection (TOUR-11)', async () => {
+  const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+  socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }], mediaStates: [] });
+  await flush();
+  socket.receive('ANSWER', { fromUserId: 2, sdp: 'answer' });
+  await flush();
+  assert.equal(connection.getSnapshot().hostVideo, null);
+
+  socket.receive('HOST_CHANGED', { tourId: 9, previousHostUserId: 1, hostUserId: 2, hostNickname: '서연' });
+  await flush();
+  assert.deepEqual(pcFor(socket, 2).kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', null]]);
+  assert.equal(connection.getSnapshot().hostVideo.getVideoTracks().length, 1);
+  assert.equal(socket.ofType('MEDIA_STATE').at(-1).camera, false);
+  assert.equal(socket.ofType('OFFER').length, 1);
+});
+
+test('handoff requests and rejections reach the screens that listen, and stop after they unsubscribe (TOUR-11)', async () => {
+  const socket = connect();
+  const events = [];
+  const stop = connection.listen((event) => events.push(event));
+  const request = { tourId: 9, from: { userId: 1, nickname: '지민' }, target: { userId: 2, nickname: '서연' }, expiresAt: '2026-12-07T01:00:00Z' };
+  socket.receive('HOST_HANDOFF_REQUESTED', request);
+  socket.receive('HOST_HANDOFF_REJECTED', request);
+  socket.receive('PEER_STATE', { userId: 3, state: 'CONNECTED' });
+  assert.deepEqual(events, [
+    { type: 'handoffRequested', request },
+    { type: 'handoffRejected', request },
+    { type: 'room' },
+  ]);
+  stop();
+  socket.receive('HOST_HANDOFF_REQUESTED', request);
+  assert.equal(events.length, 3);
+});
+
 test('the device is MOBILE only on a touch (coarse pointer) screen', () => {
   assert.equal(detectDevice((query) => ({ matches: query === '(pointer: coarse)' })), 'MOBILE');
   assert.equal(detectDevice(() => ({ matches: false })), 'PC');

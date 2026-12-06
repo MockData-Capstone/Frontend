@@ -1,4 +1,5 @@
 import type { PeerRoute, TourEndState } from '../../lib/webrtc';
+import { parseInstant } from '../../lib/time';
 import type { RecordingEndReason, TourConnectionState, TourRecording } from '../../types';
 
 // 진행 시간 "03:05", 1시간이 넘으면 "1:02:03"
@@ -23,10 +24,11 @@ export function connectionLabel(state: TourConnectionState): string {
 }
 
 // 집보기가 끝난 이유 (SIG-05)
-export function endNotice(ended: TourEndState, visitorNickname: string, meIsVisitor: boolean): string {
+// 끝낸 사람은 그 시점의 호스트다 (TOUR-11). 종료 사유 이름의 VISITOR는 지금 호스트를 뜻한다.
+export function endNotice(ended: TourEndState, hostNickname: string, meIsHost: boolean): string {
   switch (ended) {
     case 'VISITOR_ENDED':
-      return meIsVisitor ? '집보기를 끝냈어요.' : `${visitorNickname} 님이 집보기를 끝냈어요.`;
+      return meIsHost ? '집보기를 끝냈어요.' : `${hostNickname} 님이 집보기를 끝냈어요.`;
     case 'VISITOR_TIMEOUT':
       return '호스트 연결이 3분 넘게 끊겨 집보기가 끝났어요.';
     case 'VISITOR_LEFT_WORKSPACE':
@@ -62,4 +64,9 @@ export function recordingEndNotice(reason: RecordingEndReason | null): string {
   return reason === 'SIZE_LIMIT'
     ? '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요. 집보기는 계속돼요.'
     : '녹화를 멈췄어요.';
+}
+
+// TOUR-11 호스트 넘기기 요청이 무효가 되기까지 남은 초 (올림, 0 아래로 내려가지 않음). now는 서버 시각
+export function secondsLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.ceil((parseInstant(expiresAt) - now) / 1000));
 }
