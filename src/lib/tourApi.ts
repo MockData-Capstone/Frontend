@@ -2,7 +2,7 @@ import { api } from './api';
 import type { IceServers, Tour, TourHistoryItem, TourJoin } from '../types';
 
 // 영상은 서버를 거치지 않는다. 시작·참여 응답의 signalingPath로 시그널링 소켓에 접속해 P2P로 연결한다(lib/webrtc.ts).
-// 참여자 모두가 동의한 녹화만 방문자 기기가 따로 서버에 올린다(lib/recordingApi.ts).
+// 녹화는 투어를 시작하면 서버가 만들고, 호스트 기기가 따로 서버에 올린다(lib/tourRecorder.ts).
 
 // TOUR-01·10 실시간 투어 시작 (그룹 멤버 누구나, 진행 중인 투어가 없을 때) — POST /api/workspaces/{workspaceId}/tours
 // 볼 후보지를 주면 투어·이력·시작 알림에 그 후보지가 남는다. 다른 그룹의 후보지면 404 CANDIDATE_NOT_FOUND.

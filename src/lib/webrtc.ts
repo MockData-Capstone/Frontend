@@ -7,6 +7,15 @@ import type { IceServers, TourConnectionState, TourEndReason, TourRecording, Tou
 
 // 방문자 송출 상한. P2P는 시청자마다 영상을 따로 올려서 인원이 늘수록 업로드가 커진다 (PRD R7).
 const MAX_VIDEO_BITRATE = 1_000_000;
+// 실시간 송출은 짧은 변 720(720p)까지만 보낸다. 녹화를 남기려고 1080p로 찍어도 시청자에게는 줄여 보낸다
+// (12-06 결정. PC에서 1080p로 보내기는 PR 7).
+const LIVE_MAX_SHORT_SIDE = 720;
+// 찍는 영상의 짧은 변이 720보다 크면 그 비율만큼 줄여 보낸다. 1080p면 1.5, 720p 이하면 그대로.
+const liveScaleOf = (track: MediaStreamTrack | null) => {
+  const { width, height } = track?.getSettings() ?? {};
+  const shortSide = width && height ? Math.min(width, height) : 0;
+  return shortSide > LIVE_MAX_SHORT_SIDE ? shortSide / LIVE_MAX_SHORT_SIDE : 1;
+};
 // 집 영상은 벽·바닥 상태 같은 세부를 봐야 해서, 대역이 모자라도 해상도를 지키게 한다(초당 장면 수가 먼저 줄어든다).
 // 설정이 없으면 1 Mbps 상한에서 720p로 찍어도 480×270으로 낮아졌다 (집보기 설계 C1, PC Chrome 측정).
 const markDetail = (track: MediaStreamTrack) => {
@@ -59,7 +68,7 @@ export interface TourConnectionOptions {
   collectStats?: boolean;
   // 참여자 입·퇴장·연결 상태가 바뀌었다 (투어 상태를 다시 조회할 때 쓴다)
   onRoomChange?: () => void;
-  // 녹화 요청·동의·시작·종료 (RECORDING_UPDATED, TOUR-07)
+  // 녹화 중 참여자 동의·녹화 종료 (RECORDING_UPDATED, TOUR-07)
   onRecordingChange?: (recording: TourRecording) => void;
 }
 
@@ -139,16 +148,20 @@ export class TourConnection {
   getSnapshot = () => this.snapshot;
 
   // 방문자: 카메라를 바꾸면 모든 시청자에게 보내는 영상만 바꿔 끼운다(다시 연결하지 않음).
+  // 바꾼 카메라의 해상도가 다를 수 있어 줄여 보내는 비율을 다시 정한다.
   async replaceVideoTrack(track: MediaStreamTrack, stream: MediaStream) {
     markDetail(track);
     this.localStream = stream;
     await Promise.all(
-      [...this.peers.values()].flatMap(({ pc }) =>
-        pc
-          .getSenders()
-          .filter((sender) => sender.track?.kind === 'video')
-          .map((sender) => sender.replaceTrack(track)),
-      ),
+      [...this.peers.values()].map(async ({ pc }) => {
+        await Promise.all(
+          pc
+            .getSenders()
+            .filter((sender) => sender.track?.kind === 'video')
+            .map((sender) => sender.replaceTrack(track)),
+        );
+        this.limitVideoBitrate(pc);
+      }),
     );
   }
 
@@ -479,6 +492,7 @@ export class TourConnection {
         const params = sender.getParameters();
         if (!params.encodings?.length) params.encodings = [{}];
         params.encodings[0].maxBitrate = MAX_VIDEO_BITRATE;
+        params.encodings[0].scaleResolutionDownBy = liveScaleOf(sender.track);
         sender.setParameters(params).catch(() => {});
       });
   }

@@ -6,7 +6,6 @@ import PlayerList, { type PlayerRow } from '../../components/PlayerList';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
-import { respondRecording, stopRecording } from '../../lib/recordingApi';
 import { parseInstant } from '../../lib/time';
 import { getCurrentTour, joinTour, leaveTour } from '../../lib/tourApi';
 import { TourConnection } from '../../lib/webrtc';
@@ -79,7 +78,7 @@ export default function TourViewerPage() {
       .catch(() => {});
   });
 
-  // TOUR-07 녹화 요청·동의·종료를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
+  // TOUR-07 녹화 상태(동의하고 들어온 참여자, 녹화 종료)를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
   const updateRecording = (next: TourRecording) => {
     const active = activeRecording(next);
     setTour((current) => (current ? { ...current, recording: active } : current));
@@ -202,29 +201,6 @@ export default function TourViewerPage() {
   const found = candidates && tour.candidate ? findTourCandidate(candidates, tour.candidate.candidateId) : null;
   const checklist = found ? buildChecklist(found.candidate.location) : null;
   const detailPath = found ? `/workspaces/${workspace.id}/candidates/${found.candidate.candidateId}` : null;
-  const myConsent = recording?.consents.find((c) => c.userId === meId)?.decision;
-
-  // 녹화 요청에 답한다. 녹화 중 동의 철회도 거절로 보낸다.
-  const answerRecording = async (agreed: boolean) => {
-    if (!recording) return;
-    setConsentBusy(true);
-    try {
-      updateRecording(await respondRecording(recording.recordingId, agreed));
-    } catch (err) {
-      showToast(getErrorMessage(err, '녹화 동의를 보내지 못했어요.'));
-    } finally {
-      setConsentBusy(false);
-    }
-  };
-
-  const handleStopRecording = async () => {
-    if (!recording) return;
-    try {
-      updateRecording(await stopRecording(recording.recordingId));
-    } catch (err) {
-      showToast(getErrorMessage(err, '녹화를 멈추지 못했어요.'));
-    }
-  };
 
   const nicknameOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.nickname ??
@@ -309,11 +285,13 @@ export default function TourViewerPage() {
         <p className="tour__subtitle">
           {workspace.name} · {tour.visitor.nickname} 님이 현장에서 영상을 보내고 있어요.
         </p>
-        {/* 이용약관 제9조: 참여자 모두가 동의한 녹화만 저장하고, 개인 화면 녹화·캡처 공유는 금지 */}
+        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
         <p className="tour__subtitle">
-          {recording?.status === 'RECORDING'
-            ? `참여자 모두 동의해 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요.`
-            : '참여자 모두가 동의해 녹화할 때만 영상이 저장돼요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+          {recording
+            ? `집보기가 끝날 때까지 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.`
+            : tour.recordingSkipped
+              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
+              : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
         </p>
       </div>
 
@@ -380,11 +358,6 @@ export default function TourViewerPage() {
             >
               전체 화면
             </button>
-            {recording && (
-              <button type="button" className="tour-stage__button" onClick={handleStopRecording}>
-                {recording.status === 'RECORDING' ? '녹화 멈추기' : '녹화 취소'}
-              </button>
-            )}
             <button type="button" className="tour-stage__button" onClick={handleLeave}>
               나가기
             </button>
@@ -435,23 +408,12 @@ export default function TourViewerPage() {
       {joinPrompt && (
         <RecordingConsentDialog
           recording={joinPrompt}
-          mode="join"
           busy={consentBusy}
           onAgree={() => {
             setConsentBusy(true);
             setJoinConsent(true);
           }}
           onRefuse={() => navigate(homePath)}
-        />
-      )}
-      {/* 녹화 요청을 받았거나, 동의 기록 없이 녹화 중인 방에 다시 연결된 경우(끊겼다가 같은 화면에서 재연결) */}
-      {!joinPrompt && connection && recording && myConsent !== 'AGREED' && (
-        <RecordingConsentDialog
-          recording={recording}
-          mode={recording.status === 'PENDING_CONSENT' ? 'request' : 'recording'}
-          busy={consentBusy}
-          onAgree={() => void answerRecording(true)}
-          onRefuse={() => void answerRecording(false)}
         />
       )}
     </div>
