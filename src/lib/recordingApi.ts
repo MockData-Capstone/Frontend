@@ -33,16 +33,21 @@ export function recordingSegmentVideoUrl(recordingId: number, segmentNo: number,
   return `${BASE_URL}/api/recordings/${recordingId}/segments/${segmentNo}/video?ticket=${encodeURIComponent(ticket)}`;
 }
 
+// TOUR-08 구간 영상의 첫 1바이트만 받아 본다. <video>는 HTTP 오류 코드를 알려 주지 않아, 재생이 실패했을 때
+// 영상이 없는지(404 RECORDING_VIDEO_MISSING) 가리는 데 쓴다. 티켓 오류(401)는 api.ts가 로그인 만료로 처리하므로
+// 방금 받은 티켓으로만 부른다.
+export async function checkSegmentVideo(recordingId: number, segmentNo: number, ticket: string): Promise<void> {
+  await api.get(`/api/recordings/${recordingId}/segments/${segmentNo}/video`, {
+    params: { ticket },
+    // 오류 본문(JSON)의 code를 읽어야 해서 응답 형식은 기본값(JSON)으로 둔다. 영상 1바이트는 글자로 남는다.
+    headers: { Range: 'bytes=0-0' },
+  });
+}
+
 // TOUR-08 다시 볼 수 있는 녹화 (최신순) — GET /api/workspaces/{workspaceId}/recordings
 export async function getRecordings(workspaceId: number): Promise<TourRecording[]> {
   const { data } = await api.get<{ items: TourRecording[] }>(`/api/workspaces/${workspaceId}/recordings`);
   return data.items;
-}
-
-// TOUR-08 영상. <video>는 인증 헤더를 붙일 수 없어 Blob으로 받아 재생한다 — GET /api/recordings/{id}/video
-export async function getRecordingVideo(recordingId: number): Promise<Blob> {
-  const { data } = await api.get<Blob>(`/api/recordings/${recordingId}/video`, { responseType: 'blob' });
-  return data;
 }
 
 // TOUR-09 녹화 삭제 (녹화한 방문자, 동의한 참여자, 호스트) — DELETE /api/recordings/{id}

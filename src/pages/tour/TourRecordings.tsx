@@ -1,15 +1,16 @@
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import Dialog from '../../components/Dialog';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorMessage } from '../../lib/authApi';
-import { deleteRecording, getRecordingVideo, getRecordings } from '../../lib/recordingApi';
+import { deleteRecording, getRecordings } from '../../lib/recordingApi';
 import { getCurrentTour } from '../../lib/tourApi';
 import { parseInstant } from '../../lib/time';
 import type { Tour, TourRecording } from '../../types';
 import { formatElapsed } from './format';
+import RecordingPlayer from './RecordingPlayer';
 import './Tour.css';
 
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
@@ -30,20 +31,6 @@ function durationOf(recording: TourRecording): string | null {
   );
 }
 
-// 브라우저 녹화(webm)는 길이 정보가 없어 재생 막대를 못 움직인다. 끝으로 한 번 넘겨 길이를 계산하게 한 뒤 처음으로 돌린다.
-function fixUnknownDuration(event: SyntheticEvent<HTMLVideoElement>) {
-  const video = event.currentTarget;
-  if (video.duration !== Infinity) return;
-  video.addEventListener(
-    'durationchange',
-    () => {
-      video.currentTime = 0;
-    },
-    { once: true },
-  );
-  video.currentTime = Number.MAX_SAFE_INTEGER;
-}
-
 // TOUR-08·09 녹화된 집보기. 그룹 멤버만 보고, 녹화한 방문자·동의한 참여자·호스트가 지운다.
 // 보관 기간이 지나면 서버가 자동으로 지운다.
 export default function TourRecordingsPage() {
@@ -53,8 +40,8 @@ export default function TourRecordingsPage() {
   // undefined: 불러오는 중
   const [recordings, setRecordings] = useState<TourRecording[] | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState<{ id: number; url: string } | null>(null);
-  const [loadingId, setLoadingId] = useState<number | null>(null);
+  // 재생기를 연 녹화
+  const [openId, setOpenId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<TourRecording | null>(null);
   const [busy, setBusy] = useState(false);
   // 진행 중인 집보기가 있을 때만 제목 옆에 [집보기 참여]를 띄운다. 없으면 가 봐야 빈 화면이라 감춘다.
@@ -79,28 +66,6 @@ export default function TourRecordingsPage() {
     };
   }, [workspace.id]);
 
-  // 재생용 Blob 주소는 다른 영상을 열거나 화면을 떠나면 풀어 준다.
-  useEffect(() => {
-    if (!playing) return;
-    return () => URL.revokeObjectURL(playing.url);
-  }, [playing]);
-
-  const play = async (recording: TourRecording) => {
-    if (playing?.id === recording.recordingId) {
-      setPlaying(null);
-      return;
-    }
-    setLoadingId(recording.recordingId);
-    try {
-      const blob = await getRecordingVideo(recording.recordingId);
-      setPlaying({ id: recording.recordingId, url: URL.createObjectURL(blob) });
-    } catch (err) {
-      showToast(getErrorMessage(err, '영상을 불러오지 못했어요.'));
-    } finally {
-      setLoadingId(null);
-    }
-  };
-
   const canDelete = (recording: TourRecording) =>
     workspace.myRole === 'HOST' ||
     recording.recorder.userId === me?.id ||
@@ -112,7 +77,7 @@ export default function TourRecordingsPage() {
     try {
       await deleteRecording(deleting.recordingId);
       setRecordings((items) => items?.filter((r) => r.recordingId !== deleting.recordingId));
-      if (playing?.id === deleting.recordingId) setPlaying(null);
+      if (openId === deleting.recordingId) setOpenId(null);
       setDeleting(null);
       showToast('녹화 영상을 지웠어요.');
     } catch (err) {
@@ -128,7 +93,8 @@ export default function TourRecordingsPage() {
         <div>
           <h1 className="tour__title">녹화된 집보기</h1>
           <p className="tour__subtitle">
-            참여자 모두가 동의해 녹화한 집보기예요. 이 그룹 멤버만 볼 수 있고, 보관 기간이 지나면 자동으로 지워져요.
+            집보기를 시작할 때부터 끝날 때까지 녹화한 영상이에요. 이 그룹 멤버만 볼 수 있고, 보관 기간이 지나면 자동으로
+            지워져요.
           </p>
         </div>
         {liveTour && (
@@ -165,28 +131,14 @@ export default function TourRecordingsPage() {
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
-                {playing?.id === recording.recordingId && (
-                  <video
-                    className="rec-item__video"
-                    src={playing.url}
-                    controls
-                    autoPlay
-                    playsInline
-                    onLoadedMetadata={fixUnknownDuration}
-                  />
-                )}
+                {openId === recording.recordingId && <RecordingPlayer recording={recording} />}
                 <div className="rec-item__actions">
                   <button
                     type="button"
                     className="button button--primary"
-                    onClick={() => void play(recording)}
-                    disabled={loadingId !== null}
+                    onClick={() => setOpenId((id) => (id === recording.recordingId ? null : recording.recordingId))}
                   >
-                    {loadingId === recording.recordingId
-                      ? '불러오는 중'
-                      : playing?.id === recording.recordingId
-                        ? '닫기'
-                        : '재생'}
+                    {openId === recording.recordingId ? '닫기' : '재생'}
                   </button>
                   {canDelete(recording) && (
                     <button type="button" className="button button--secondary" onClick={() => setDeleting(recording)}>

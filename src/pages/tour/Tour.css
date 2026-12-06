@@ -510,11 +510,145 @@
   gap: 8px;
 }
 
-.rec-item__video {
-  width: 100%;
-  max-height: 70svh;
+/* TOUR-08 녹화 이어 재생. 영상 아래에 재생 막대 줄과 버튼 줄을 둔다 */
+.rec-player {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--video-screen);
   border-radius: 6px;
+}
+
+.rec-player__screen {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  cursor: pointer;
+}
+
+.rec-player__video {
+  display: block;
+  width: 100%;
+  max-height: 70svh;
+}
+
+.rec-player__video[hidden] {
+  display: none;
+}
+
+.rec-player__message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  font-size: 14px;
+  color: #fff;
+  text-align: center;
+  background: var(--video-screen);
+}
+
+.rec-player__message p {
+  margin: 0;
+}
+
+/* 재생 중 다시 받는 동안에는 영상을 가리지 않는다 */
+.rec-player__message--soft {
+  inset: auto auto 12px 12px;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: rgb(0 0 0 / 60%);
+  border-radius: 4px;
+}
+
+.rec-player__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+}
+
+.rec-player__seek {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.rec-player__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rec-player__time {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-sub);
+}
+
+.rec-player__button {
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  background: var(--code-bg);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.rec-player__button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rec-player__button--push {
+  margin-left: auto;
+}
+
+.rec-player:fullscreen {
+  border-radius: 0;
+}
+
+.rec-player:fullscreen .rec-player__screen {
+  flex: 1;
+  min-height: 0;
+}
+
+.rec-player:fullscreen .rec-player__video {
+  height: 100%;
+  max-height: none;
+}
+
+.rec-player:fullscreen .rec-player__controls {
+  border-radius: 0;
+}
+
+/* 모바일 폭에서도 버튼 줄이 한 줄에 들어가게 여백을 줄인다 */
+@media (max-width: 480px) {
+  .rec-player__controls {
+    padding: 8px 8px 10px;
+  }
+
+  .rec-player__bar {
+    gap: 6px;
+  }
+
+  .rec-player__button {
+    padding: 0 8px;
+  }
 }
 
 /* 녹화 목록 제목 줄. 진행 중인 집보기가 있으면 오른쪽에 바로 참여하는 버튼을 둔다 */
