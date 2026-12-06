@@ -16,13 +16,15 @@ import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, connectionLabel, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
+import RemoteAudio from './RemoteAudio';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { playAllRemoteAudio } from './unlockAudio';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
 // 23 실시간 집보기 시청 (TOUR-02·03·04, SIG-01~05, UI v0.4 §6).
-// 방문자 영상을 P2P(안 되면 TURN)로 받는다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
+// 호스트 영상과 참여자 모두의 목소리를 P2P(안 되면 TURN)로 받는다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
 // 끝난 뒤 안내의 버튼은 본 후보지 상세로 간다 (TOUR-10에서 UI명세 Q10의 "후보지 목록"을 바꿈. 후보지가 없으면 목록).
 // 볼 후보지와 현장에서 확인할 것은 그룹 후보지 목록에서 찾고, 그룹 연결 통지로 이름 변경·삭제를 바로 반영한다.
 export default function TourViewerPage() {
@@ -100,7 +102,6 @@ export default function TourViewerPage() {
           if (cancelled) return;
           created = new TourConnection({
             tourId,
-            role: 'VIEWER',
             signalingPath: join.signalingPath,
             ice: join.ice,
             forceRelay: devFlags.relay,
@@ -134,24 +135,15 @@ export default function TourViewerPage() {
     };
   }, [tourId, meId, isVisitor, joinConsent, workspace.id]);
 
-  const stream = snapshot?.remoteStream ?? null;
+  // 영상은 소리 없이 재생하고, 목소리는 사람마다 RemoteAudio로 재생한다.
+  const stream = snapshot?.hostVideo ?? null;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.srcObject = stream;
-    if (!stream) return;
-    // 소리가 있는 자동 재생이 막히면(주로 모바일) 음소거로 재생하고 [음소거 해제]로 소리를 켜게 한다.
-    video.play().catch(() => {
-      video.muted = true;
-      setMuted(true);
-      video.play().catch(() => {});
-    });
+    if (stream) video.play().catch(() => {});
   }, [stream]);
-
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.muted = muted;
-  }, [muted]);
 
   const live = Boolean(tour) && !snapshot?.ended;
   const now = useNow(live);
@@ -315,6 +307,7 @@ export default function TourViewerPage() {
               className="tour-stage__video"
               autoPlay
               playsInline
+              muted
               hidden={!stream || Boolean(ended)}
             />
             {ended ? (
@@ -339,12 +332,20 @@ export default function TourViewerPage() {
               <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />
             )}
           </div>
+          {/* 소리가 있는 자동 재생이 막히면(주로 모바일) 소리를 끈 상태로 두고 [음소거 해제]로 켜게 한다. */}
+          {snapshot && !ended && (
+            <RemoteAudio streams={snapshot.remoteAudio} muted={muted} onBlocked={() => setMuted(true)} />
+          )}
 
           <div className="tour-stage__actions">
             <button
               type="button"
               className="tour-stage__button"
-              onClick={() => setMuted((value) => !value)}
+              onClick={() => {
+                // 소리 켜기는 누른 순간에 재생해야 막힌 소리가 풀린다.
+                if (muted) playAllRemoteAudio();
+                setMuted(!muted);
+              }}
               disabled={!stream || Boolean(ended)}
               aria-pressed={muted}
             >

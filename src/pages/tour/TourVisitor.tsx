@@ -13,8 +13,10 @@ import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingIndicator } from './RecordingConsent';
+import RemoteAudio from './RemoteAudio';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { playAllRemoteAudio } from './unlockAudio';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
@@ -105,7 +107,7 @@ export default function TourVisitorPage() {
 }
 
 // 24 방문자 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
-// 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보낸다.
+// 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
 function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
@@ -138,6 +140,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatesLoad, setCandidatesLoad] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // 시청자 목소리 자동 재생이 막혔다(화면을 누르기 전에 새로 열었을 때). 누르면 다시 재생한다.
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const recorderRef = useRef<TourRecorder | null>(null);
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -169,7 +173,6 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         }
         created = new TourConnection({
           tourId: join.tour.tourId,
-          role: 'VISITOR',
           signalingPath: join.signalingPath,
           ice: join.ice,
           localStream: opened,
@@ -327,7 +330,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
       const opened = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(target) });
       const track = opened.getVideoTracks()[0];
       stream.addTrack(track);
-      await connection.replaceVideoTrack(track, stream);
+      await connection.replaceVideoTrack(track);
       setFacing(target);
       setMirrored(isFrontCamera(track, target));
     };
@@ -444,6 +447,18 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </p>
       )}
       {broadcasting && error && <p className="broadcast__notice broadcast__notice--warn">{error}</p>}
+      {broadcasting && soundBlocked && (
+        <button
+          type="button"
+          className="broadcast__notice broadcast__notice--action"
+          onClick={() => {
+            playAllRemoteAudio();
+            setSoundBlocked(false);
+          }}
+        >
+          참여자 목소리를 들으려면 여기를 눌러 주세요.
+        </button>
+      )}
 
       <div className="broadcast__screen">
         <video
@@ -511,6 +526,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         )}
         {devFlags.debug && snapshot && <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />}
       </div>
+      {broadcasting && snapshot && (
+        <RemoteAudio streams={snapshot.remoteAudio} muted={false} onBlocked={() => setSoundBlocked(true)} />
+      )}
 
       <footer className="broadcast__controls">
         <button

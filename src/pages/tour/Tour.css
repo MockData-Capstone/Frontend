@@ -262,6 +262,17 @@
   color: #ffd9d0;
 }
 
+/* 누르면 막힌 참여자 목소리를 다시 재생하는 안내 */
+.broadcast__notice--action {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+}
+
 .broadcast__screen {
   position: relative;
   display: flex;

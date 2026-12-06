@@ -289,6 +289,15 @@ export type TourEndReason =
 export type TourRole = 'VISITOR' | 'VIEWER';
 // 참여자가 보고하는 WebRTC 연결 상태 (SIG-04)
 export type TourConnectionState = 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED';
+// 받는 기기 종류. 손가락으로 누르는 화면이면 MOBILE (SIG-07)
+export type TourDevice = 'PC' | 'MOBILE';
+// 시그널링 MEDIA_STATE — 참여자마다 마지막 캠·마이크 상태 (Backend SignalingSocketHandler.MediaState, SIG-07)
+export interface TourMediaState {
+  userId: number;
+  camera: boolean;
+  mic: boolean;
+  device: TourDevice;
+}
 
 export interface TourParticipant {
   userId: number;
