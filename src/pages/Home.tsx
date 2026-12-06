@@ -9,6 +9,7 @@ import type { PlaceSearchState } from '../components/PlaceSearch';
 import PolicyFooter from '../components/PolicyFooter';
 import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
+import { lastWorkspaceId } from '../lib/lastWorkspace';
 import { getMyWorkspaces } from '../lib/workspaceApi';
 import type { HouseCondition } from '../types/search';
 import { badgeNumber } from './candidates/format';
@@ -23,6 +24,7 @@ const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 // 지도는 [지도|경사도|로드뷰]를 바꿔 볼 수 있다.
 export default function Home() {
   const { accessToken } = useAuth();
+  const location = useLocation();
 
   // 로그인·가입·카카오 로그인은 모두 마지막에 메인으로 온다. 초대 링크로 와서 로그인하러 갔던 거면
   // 초대 화면(04)으로 돌려보내 참여를 이어간다 (MEM-02).
@@ -31,23 +33,31 @@ export default function Home() {
     return <Navigate to={`/invite/${invite}`} replace />;
   }
 
-  return <HomeEntry loggedIn={Boolean(accessToken)} />;
+  // 동네 찾기 화면에서 로고를 다시 눌러도 그룹으로 가도록 이동마다 새로 판단한다
+  return <HomeEntry key={location.key} loggedIn={Boolean(accessToken)} />;
 }
 
-// 주소(https://zipfit.duckdns.org/)로 처음 들어왔을 때 그룹에 속해 있으면, 최근 활동한 그룹의 함께 찾기(왼쪽 대화)로 바로 보낸다.
+// 주소로 처음 들어왔거나 상단바 zipfit 로고를 눌러 왔을 때 그룹에 속해 있으면, 마지막으로 있던 그룹
+// (없거나 이제 내 그룹이 아니면 최근 활동한 그룹)의 함께 찾기(왼쪽 대화)로 바로 보낸다.
 // 앱 안에서 [동네 찾기]를 눌러 온 경우는 그대로 동네 찾기를 보여 준다(location.key가 'default'면 첫 진입·새로고침).
 function HomeEntry({ loggedIn }: { loggedIn: boolean }) {
   const location = useLocation();
   const firstEntry = location.key === 'default';
-  const [target, setTarget] = useState<string | null | undefined>(loggedIn && firstEntry ? undefined : null);
+  const fromLogo = (location.state as { toRecentGroup?: boolean } | null)?.toRecentGroup === true;
+  const [target, setTarget] = useState<string | null | undefined>(
+    loggedIn && (firstEntry || fromLogo) ? undefined : null,
+  );
 
   useEffect(() => {
     if (target !== undefined) return;
     let cancelled = false;
     getMyWorkspaces()
       .then((items) => {
-        // 목록은 최근 활동순이다
-        if (!cancelled) setTarget(items.length > 0 ? `/workspaces/${items[0].id}/search` : null);
+        if (cancelled) return;
+        // 목록은 최근 활동순이다. 마지막으로 있던 그룹이 아직 목록에 있으면 그 그룹을 먼저 고른다.
+        const lastId = lastWorkspaceId();
+        const recent = items.find((item) => item.id === lastId) ?? items[0];
+        setTarget(recent ? `/workspaces/${recent.id}/search` : null);
       })
       .catch(() => {
         if (!cancelled) setTarget(null);
