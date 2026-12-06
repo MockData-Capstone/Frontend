@@ -311,12 +311,15 @@ export interface Tour {
   startedAt: string;
   endedAt: string | null;
   endReason: TourEndReason | null;
-  // 동의를 받는 중이거나 녹화 중인 녹화 (TOUR-07). 없으면 null
+  // 녹화 중인 녹화 (TOUR-07). 투어를 시작하면 서버가 만든다. 없으면 null
   recording: TourRecording | null;
+  // 저장 공간(녹화 합계 상한)이 모자라 녹화 없이 진행 중인 투어 (TOUR-07)
+  recordingSkipped: boolean;
 }
 
 // TOUR-07~09 투어 녹화 — RecordingResponse. 시그널링 소켓 RECORDING_UPDATED의 data도 같다.
-// PENDING_CONSENT: 참여자 동의를 받는 중 / RECORDING: 모두 동의해 녹화 중 / COMPLETED: 다시 볼 수 있음 / CANCELLED: 녹화 안 함
+// RECORDING: 녹화 중 / COMPLETED: 다시 볼 수 있음.
+// PENDING_CONSENT(동의를 받는 중)·CANCELLED(녹화 안 함)와 STOPPED 등 종료 사유는 2026-12-06 전에 만든 녹화에만 있다.
 export type RecordingStatus = 'PENDING_CONSENT' | 'RECORDING' | 'COMPLETED' | 'CANCELLED';
 export type RecordingEndReason =
   | 'STOPPED'
@@ -333,12 +336,13 @@ export interface TourRecording {
   tourId: number;
   workspaceId: number;
   status: RecordingStatus;
-  // 녹화하는 방문자 (방문자 기기의 카메라·마이크만 녹화한다)
+  // 투어를 시작한 사람 (첫 구간 녹화자)
   recorder: { userId: number; nickname: string };
   // 동의 팝업에 그대로 보여 주는 목적·보관 기간
   purpose: string;
   retentionDays: number;
   mimeType: string;
+  // 모든 구간의 합
   chunkCount: number;
   sizeBytes: number;
   requestedAt: string;
@@ -348,6 +352,26 @@ export interface TourRecording {
   // 이 시각이 지나면 영상과 동의 기록이 자동으로 지워진다
   expiresAt: string;
   consents: { userId: number; nickname: string; decision: ConsentDecision; respondedAt: string | null }[];
+  // 구간 목록 (번호 순). 디스크에 저장한 옛 녹화는 0번 구간 하나다
+  segments: RecordingSegment[];
+}
+
+// TOUR-07 녹화 구간. 송출 기기가 녹화를 새로 시작할 때마다(화면 새로 열기, 카메라 전환, 업로드 실패) 생기는 영상 파일 하나
+export interface RecordingSegment {
+  segmentNo: number;
+  recorder: { userId: number; nickname: string };
+  mimeType: string;
+  chunkCount: number;
+  sizeBytes: number;
+  startedAt: string;
+  // 다음 구간이 열리거나 녹화가 끝난 시각. 열려 있으면 null
+  endedAt: string | null;
+}
+
+// TOUR-08 재생 티켓. <video>는 인증 헤더를 보낼 수 없어 영상 주소에 ?ticket=으로 붙인다
+export interface RecordingTicket {
+  ticket: string;
+  expiresAt: string;
 }
 
 // TOUR-02 보조 — STUN·TURN 서버. TURN 자격증명은 expiresAt까지만 쓸 수 있다.

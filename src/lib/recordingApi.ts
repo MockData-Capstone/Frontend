@@ -1,8 +1,8 @@
-import { api } from './api';
-import type { TourRecording } from '../types';
+import { api, BASE_URL } from './api';
+import type { RecordingTicket, TourRecording } from '../types';
 
-// TOUR-07~09 투어 녹화. 참여자 모두가 동의해야 녹화가 시작되고, 방문자 기기가 자기 카메라·마이크를 녹화해
-// 조각으로 올린다(lib/tourRecorder.ts). 서버는 암호화해 저장하고 그룹 멤버에게만 보여 주며, 보관 기간이 지나면 지운다.
+// TOUR-07~09 투어 녹화. 투어를 시작하면 서버가 녹화를 만들고, 호스트 기기가 자기 카메라·마이크를 구간별로 녹화해
+// 조각으로 올린다(lib/tourRecorder.ts). 서버는 암호화해 DB에 저장하고 그룹 멤버에게만 보여 주며, 보관 기간이 지나면 지운다.
 
 // TOUR-07 녹화 요청 (방문자) — POST /api/tours/{tourId}/recordings
 export async function requestRecording(tourId: number, mimeType: string): Promise<TourRecording> {
@@ -28,6 +28,35 @@ export async function uploadRecordingChunk(recordingId: number, seq: number, chu
     headers: { 'Content-Type': 'application/octet-stream' },
     timeout: 60_000,
   });
+}
+
+// TOUR-07 녹화 구간 열기 (호스트). 녹화를 새로 시작할 때마다 부르고, 열려 있던 구간은 서버가 닫는다
+// — POST /api/recordings/{id}/segments → { segmentNo }
+export async function openRecordingSegment(recordingId: number, mimeType: string): Promise<number> {
+  const { data } = await api.post<{ segmentNo: number }>(`/api/recordings/${recordingId}/segments`, { mimeType });
+  return data.segmentNo;
+}
+
+// TOUR-07 구간 조각 올리기 (그 구간을 연 호스트). 구간마다 0부터 순서대로
+// — PUT /api/recordings/{id}/segments/{segmentNo}/chunks/{seq}
+export async function uploadSegmentChunk(recordingId: number, segmentNo: number, seq: number, chunk: Blob): Promise<void> {
+  await api.put(`/api/recordings/${recordingId}/segments/${segmentNo}/chunks/${seq}`, chunk, {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 60_000,
+  });
+}
+
+// TOUR-08 재생 티켓 (그룹 멤버). 녹화 1건과 받은 회원에 묶이고 만료 전까지 여러 번 쓴다
+// — POST /api/recordings/{id}/tickets
+export async function issueRecordingTicket(recordingId: number): Promise<RecordingTicket> {
+  const { data } = await api.post<RecordingTicket>(`/api/recordings/${recordingId}/tickets`);
+  return data;
+}
+
+// TOUR-08 구간 영상 주소. <video>가 Range로 필요한 부분만 받는다
+// — GET /api/recordings/{id}/segments/{segmentNo}/video?ticket=
+export function recordingSegmentVideoUrl(recordingId: number, segmentNo: number, ticket: string): string {
+  return `${BASE_URL}/api/recordings/${recordingId}/segments/${segmentNo}/video?ticket=${encodeURIComponent(ticket)}`;
 }
 
 // TOUR-08 다시 볼 수 있는 녹화 (최신순) — GET /api/workspaces/{workspaceId}/recordings
