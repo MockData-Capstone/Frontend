@@ -1344,3 +1344,134 @@
   font-size: 12px;
   color: var(--text-sub);
 }
+
+/* 송출 화면 집보기 대화 (집보기 설계 B4, 프로토타입 v0.4). [대화]의 안 읽은 수, 영상 위 최근 메시지 2개, 대화 시트 */
+.broadcast__pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--danger);
+  border-radius: 999px;
+}
+
+.broadcast__checklist-open[aria-expanded='true'] {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.broadcast__peek {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 140px);
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* 긴 메시지는 두 줄까지만 보인다 */
+.broadcast__peek-item {
+  display: -webkit-box;
+  max-width: 100%;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff;
+  overflow-wrap: anywhere;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 10px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.broadcast__peek-item b {
+  margin-right: 6px;
+  color: #cfe3df;
+}
+
+.broadcast__sheet--chat {
+  display: flex;
+  flex-direction: column;
+  height: 72%;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.broadcast__sheet-hint {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-messages {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 8px;
+}
+
+.chat--dark .chat-message__nickname {
+  color: #fff;
+}
+
+.chat--dark .chat-message__bubble {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.chat--dark .chat-message--mine .chat-message__bubble {
+  background: var(--success);
+  border-color: transparent;
+}
+
+.chat--dark .chat-message__meta,
+.chat--dark .chat-divider,
+.chat--dark .chat-messages__hint {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-divider::before,
+.chat--dark .chat-divider::after {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.chat--dark .chat-message__failed button {
+  color: #fff;
+}
+
+.chat--dark .chat-composer {
+  padding: 10px 0 12px;
+}
+
+.chat--dark .chat-composer__input {
+  color: #fff;
+  background: var(--video-screen);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.chat--dark .chat-composer__input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-composer__send {
+  background: var(--success);
+}
