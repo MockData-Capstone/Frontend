@@ -558,3 +558,222 @@
     width: 100%;
   }
 }
+
+/* TOUR-10 집보기 준비 (시안 1안_집보기준비_시안.html). 레이아웃 값은 미니게임 설정(.minigame)과 같다.
+   미니게임 CSS는 나중에 지우므로 따로 둔다. */
+.tour-ready {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 40px 40px 64px;
+  box-sizing: border-box;
+}
+
+.tour-ready__heading {
+  margin-bottom: 28px;
+}
+
+.tour-ready__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  color: var(--text-h);
+}
+
+.tour-ready__subtitle {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.tour-ready__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 376px;
+  gap: 24px;
+  align-items: start;
+}
+
+.tour-ready__card {
+  padding: 28px 24px 24px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.tour-ready__label {
+  margin: 20px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.tour-ready__label:first-child {
+  margin-top: 0;
+}
+
+.tour-ready__label-hint {
+  margin: -6px 0 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.tour-ready__start {
+  margin-top: 20px;
+}
+
+.tour-ready__hint {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+}
+
+.tour-ready__side-title {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.tour-ready__steps {
+  margin: 0;
+  padding: 0 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.tour-ready__steps li + li {
+  margin-top: 6px;
+}
+
+.tour-ready__info {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--info-bg);
+  border-radius: 6px;
+}
+
+/* 후보지 고르기 오른쪽의 투표 수 (조건 확정 화면의 .candidate-picker에 붙인다) */
+.candidate-picker__meta {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* 확인 목록 (TourChecklist) — full / compact / dark */
+.checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.checklist__item {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.checklist__tag {
+  grid-row: span 2;
+  align-self: start;
+  justify-self: start;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--success);
+  background: var(--selected-bg);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.checklist__tag--rule {
+  color: var(--text-h);
+  background: var(--code-bg);
+}
+
+.checklist__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+/* 소음 경고처럼 근거가 여러 줄이면 줄마다 끊는다 */
+.checklist__basis {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-line;
+}
+
+.checklist__note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.checklist--compact .checklist__item {
+  grid-template-columns: 64px minmax(0, 1fr);
+  padding: 10px 0;
+}
+
+.checklist--compact .checklist__title {
+  font-size: 14px;
+}
+
+.checklist--compact .checklist__basis {
+  font-size: 12px;
+}
+
+.checklist--dark {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.checklist--dark .checklist__item {
+  padding: 8px 0;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.checklist--dark .checklist__tag {
+  color: #cfe3df;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.checklist--dark .checklist__tag--rule {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.checklist--dark .checklist__title {
+  color: #fff;
+}
+
+.checklist--dark .checklist__basis {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+@media (max-width: 900px) {
+  .tour-ready {
+    padding: 24px 16px 48px;
+  }
+
+  .tour-ready__columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 모바일 폭에서는 "의견이 갈림"을 빼 후보지 줄이 두 줄로 넘어가지 않게 한다 */
+@media (max-width: 640px) {
+  .candidate-picker__split {
+    display: none;
+  }
+}

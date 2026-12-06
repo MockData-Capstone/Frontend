@@ -23,6 +23,7 @@ const WorkspaceSettings = lazy(() => import('./pages/WorkspaceSettings'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const MiniGamePage = lazy(() => import('./pages/minigame/MiniGamePage'));
 const GameResultPage = lazy(() => import('./pages/minigame/GameResult'));
+const TourReadyPage = lazy(() => import('./pages/tour/TourReady'));
 const TourViewerPage = lazy(() => import('./pages/tour/TourViewer'));
 const TourVisitorPage = lazy(() => import('./pages/tour/TourVisitor'));
 const TourRecordingsPage = lazy(() => import('./pages/tour/TourRecordings'));
@@ -117,6 +118,8 @@ function App() {
         <Route path="minigame" element={<MiniGamePage />} />
         {/* 22 방문자 선정 결과 */}
         <Route path="minigame/:gameId" element={<GameResultPage />} />
+        {/* TOUR-10 집보기 준비: 볼 후보지·확인 목록을 보고 호스트로 시작 (미니게임 대신) */}
+        <Route path="tour/ready" element={<TourReadyPage />} />
         {/* 23 실시간 집보기 시청 */}
         <Route path="tour" element={<TourViewerPage />} />
         {/* TOUR-08 녹화된 집보기 (다시 보기·삭제) */}
