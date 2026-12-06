@@ -7,8 +7,9 @@ export const WEAK_BELOW_BPS = 300_000;
 // 영상을 끈 뒤 이 값보다 큰 상태가 HOLD_MS 동안 이어지면 다시 켠다
 export const STRONG_ABOVE_BPS = 800_000;
 export const HOLD_MS = 10_000;
-// 영상을 끄면 소리만 보내서 여유 대역 추정이 거의 오르지 않는다(추정). 그래서 이만큼 지나면 다시 켜 보고,
-// 그래도 모자라면 HOLD_MS 뒤에 다시 끈다.
+// 영상을 끄면 소리만 보내서 여유 대역 추정이 오르지 않는다. PC Chrome 156 측정: 같은 PC 안 연결에서 끄기 전 약 2 Mbps였던
+// 추정이 끈 동안 0.09~0.11 Mbps로 떨어져 STRONG_ABOVE_BPS 조건으로는 다시 켜지지 않았다.
+// 그래서 이만큼 지나면 다시 켜 보고(켜면 추정이 10초 안에 약 2 Mbps로 돌아옴), 그래도 모자라면 HOLD_MS 뒤에 다시 끈다.
 export const RETRY_MS = 30_000;
 
 export interface LinkState {
