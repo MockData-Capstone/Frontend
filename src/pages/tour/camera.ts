@@ -3,7 +3,7 @@
 export type Facing = 'environment' | 'user';
 
 // 녹화를 1080p로 남기려고 1920×1080으로 찍는다(12-06 결정). 카메라가 지원하지 않으면 브라우저가 가까운 해상도를 고른다.
-// 실시간 송출은 시청자가 늘수록 업로드가 커져(PRD R7) lib/webrtc.ts에서 720p로 줄여 보낸다.
+// 실시간 송출은 시청자가 늘수록 업로드가 커져(PRD R7) lib/webrtc.ts에서 받는 기기에 맞춰 PC 1080p, 휴대폰 720p로 보낸다.
 export const videoConstraints = (facing: Facing): MediaTrackConstraints => ({
   facingMode: { ideal: facing },
   width: { ideal: 1920 },

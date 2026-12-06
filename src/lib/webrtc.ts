@@ -14,17 +14,19 @@ import type {
   TourRecording,
 } from '../types';
 
-// 방문자 송출 상한. P2P는 시청자마다 영상을 따로 올려서 인원이 늘수록 업로드가 커진다 (PRD R7).
-const MAX_VIDEO_BITRATE = 1_000_000;
-// 실시간 송출은 짧은 변 720(720p)까지만 보낸다. 녹화를 남기려고 1080p로 찍어도 시청자에게는 줄여 보낸다
-// (12-06 결정. PC에서 1080p로 보내기는 PR 7).
-const LIVE_MAX_SHORT_SIDE = 720;
-// 찍는 영상의 짧은 변이 720보다 크면 그 비율만큼 줄여 보낸다. 1080p면 1.5, 720p 이하면 그대로.
-const liveScaleOf = (track: MediaStreamTrack | null) => {
-  const { width, height } = track?.getSettings() ?? {};
-  const shortSide = width && height ? Math.min(width, height) : 0;
-  return shortSide > LIVE_MAX_SHORT_SIDE ? shortSide / LIVE_MAX_SHORT_SIDE : 1;
+// 받는 기기별 집 영상 송출 화질 (집보기 설계 7.5절·C1, 12-06 8차 결정). P2P는 시청자마다 영상을 따로 올려서
+// 인원이 늘수록 업로드가 커지므로(PRD R7) 연결마다 정한다: PC는 찍은 1080p 그대로, 휴대폰은 720p로 줄여 보낸다.
+export const LIVE_QUALITY: Record<TourDevice, { maxBitrate: number; maxShortSide: number }> = {
+  PC: { maxBitrate: 2_500_000, maxShortSide: 1080 },
+  MOBILE: { maxBitrate: 1_000_000, maxShortSide: 720 },
 };
+
+// 받는 기기에 맞춘 송출 설정. 찍는 영상의 짧은 변이 상한보다 크면 그 비율만큼 줄인다(1080p를 휴대폰에는 1.5배 줄임).
+export function liveEncoding(device: TourDevice, size: { width?: number; height?: number }) {
+  const { maxBitrate, maxShortSide } = LIVE_QUALITY[device];
+  const shortSide = size.width && size.height ? Math.min(size.width, size.height) : 0;
+  return { maxBitrate, scaleResolutionDownBy: shortSide > maxShortSide ? shortSide / maxShortSide : 1 };
+}
 // 집 영상은 벽·바닥 상태 같은 세부를 봐야 해서, 대역이 모자라도 해상도를 지키게 한다(초당 장면 수가 먼저 줄어든다).
 // 설정이 없으면 1 Mbps 상한에서 720p로 찍어도 480×270으로 낮아졌다 (집보기 설계 C1, PC Chrome 측정).
 const markDetail = (track: MediaStreamTrack | null) => {
@@ -278,11 +280,11 @@ export class TourConnection {
   private async applyTrack(kind: 'audio' | 'video') {
     const track = this.trackFor(kind);
     await Promise.all(
-      [...this.peers.values()].map(async ({ pc }) => {
+      [...this.peers].map(async ([userId, { pc }]) => {
         const sender = this.senderOf(pc, kind);
         if (!sender || sender.track === track) return;
         await sender.replaceTrack(track).catch(() => {});
-        if (kind === 'video') this.limitVideoBitrate(pc);
+        if (kind === 'video') this.applyVideoQuality(userId);
       }),
     );
   }
@@ -391,6 +393,8 @@ export class TourConnection {
         const state = message.data as TourMediaState;
         if (state.userId !== this.selfUserId) {
           this.mediaStates.set(state.userId, state);
+          // 받는 사람의 기기를 이제 알았으면 그 연결의 화질을 맞춘다.
+          if (this.isHost()) this.applyVideoQuality(state.userId);
           this.emit();
         }
         return;
@@ -473,7 +477,7 @@ export class TourConnection {
     pc.addTransceiver(this.trackFor('video') ?? 'video', { direction: 'sendrecv' });
     try {
       await pc.setLocalDescription(await pc.createOffer());
-      this.limitVideoBitrate(pc);
+      this.applyVideoQuality(userId);
       this.send('OFFER', { targetUserId: userId, sdp: pc.localDescription?.sdp });
     } catch {
       // 그사이 상대가 나가 연결을 정리했다.
@@ -496,7 +500,7 @@ export class TourConnection {
       );
       await this.flushCandidates(fromUserId, pc);
       await pc.setLocalDescription(await pc.createAnswer());
-      this.limitVideoBitrate(pc);
+      this.applyVideoQuality(fromUserId);
       this.send('ANSWER', { targetUserId: fromUserId, sdp: pc.localDescription?.sdp });
     } catch {
       // 그사이 더 새 offer로 연결을 바꿨다.
@@ -636,13 +640,27 @@ export class TourConnection {
     }
   }
 
-  private limitVideoBitrate(pc: RTCPeerConnection) {
-    const sender = this.senderOf(pc, 'video');
+  // 받는 사람의 기기. 캠·마이크 상태(MEDIA_STATE)를 받기 전에는 휴대폰으로 보고 적게 보낸다.
+  private deviceOf(userId: number): TourDevice {
+    return this.mediaStates.get(userId)?.device ?? 'MOBILE';
+  }
+
+  // 연결마다 받는 기기에 맞춰 집 영상 화질을 정한다. 보내는 영상이 없으면(호스트가 아님) 두지 않는다.
+  private applyVideoQuality(userId: number) {
+    const pc = this.peers.get(userId)?.pc;
+    const sender = pc ? this.senderOf(pc, 'video') : null;
     if (!sender?.track) return;
+    const target = liveEncoding(this.deviceOf(userId), sender.track.getSettings());
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
-    params.encodings[0].maxBitrate = MAX_VIDEO_BITRATE;
-    params.encodings[0].scaleResolutionDownBy = liveScaleOf(sender.track);
+    const [encoding] = params.encodings;
+    if (
+      encoding.maxBitrate === target.maxBitrate &&
+      encoding.scaleResolutionDownBy === target.scaleResolutionDownBy
+    ) {
+      return;
+    }
+    Object.assign(encoding, target);
     sender.setParameters(params).catch(() => {});
   }
 

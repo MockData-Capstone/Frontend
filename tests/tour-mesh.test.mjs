@@ -29,8 +29,9 @@ const slot = (kind, track, direction) => ({
   sender: {
     track,
     async replaceTrack(next) { this.track = next; },
-    getParameters() { return { encodings: [{}] }; },
-    async setParameters(params) { this.params = params; },
+    // Like a browser, the next getParameters returns what was last set.
+    getParameters() { return structuredClone(this.params ?? { encodings: [{}] }); },
+    async setParameters(params) { this.params = params; this.sets = (this.sets ?? 0) + 1; },
   },
 });
 const pcs = [];
@@ -88,7 +89,7 @@ globalThis.WebSocket = FakeSocket;
 globalThis.RTCPeerConnection = FakePeerConnection;
 globalThis.MediaStream = FakeStream;
 const session = await server.ssrLoadModule('/src/lib/api.ts');
-const { TourConnection, acceptsOffer, detectDevice } = await server.ssrLoadModule('/src/lib/webrtc.ts');
+const { TourConnection, acceptsOffer, detectDevice, liveEncoding } = await server.ssrLoadModule('/src/lib/webrtc.ts');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const ice = { iceServers: [], expiresAt: 'none' };
 
@@ -289,4 +290,35 @@ test('the device is MOBILE only on a touch (coarse pointer) screen', () => {
   assert.equal(detectDevice((query) => ({ matches: query === '(pointer: coarse)' })), 'MOBILE');
   assert.equal(detectDevice(() => ({ matches: false })), 'PC');
   assert.equal(detectDevice(undefined), 'PC');
+});
+
+test('the host sends 1080p at 2.5 Mbps to a PC and 720p at 1 Mbps to a phone, per connection (C1)', async () => {
+  const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+  socket.receive('JOINED', {
+    selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }, { userId: 3 }, { userId: 4 }],
+    mediaStates: [
+      { userId: 2, camera: false, mic: true, device: 'PC' },
+      { userId: 3, camera: false, mic: false, device: 'MOBILE' },
+    ],
+  });
+  await flush();
+  const videoSender = (userId) => pcFor(socket, userId).slots[1].sender;
+  assert.deepEqual(videoSender(2).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(videoSender(3).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  // Until the receiver's device is known the host sends the smaller phone quality, then raises it.
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: true, device: 'PC' });
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
+  // A microphone change on the same device does not set the parameters again.
+  const sets = videoSender(4).sets;
+  socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: false, device: 'PC' });
+  assert.equal(videoSender(4).sets, sets);
+});
+
+test('the live encoding scales the short side down to 1080 for a PC and 720 for a phone', () => {
+  assert.deepEqual(liveEncoding('PC', { width: 1920, height: 1080 }), { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(liveEncoding('MOBILE', { width: 1080, height: 1920 }), { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  assert.deepEqual(liveEncoding('MOBILE', { width: 1280, height: 720 }), { maxBitrate: 1_000_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(liveEncoding('PC', { width: 3840, height: 2160 }), { maxBitrate: 2_500_000, scaleResolutionDownBy: 2 });
+  assert.equal(liveEncoding('MOBILE', {}).scaleResolutionDownBy, 1);
 });
