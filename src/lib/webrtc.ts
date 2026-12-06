@@ -37,6 +37,8 @@ const markDetail = (track: MediaStreamTrack | null) => {
 const isOn = (track: MediaStreamTrack | null) =>
   Boolean(track && track.enabled && track.readyState === 'live');
 const STATS_INTERVAL_MS = 2000;
+// 시청자: 받는 호스트 영상이 이만큼 멈추면 약한 연결로 본다(소리는 계속 나옴). 호스트가 약한 연결로 영상을 끈 경우(53번)도 포함한다.
+const VIDEO_STALL_MS = 5000;
 // TURN 자격증명이 만료되기 이만큼 전에 새로 받는다 (NFR-009)
 const ICE_REFRESH_MARGIN_MS = 60_000;
 
@@ -57,6 +59,16 @@ export function preferH264<T extends { mimeType: string }>(codecs: T[]): T[] {
 // 큰 쪽은 상대 요청을 버리고 자기 요청의 답을 기다린다. 새로 온 사람만 요청하므로 다시 연결할 때만 드물게 생긴다.
 export function acceptsOffer(state: RTCSignalingState, selfUserId: number | null, fromUserId: number): boolean {
   return state !== 'have-local-offer' || selfUserId === null || selfUserId < fromUserId;
+}
+
+// 받는 영상을 지금까지 푼 장면 수. 받는 영상이 없으면 0.
+function inboundVideoFrames(stats: RTCStatsReport): number {
+  let frames = 0;
+  stats.forEach((report: RTCStats) => {
+    const inbound = report as RTCInboundRtpStreamStats;
+    if (report.type === 'inbound-rtp' && inbound.kind === 'video') frames += inbound.framesDecoded ?? 0;
+  });
+  return frames;
 }
 
 // 지금 쓰는 ICE 후보 쌍. Chrome은 transport에 선택된 쌍을 알려 주고, 아니면 지명(nominated)돼 성공한 쌍을 쓴다.
@@ -108,6 +120,8 @@ export interface TourSnapshot {
   hostUserId: number | null;
   // 받는 호스트 카메라 영상(소리 없음). 내가 호스트면 null
   hostVideo: MediaStream | null;
+  // 호스트와 연결은 됐는데 영상 장면이 VIDEO_STALL_MS 동안 오지 않는다 (약한 연결, 53번). 목소리는 따로 온다
+  hostVideoStalled: boolean;
   // 다른 참여자 목소리. 사람마다 따로 재생한다
   remoteAudio: RemoteAudio[];
   // 다른 참여자의 마지막 캠·마이크 상태 (SIG-07)
@@ -197,6 +211,9 @@ export class TourConnection {
   private readonly mediaStates = new Map<number, TourMediaState>();
   // 호스트가 연결마다 판정한 약한 연결 상태 (53번). 없으면 영상을 보낸다
   private readonly links = new Map<number, LinkState>();
+  // 시청자가 마지막으로 본 호스트 영상 장면 수와 그 수가 바뀐 시각
+  private hostFrames: { pc: RTCPeerConnection; frames: number; changedAt: number } | null = null;
+  private hostVideoStalled = false;
   private selfUserId: number | null = null;
   private hostUserId: number | null = null;
   private signaling: TourSnapshot['signaling'] = 'connecting';
@@ -493,6 +510,8 @@ export class TourConnection {
     this.hostUserId = change.hostUserId;
     // 약한 연결 판정은 보내는 호스트 기준이라 호스트가 바뀌면 처음부터 다시 한다.
     this.links.clear();
+    this.hostFrames = null;
+    this.hostVideoStalled = false;
     void this.applyTrack('video');
     // 참여자 목록의 "연결됨"은 호스트와의 연결 기준이다. 새 호스트는 송출 중이라 연결됨이다.
     const hostLink = this.peers.get(change.hostUserId)?.pc.connectionState;
@@ -718,9 +737,13 @@ export class TourConnection {
   }
 
   // 53번 약한 연결: 호스트는 연결마다 보내는 쪽 여유 대역을 재서 오래 모자라면 그 연결의 영상을 끄고, 넉넉해지면 다시 켠다.
+  // 시청자는 호스트 영상이 멈췄는지 본다.
   private async checkLinks() {
-    if (!this.isHost()) return;
     const now = Date.now();
+    if (!this.isHost()) {
+      await this.watchHostVideo(now);
+      return;
+    }
     await Promise.all(
       [...this.peers].map(async ([userId, { pc }]) => {
         if (pc.connectionState !== 'connected') return;
@@ -734,6 +757,28 @@ export class TourConnection {
         if (after.video !== before.video) this.applyVideoQuality(userId);
       }),
     );
+  }
+
+  // 시청자: 호스트 연결의 받은 영상 장면 수가 VIDEO_STALL_MS 동안 그대로면 영상이 멈춘 것으로 본다.
+  // 연결이 바뀌면(다시 연결·호스트 변경) 처음부터 센다.
+  private async watchHostVideo(now: number) {
+    const hostUserId = this.hostUserId;
+    const pc = hostUserId === null ? undefined : this.peers.get(hostUserId)?.pc;
+    let stalled = false;
+    if (hostUserId !== null && pc?.connectionState === 'connected') {
+      const stats = await pc.getStats().catch(() => null);
+      if (!stats || this.hostUserId !== hostUserId || this.peers.get(hostUserId)?.pc !== pc) return;
+      const frames = inboundVideoFrames(stats);
+      if (this.hostFrames?.pc !== pc || this.hostFrames.frames !== frames) {
+        this.hostFrames = { pc, frames, changedAt: now };
+      }
+      stalled = now - this.hostFrames.changedAt >= VIDEO_STALL_MS;
+    } else {
+      this.hostFrames = null;
+    }
+    if (stalled === this.hostVideoStalled) return;
+    this.hostVideoStalled = stalled;
+    this.emit();
   }
 
   // TURN 자격증명은 시간 제한이 있어 만료 전에 새로 받아 이후 연결부터 쓴다 (TOUR-02 보조)
@@ -804,6 +849,7 @@ export class TourConnection {
       signaling: this.signaling,
       hostUserId: this.hostUserId,
       hostVideo: host?.video ?? null,
+      hostVideoStalled: this.hostVideoStalled,
       remoteAudio: [...this.peers]
         .filter(([, peer]) => peer.audio)
         .map(([userId, peer]) => ({ userId, stream: peer.audio as MediaStream })),

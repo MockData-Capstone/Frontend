@@ -291,6 +291,8 @@ export default function TourViewerPage() {
   // C4 호스트가 [캠]을 껐다 (MEDIA_STATE). 검은 화면 대신 안내를 보인다. 상태를 아직 못 받았으면 켠 것으로 본다.
   const hostMedia = snapshot?.mediaStates.find((state) => state.userId === tour.host.userId);
   const hostCamOff = hostMedia?.camera === false;
+  // 53번 호스트 영상이 멈췄다: 호스트가 약한 연결로 이 연결의 영상을 껐거나 받는 쪽 연결이 나쁘다. 목소리는 계속 나온다.
+  const weakVideo = Boolean(snapshot?.hostVideoStalled) && hostLive && !hostCamOff;
 
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
@@ -303,6 +305,7 @@ export default function TourViewerPage() {
   else if (!stream && snapshot?.signaling === 'joined' && !hostLive)
     placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
   else if (hostCamOff && hostLive) placeholder = `${tour.host.nickname} 님이 캠을 껐어요.`;
+  else if (weakVideo) placeholder = '연결이 약해 소리만 나와요.';
   else if (!stream) placeholder = '영상 연결 중';
 
   const micOn = Boolean(mic) && !disconnected;
@@ -485,7 +488,7 @@ export default function TourViewerPage() {
               autoPlay
               playsInline
               muted
-              hidden={!stream || Boolean(ended) || hostCamOff}
+              hidden={!stream || Boolean(ended) || hostCamOff || weakVideo}
             />
             {ended ? (
               <div className="tour-stage__ended">

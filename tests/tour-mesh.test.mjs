@@ -68,11 +68,13 @@ class FakePeerConnection {
     this.slots.forEach((s) => this.ontrack?.({ track: s.receiver.track }));
   }
   async addIceCandidate() {}
-  // Stats a test sets: the selected candidate pair's available outgoing bitrate.
+  // Stats a test sets: the selected candidate pair's available outgoing bitrate and the received video frames.
   async getStats() {
     return new Map([
       ['T1', { type: 'transport', selectedCandidatePairId: 'CP1' }],
       ['CP1', { type: 'candidate-pair', availableOutgoingBitrate: this.bps }],
+      ['IA', { type: 'inbound-rtp', kind: 'audio' }],
+      ['IV', { type: 'inbound-rtp', kind: 'video', framesDecoded: this.frames ?? 0 }],
     ]);
   }
   close() { this.closed = true; this.signalingState = 'closed'; }
@@ -406,5 +408,48 @@ test('the host turns off video only on a connection that stays weak, keeps the v
   assert.equal(videoOn(weakPc), false);
   await advance(2000);
   assert.equal(videoOn(weakPc), true);
+  connection.close();
+});
+
+test('a viewer marks the host video stalled after 5 s without new frames and clears it when frames return (53)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  const hostPc = pcFor(socket, 1);
+  const stalled = () => connection.getSnapshot().hostVideoStalled;
+  const advance = async (ms) => {
+    for (let i = 0; i < ms / 2000; i += 1) {
+      t.mock.timers.tick(2000);
+      await flush();
+    }
+  };
+  // Not connected yet: no frames is not a stall.
+  await advance(6000);
+  assert.equal(stalled(), false);
+  hostPc.connect();
+  hostPc.frames = 0;
+  for (let i = 0; i < 4; i += 1) {
+    hostPc.frames += 48;
+    await advance(2000);
+  }
+  assert.equal(stalled(), false);
+  // Frames stop after the sample at 14 s: still fine at 18 s, stalled at 20 s.
+  await advance(4000);
+  assert.equal(stalled(), false);
+  await advance(2000);
+  assert.equal(stalled(), true);
+  hostPc.frames += 24;
+  await advance(2000);
+  assert.equal(stalled(), false);
+
+  // A new host starts the count again.
+  // Frames jump once at 24 s, then stop: stalled at 30 s.
+  hostPc.frames = 500;
+  await advance(8000);
+  assert.equal(stalled(), true);
+  socket.receive('HOST_CHANGED', { tourId: 9, previousHostUserId: 1, hostUserId: 3, hostNickname: '서연' });
+  await flush();
+  assert.equal(stalled(), false);
   connection.close();
 });
