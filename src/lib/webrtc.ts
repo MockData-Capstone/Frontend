@@ -46,6 +46,12 @@ export function detectDevice(
   return matchMedia?.('(pointer: coarse)').matches ? 'MOBILE' : 'PC';
 }
 
+// C14 휴대폰이 하드웨어로 압축할 수 있게 H.264를 먼저 고른다 (12-06 8차 결정). H.264가 없으면 순서를 그대로 둔다.
+export function preferH264<T extends { mimeType: string }>(codecs: T[]): T[] {
+  const h264 = codecs.filter((codec) => codec.mimeType.toLowerCase() === 'video/h264');
+  return h264.length ? [...h264, ...codecs.filter((codec) => !h264.includes(codec))] : codecs;
+}
+
 // 양쪽이 동시에 연결을 요청했는지(내 요청이 답을 기다리는 중) 보고, 그랬으면 userId가 작은 쪽만 상대 요청을 받는다.
 // 큰 쪽은 상대 요청을 버리고 자기 요청의 답을 기다린다. 새로 온 사람만 요청하므로 다시 연결할 때만 드물게 생긴다.
 export function acceptsOffer(state: RTCSignalingState, selfUserId: number | null, fromUserId: number): boolean {
@@ -474,7 +480,7 @@ export class TourConnection {
     if (!this.roomUserIds.has(userId)) return;
     const pc = this.createPeer(userId, true);
     pc.addTransceiver(this.trackFor('audio') ?? 'audio', { direction: 'sendrecv' });
-    pc.addTransceiver(this.trackFor('video') ?? 'video', { direction: 'sendrecv' });
+    this.preferH264(pc.addTransceiver(this.trackFor('video') ?? 'video', { direction: 'sendrecv' }));
     try {
       await pc.setLocalDescription(await pc.createOffer());
       this.applyVideoQuality(userId);
@@ -498,6 +504,7 @@ export class TourConnection {
           return transceiver.sender.replaceTrack(this.trackFor(transceiver.receiver.track.kind));
         }),
       );
+      this.preferH264(pc.getTransceivers().find((transceiver) => transceiver.receiver.track.kind === 'video'));
       await this.flushCandidates(fromUserId, pc);
       await pc.setLocalDescription(await pc.createAnswer());
       this.applyVideoQuality(fromUserId);
@@ -637,6 +644,18 @@ export class TourConnection {
   private send(type: string, data?: unknown) {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify({ type, data }));
+    }
+  }
+
+  // 영상 자리의 코덱 순서를 H.264 먼저로 둔다. 연결을 맺을 때 한 번 정하면 호스트가 바뀌어도 그대로 쓴다.
+  // 순서를 정할 수 없는 브라우저는 기본 순서로 연결한다.
+  private preferH264(transceiver: RTCRtpTransceiver | undefined) {
+    const codecs = globalThis.RTCRtpReceiver?.getCapabilities?.('video')?.codecs;
+    if (!transceiver || !codecs || typeof transceiver.setCodecPreferences !== 'function') return;
+    try {
+      transceiver.setCodecPreferences(preferH264(codecs));
+    } catch {
+      // 이 브라우저가 순서를 받지 않았다. 기본 순서로 연결한다.
     }
   }
 

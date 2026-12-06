@@ -26,6 +26,7 @@ class FakeSocket {
 const slot = (kind, track, direction) => ({
   direction,
   receiver: { track: { kind } },
+  setCodecPreferences(codecs) { this.codecs = codecs; },
   sender: {
     track,
     async replaceTrack(next) { this.track = next; },
@@ -89,7 +90,7 @@ globalThis.WebSocket = FakeSocket;
 globalThis.RTCPeerConnection = FakePeerConnection;
 globalThis.MediaStream = FakeStream;
 const session = await server.ssrLoadModule('/src/lib/api.ts');
-const { TourConnection, acceptsOffer, detectDevice, liveEncoding } = await server.ssrLoadModule('/src/lib/webrtc.ts');
+const { TourConnection, acceptsOffer, detectDevice, liveEncoding, preferH264 } = await server.ssrLoadModule('/src/lib/webrtc.ts');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const ice = { iceServers: [], expiresAt: 'none' };
 
@@ -321,4 +322,47 @@ test('the live encoding scales the short side down to 1080 for a PC and 720 for 
   assert.deepEqual(liveEncoding('MOBILE', { width: 1280, height: 720 }), { maxBitrate: 1_000_000, scaleResolutionDownBy: 1 });
   assert.deepEqual(liveEncoding('PC', { width: 3840, height: 2160 }), { maxBitrate: 2_500_000, scaleResolutionDownBy: 2 });
   assert.equal(liveEncoding('MOBILE', {}).scaleResolutionDownBy, 1);
+});
+
+// What Chrome's RTCRtpReceiver.getCapabilities('video') lists, shortened.
+const browserCodecs = [
+  { mimeType: 'video/VP8' },
+  { mimeType: 'video/rtx', sdpFmtpLine: 'apt=96' },
+  { mimeType: 'video/H264', sdpFmtpLine: 'profile-level-id=42001f' },
+  { mimeType: 'video/VP9' },
+  { mimeType: 'video/H264', sdpFmtpLine: 'profile-level-id=42e01f' },
+];
+const codecNames = (codecs) => codecs.map((c) => [c.mimeType, c.sdpFmtpLine ?? ''].join(' ').trim());
+
+test('both the offer and the answer list H.264 first on the video slot only (C14)', async () => {
+  globalThis.RTCRtpReceiver = { getCapabilities: (kind) => (kind === 'video' ? { codecs: browserCodecs } : null) };
+  try {
+    const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+    socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }], mediaStates: [] });
+    await flush();
+    socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+    await flush();
+    for (const pc of [pcFor(socket, 2), pcs.at(-1)]) {
+      assert.equal(pc.slots[0].codecs, undefined);
+      assert.deepEqual(codecNames(pc.slots[1].codecs), [
+        'video/H264 profile-level-id=42001f',
+        'video/H264 profile-level-id=42e01f',
+        'video/VP8',
+        'video/rtx apt=96',
+        'video/VP9',
+      ]);
+    }
+  } finally {
+    delete globalThis.RTCRtpReceiver;
+  }
+});
+
+test('without H.264 the browser order stays, and without codec preferences the connection still opens', async () => {
+  const noH264 = browserCodecs.filter((c) => c.mimeType !== 'video/H264');
+  assert.equal(preferH264(noH264), noH264);
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }], mediaStates: [] });
+  await flush();
+  assert.equal(pcFor(socket, 1).slots[1].codecs, undefined);
+  assert.equal(socket.ofType('OFFER').length, 1);
 });
