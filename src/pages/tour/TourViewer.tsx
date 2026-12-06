@@ -245,7 +245,7 @@ export default function TourViewerPage() {
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
   else if (!stream && snapshot?.signaling === 'joined' && !visitorLive)
-    placeholder = '방문자 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
+    placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
   else if (!stream) placeholder = '영상 연결 중';
 
   const handleLeave = async () => {
@@ -282,7 +282,7 @@ export default function TourViewerPage() {
             : p.userId === meId
               ? myStatus
               : connectionLabel(p.connectionState),
-        tag: p.role === 'VISITOR' ? '방문자' : p.userId === meId ? '나' : '시청자',
+        tag: p.role === 'VISITOR' ? '호스트' : p.userId === meId ? '나' : '시청자',
       })),
     ...members
       .filter((m) => !participantIds.has(m.userId))
