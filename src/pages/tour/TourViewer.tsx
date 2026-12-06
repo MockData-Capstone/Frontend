@@ -243,6 +243,9 @@ export default function TourViewerPage() {
   // 다시 조회한 투어 상태가 늦을 수 있어 실제 연결도 같이 본다.
   const hostPeer = snapshot?.peers.find((peer) => peer.userId === tour.host.userId);
   const hostLive = tour.hostConnected && hostPeer?.state !== 'closed' && hostPeer?.state !== 'failed';
+  // C4 호스트가 [캠]을 껐다 (MEDIA_STATE). 검은 화면 대신 안내를 보인다. 상태를 아직 못 받았으면 켠 것으로 본다.
+  const hostMedia = snapshot?.mediaStates.find((state) => state.userId === tour.host.userId);
+  const hostCamOff = hostMedia?.camera === false;
 
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
@@ -254,6 +257,7 @@ export default function TourViewerPage() {
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
   else if (!stream && snapshot?.signaling === 'joined' && !hostLive)
     placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
+  else if (hostCamOff && hostLive) placeholder = `${tour.host.nickname} 님이 캠을 껐어요.`;
   else if (!stream) placeholder = '영상 연결 중';
 
   const micOn = Boolean(mic) && !disconnected;
@@ -304,7 +308,10 @@ export default function TourViewerPage() {
   // 다른 참여자의 마이크는 MEDIA_STATE로 받는다 (SIG-07). 시청자는 켰을 때, 호스트는 껐을 때만 덧붙인다.
   const micOf = (userId: number) => snapshot?.mediaStates.find((state) => state.userId === userId)?.mic;
   const withMic = (status: string, on: boolean) => (on ? `${status} · 마이크 켬` : status);
-  const hostStatus = micOf(tour.host.userId) === false ? '송출 중 · 마이크 끔' : '송출 중';
+  // 호스트는 끈 것만 덧붙인다: "송출 중 · 캠 끔 · 마이크 끔"
+  const hostStatus = ['송출 중', hostCamOff && '캠 끔', hostMedia?.mic === false && '마이크 끔']
+    .filter(Boolean)
+    .join(' · ');
   const rows: PlayerRow[] = [
     ...[...tour.participants]
       .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
@@ -392,7 +399,7 @@ export default function TourViewerPage() {
               autoPlay
               playsInline
               muted
-              hidden={!stream || Boolean(ended)}
+              hidden={!stream || Boolean(ended) || hostCamOff}
             />
             {ended ? (
               <div className="tour-stage__ended">
@@ -449,7 +456,7 @@ export default function TourViewerPage() {
               type="button"
               className="tour-stage__button"
               onClick={enterFullscreen}
-              disabled={!stream || Boolean(ended)}
+              disabled={!stream || Boolean(ended) || hostCamOff}
             >
               전체 화면
             </button>
