@@ -328,11 +328,7 @@ export function PrivacyPolicy() {
             <tbody>
               <tr>
                 <th scope="row">Amazon Web Services (서울 리전)</th>
-                <td>서버 운영, 프로필 사진 보관, 집보기 연결 중계</td>
-              </tr>
-              <tr>
-                <th scope="row">Neon (AWS 시드니 리전)</th>
-                <td>데이터베이스 보관</td>
+                <td>서버 운영, 데이터베이스 보관, 프로필 사진 보관, 집보기 연결 중계</td>
               </tr>
               <tr>
                 <th scope="row">Google (Gmail)</th>
@@ -353,10 +349,6 @@ export function PrivacyPolicy() {
       <Article id="privacy-abroad" title="제6조 (개인정보의 국외 이전)">
         <p>서비스 제공을 위해 다음과 같이 개인정보를 국외에 보관하거나 국외 서버를 거쳐 처리합니다.</p>
         <ul>
-          <li>
-            <b>Neon</b> — 이전 국가: 호주(AWS 시드니 리전) / 항목: 제1조의 회원 정보와 서비스 이용 정보(영상·음성 제외) / 시기와
-            방법: 서비스를 이용할 때마다 암호화된 연결로 전송 / 목적과 기간: 데이터베이스 보관, 제3조의 보유 기간과 같음
-          </li>
           <li>
             <b>Google LLC</b> — 이전 국가: 미국 / 항목: 이메일 주소, 비밀번호 재설정 메일 내용 / 시기와 방법: 비밀번호 재설정을
             요청할 때 메일 서버로 전송 / 목적: 비밀번호 재설정 메일 발송
@@ -449,7 +441,7 @@ export function PrivacyConsentSummary() {
       </div>
       <p>동의를 거부할 수 있지만, 거부하면 가입할 수 없어요.</p>
       <p>
-        데이터베이스는 호주(Neon, AWS 시드니 리전)에 있어요. 그룹 대화 분석, 외부 서비스, 국외 이전 등 자세한 내용은{' '}
+        데이터베이스는 국내(AWS 서울 리전)에 있어요. 그룹 대화 분석, 외부 서비스, 국외 이전 등 자세한 내용은{' '}
         <Link to={POLICY_DOCS.privacy.path} target="_blank" rel="noreferrer">
           개인정보 처리방침
         </Link>
