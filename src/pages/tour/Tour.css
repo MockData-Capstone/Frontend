@@ -761,6 +761,17 @@
   color: rgba(255, 255, 255, 0.75);
 }
 
+/* 시청 화면: 제목 위 볼 후보지 */
+.tour__candidate {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
 /* 송출 화면: 볼 후보지 줄과 확인 목록 시트. 시트는 영상 위에만 덮여 송출과 아래 컨트롤은 그대로다. */
 .broadcast__candidate {
   display: flex;
