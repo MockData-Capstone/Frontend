@@ -139,7 +139,7 @@
   cursor: not-allowed;
 }
 
-/* 오른쪽 참여자·메모 */
+/* 오른쪽 참여자·확인 목록·대화 */
 .tour__side {
   display: flex;
   flex-direction: column;
@@ -151,11 +151,6 @@
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-}
-
-.tour-card--memo {
-  padding: 20px 16px 16px;
-  background: var(--info-bg);
 }
 
 .tour-card__title {
@@ -171,33 +166,32 @@
   color: var(--text);
 }
 
-.tour-memo {
+/* 시청 화면 대화 칸 (집보기 설계 B3). 그룹 대화 목록·입력창을 그대로 쓰고 높이만 정한다 */
+.tour-card--chat {
   display: flex;
-  align-items: center;
-  background: var(--bg);
-  border-radius: 4px;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
 }
 
-.tour-memo__input {
-  flex: 1;
-  min-width: 0;
-  padding: 11px 12px;
-  font: inherit;
-  font-size: 13px;
-  background: transparent;
-  border: none;
+.tour-chat__head {
+  padding: 16px 16px 4px;
 }
 
-.tour-memo__input:disabled {
-  cursor: not-allowed;
+.tour-chat__head .tour-card__hint {
+  margin-bottom: 8px;
 }
 
-.tour-memo__send {
-  padding: 0 12px;
-  font-size: 16px;
-  color: var(--text);
-  background: none;
-  border: none;
+.tour-card--chat .chat-messages {
+  flex: none;
+  height: 320px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.tour-card--chat .chat-composer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
 }
 
 /* 참여 전·시작 전·넘겨받기 확인 창 (집보기 설계 C2·C3, 프로토타입 v0.4) */

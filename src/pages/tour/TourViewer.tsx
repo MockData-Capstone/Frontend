@@ -22,6 +22,7 @@ import JoinCheckDialog from './JoinCheckDialog';
 import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
 import RemoteAudio from './RemoteAudio';
+import TourChatCard from './TourChatCard';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { playAllRemoteAudio } from './unlockAudio';
@@ -30,6 +31,7 @@ import VoiceTiles, { type VoiceTile } from './VoiceTiles';
 import './Tour.css';
 
 // 23 실시간 집보기 시청 (TOUR-02·03·04, SIG-01~05, UI v0.4 §6).
+// 오른쪽 대화 칸은 그룹 대화와 같은 대화방이고 집보기 시작 뒤 메시지만 보인다 (집보기 설계 B3).
 // 호스트 영상과 참여자 모두의 목소리를 P2P(안 되면 TURN)로 받는다. 참여 전 확인 창에서 마이크를 켜고 들어올 수 있고,
 // 들어온 뒤에도 [마이크 켜기]로 켠다(집보기 설계 C3·C7). 받는 소리는 [소리 끄기]로 끈다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
 // 끝난 뒤 안내의 버튼은 본 후보지 상세로 간다 (TOUR-10에서 UI명세 Q10의 "후보지 목록"을 바꿈. 후보지가 없으면 목록).
@@ -577,22 +579,14 @@ export default function TourViewerPage() {
             </section>
           )}
 
-          {/* 시청자 → 방문자 요청 수단은 미결(PRD Q7)이고 백엔드 기능이 없어 시안대로 두되 비활성 */}
-          <section className="tour-card tour-card--memo">
-            <h2 className="tour-card__title">실시간 메모</h2>
-            <p className="tour-card__hint">준비 중인 기능이에요.</p>
-            <form className="tour-memo" onSubmit={(e) => e.preventDefault()}>
-              <input
-                className="tour-memo__input"
-                placeholder="메모를 입력하세요"
-                disabled
-                title="준비 중인 기능이에요."
-              />
-              <button type="submit" className="tour-memo__send" disabled aria-label="메모 보내기">
-                →
-              </button>
-            </form>
-          </section>
+          {/* 집보기 설계 B3: "실시간 메모" 칸을 그룹 대화와 같은 대화 칸으로 바꿈. 참여한 동안만 보낼 수 있다 */}
+          <TourChatCard
+            workspaceId={workspace.id}
+            meId={meId}
+            tour={tour}
+            canSend={entered && connection !== null && !ended && !disconnected}
+            ended={Boolean(ended)}
+          />
         </aside>
       </div>
 
