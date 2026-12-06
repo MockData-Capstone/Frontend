@@ -26,11 +26,13 @@ class FakeSocket {
 const slot = (kind, track, direction) => ({
   direction,
   receiver: { track: { kind } },
+  setCodecPreferences(codecs) { this.codecs = codecs; },
   sender: {
     track,
     async replaceTrack(next) { this.track = next; },
-    getParameters() { return { encodings: [{}] }; },
-    async setParameters(params) { this.params = params; },
+    // Like a browser, the next getParameters returns what was last set.
+    getParameters() { return structuredClone(this.params ?? { encodings: [{}] }); },
+    async setParameters(params) { this.params = params; this.sets = (this.sets ?? 0) + 1; },
   },
 });
 const pcs = [];
@@ -66,6 +68,15 @@ class FakePeerConnection {
     this.slots.forEach((s) => this.ontrack?.({ track: s.receiver.track }));
   }
   async addIceCandidate() {}
+  // Stats a test sets: the selected candidate pair's available outgoing bitrate and the received video frames.
+  async getStats() {
+    return new Map([
+      ['T1', { type: 'transport', selectedCandidatePairId: 'CP1' }],
+      ['CP1', { type: 'candidate-pair', availableOutgoingBitrate: this.bps }],
+      ['IA', { type: 'inbound-rtp', kind: 'audio' }],
+      ['IV', { type: 'inbound-rtp', kind: 'video', framesDecoded: this.frames ?? 0 }],
+    ]);
+  }
   close() { this.closed = true; this.signalingState = 'closed'; }
   getConfiguration() { return {}; }
   setConfiguration() {}
@@ -88,7 +99,7 @@ globalThis.WebSocket = FakeSocket;
 globalThis.RTCPeerConnection = FakePeerConnection;
 globalThis.MediaStream = FakeStream;
 const session = await server.ssrLoadModule('/src/lib/api.ts');
-const { TourConnection, acceptsOffer, detectDevice } = await server.ssrLoadModule('/src/lib/webrtc.ts');
+const { TourConnection, acceptsOffer, detectDevice, liveEncoding, preferH264 } = await server.ssrLoadModule('/src/lib/webrtc.ts');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const ice = { iceServers: [], expiresAt: 'none' };
 
@@ -289,4 +300,156 @@ test('the device is MOBILE only on a touch (coarse pointer) screen', () => {
   assert.equal(detectDevice((query) => ({ matches: query === '(pointer: coarse)' })), 'MOBILE');
   assert.equal(detectDevice(() => ({ matches: false })), 'PC');
   assert.equal(detectDevice(undefined), 'PC');
+});
+
+test('the host sends 1080p at 2.5 Mbps to a PC and 720p at 1 Mbps to a phone, per connection (C1)', async () => {
+  const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+  socket.receive('JOINED', {
+    selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }, { userId: 3 }, { userId: 4 }],
+    mediaStates: [
+      { userId: 2, camera: false, mic: true, device: 'PC' },
+      { userId: 3, camera: false, mic: false, device: 'MOBILE' },
+    ],
+  });
+  await flush();
+  const videoSender = (userId) => pcFor(socket, userId).slots[1].sender;
+  assert.deepEqual(videoSender(2).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, active: true });
+  assert.deepEqual(videoSender(3).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5, active: true });
+  // Until the receiver's device is known the host sends the smaller phone quality, then raises it.
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5, active: true });
+  socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: true, device: 'PC' });
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, active: true });
+  // A microphone change on the same device does not set the parameters again.
+  const sets = videoSender(4).sets;
+  socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: false, device: 'PC' });
+  assert.equal(videoSender(4).sets, sets);
+});
+
+test('the live encoding scales the short side down to 1080 for a PC and 720 for a phone', () => {
+  assert.deepEqual(liveEncoding('PC', { width: 1920, height: 1080 }), { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(liveEncoding('MOBILE', { width: 1080, height: 1920 }), { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  assert.deepEqual(liveEncoding('MOBILE', { width: 1280, height: 720 }), { maxBitrate: 1_000_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(liveEncoding('PC', { width: 3840, height: 2160 }), { maxBitrate: 2_500_000, scaleResolutionDownBy: 2 });
+  assert.equal(liveEncoding('MOBILE', {}).scaleResolutionDownBy, 1);
+});
+
+// What Chrome's RTCRtpReceiver.getCapabilities('video') lists, shortened.
+const browserCodecs = [
+  { mimeType: 'video/VP8' },
+  { mimeType: 'video/rtx', sdpFmtpLine: 'apt=96' },
+  { mimeType: 'video/H264', sdpFmtpLine: 'profile-level-id=42001f' },
+  { mimeType: 'video/VP9' },
+  { mimeType: 'video/H264', sdpFmtpLine: 'profile-level-id=42e01f' },
+];
+const codecNames = (codecs) => codecs.map((c) => [c.mimeType, c.sdpFmtpLine ?? ''].join(' ').trim());
+
+test('both the offer and the answer list H.264 first on the video slot only (C14)', async () => {
+  globalThis.RTCRtpReceiver = { getCapabilities: (kind) => (kind === 'video' ? { codecs: browserCodecs } : null) };
+  try {
+    const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+    socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }], mediaStates: [] });
+    await flush();
+    socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+    await flush();
+    for (const pc of [pcFor(socket, 2), pcs.at(-1)]) {
+      assert.equal(pc.slots[0].codecs, undefined);
+      assert.deepEqual(codecNames(pc.slots[1].codecs), [
+        'video/H264 profile-level-id=42001f',
+        'video/H264 profile-level-id=42e01f',
+        'video/VP8',
+        'video/rtx apt=96',
+        'video/VP9',
+      ]);
+    }
+  } finally {
+    delete globalThis.RTCRtpReceiver;
+  }
+});
+
+test('without H.264 the browser order stays, and without codec preferences the connection still opens', async () => {
+  const noH264 = browserCodecs.filter((c) => c.mimeType !== 'video/H264');
+  assert.equal(preferH264(noH264), noH264);
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }], mediaStates: [] });
+  await flush();
+  assert.equal(pcFor(socket, 1).slots[1].codecs, undefined);
+  assert.equal(socket.ofType('OFFER').length, 1);
+});
+
+test('the host turns off video only on a connection that stays weak, keeps the voice, and turns it back on (53)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+  socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  const weakPc = pcFor(socket, 2);
+  const strongPc = pcFor(socket, 3);
+  weakPc.bps = 200_000;
+  strongPc.bps = 2_000_000;
+  weakPc.connect();
+  strongPc.connect();
+  const videoOn = (pc) => pc.slots[1].sender.params.encodings[0].active;
+  const advance = async (ms) => {
+    for (let i = 0; i < ms / 2000; i += 1) {
+      t.mock.timers.tick(2000);
+      await flush();
+    }
+  };
+  // Samples every 2 s from 2 s: still on at 10 s, off at 12 s.
+  await advance(10_000);
+  assert.equal(videoOn(weakPc), true);
+  await advance(2000);
+  assert.equal(videoOn(weakPc), false);
+  assert.equal(videoOn(strongPc), true);
+  assert.equal(weakPc.slots[0].sender.track.id, 'mic');
+  assert.equal(weakPc.slots[1].sender.params.encodings[0].maxBitrate, 1_000_000);
+
+  weakPc.bps = 1_000_000;
+  await advance(10_000);
+  assert.equal(videoOn(weakPc), false);
+  await advance(2000);
+  assert.equal(videoOn(weakPc), true);
+  connection.close();
+});
+
+test('a viewer marks the host video stalled after 5 s without new frames and clears it when frames return (53)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  const hostPc = pcFor(socket, 1);
+  const stalled = () => connection.getSnapshot().hostVideoStalled;
+  const advance = async (ms) => {
+    for (let i = 0; i < ms / 2000; i += 1) {
+      t.mock.timers.tick(2000);
+      await flush();
+    }
+  };
+  // Not connected yet: no frames is not a stall.
+  await advance(6000);
+  assert.equal(stalled(), false);
+  hostPc.connect();
+  hostPc.frames = 0;
+  for (let i = 0; i < 4; i += 1) {
+    hostPc.frames += 48;
+    await advance(2000);
+  }
+  assert.equal(stalled(), false);
+  // Frames stop after the sample at 14 s: still fine at 18 s, stalled at 20 s.
+  await advance(4000);
+  assert.equal(stalled(), false);
+  await advance(2000);
+  assert.equal(stalled(), true);
+  hostPc.frames += 24;
+  await advance(2000);
+  assert.equal(stalled(), false);
+
+  // A new host starts the count again.
+  // Frames jump once at 24 s, then stop: stalled at 30 s.
+  hostPc.frames = 500;
+  await advance(8000);
+  assert.equal(stalled(), true);
+  socket.receive('HOST_CHANGED', { tourId: 9, previousHostUserId: 1, hostUserId: 3, hostNickname: '서연' });
+  await flush();
+  assert.equal(stalled(), false);
+  connection.close();
 });
