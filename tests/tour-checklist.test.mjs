@@ -11,6 +11,7 @@ const server = await createServer({
 });
 after(() => server.close());
 const { buildChecklist, formatDuration, formatDistance } = await server.ssrLoadModule('/src/pages/tour/checklist.ts');
+const { findTourCandidate } = await server.ssrLoadModule('/src/pages/tour/tourCandidate.ts');
 
 const alleyReason = '큰길에서 이 집 앞까지 가는 길의 가장 좁은 곳이 약 3.1m로 계산돼요. 주차 차량·볼라드·계단은 반영되지 않아요.';
 const subway = {
@@ -96,4 +97,12 @@ test('slope without a max or grade and duration·distance boundaries', () => {
   assert.equal(slope.compactBasis, '평균 3%');
   assert.deepEqual([0, 45, 60, 61, 150].map(formatDuration), ['0분', '45분', '1시간', '1시간 1분', '2시간 30분']);
   assert.deepEqual([0, 999, 1000, 1250].map(formatDistance), ['0m', '999m', '1.0km', '1.3km']);
+});
+
+test('the tour candidate keeps its list number and is null once deleted', () => {
+  const list = [{ candidateId: 11, name: 'A' }, { candidateId: 7, name: 'B' }, { candidateId: 30, name: 'C' }];
+  assert.deepEqual(findTourCandidate(list, 7), { number: '2', candidate: list[1] });
+  assert.equal(findTourCandidate(list, 30).number, '3');
+  assert.equal(findTourCandidate(list.filter((c) => c.candidateId !== 7), 7), null);
+  assert.equal(findTourCandidate([], 7), null);
 });
