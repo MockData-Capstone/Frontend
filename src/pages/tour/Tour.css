@@ -200,6 +200,189 @@
   border: none;
 }
 
+/* 참여 전 확인 창 (집보기 설계 C3, 프로토타입 v0.4) */
+.device-check__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-check__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--border);
+}
+
+.device-check__label {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.device-check__state {
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.device-check__switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  background: #cfcfcc;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.device-check__switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: #fff;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: left 0.15s;
+}
+
+.device-check__switch[aria-checked='true'] {
+  background: var(--brand);
+}
+
+.device-check__switch[aria-checked='true']::after {
+  left: 21px;
+}
+
+.device-check__switch:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* 마이크 소리 막대: 들어오는 소리 크기만큼 칸이 켜진다 */
+.device-check__level {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.device-check__level i {
+  width: 3px;
+  background: var(--border);
+  border-radius: 1px;
+}
+
+.device-check__level i:nth-child(1) { height: 4px; }
+.device-check__level i:nth-child(2) { height: 6px; }
+.device-check__level i:nth-child(3) { height: 8px; }
+.device-check__level i:nth-child(4) { height: 11px; }
+.device-check__level i:nth-child(5) { height: 14px; }
+
+.device-check__level i.is-on {
+  background: var(--success);
+}
+
+.device-check__note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-sub);
+}
+
+.device-check__warn {
+  color: var(--danger);
+}
+
+/* 참가자 칸: 마이크를 켠 참여자 (C7·C8, 프로토타입 v0.3) */
+.voice-strip {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-strip--column {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.voice-tile {
+  position: relative;
+  flex: none;
+  width: 128px;
+  height: 96px;
+  overflow: hidden;
+  background: #3a3d40;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.voice-tile--sm {
+  width: 88px;
+  height: 66px;
+}
+
+.voice-tile__avatar {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--success);
+  background: var(--selected-bg);
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+}
+
+.voice-tile__name {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 3px;
+}
+
+.voice-tile__mic {
+  display: inline-flex;
+  flex: none;
+  color: #9fe0c8;
+}
+
 /* ?debug=1 측정용 연결 정보 */
 .tour-stats {
   position: absolute;
@@ -401,6 +584,19 @@
   .tour-stage__button {
     flex: 1;
     width: auto;
+  }
+}
+
+/* 시청 버튼 4개([소리 끄기]·[마이크 켜기]·[전체 화면]·[나가기])가 휴대폰 폭 한 줄에 들어가게 줄인다 */
+@media (max-width: 480px) {
+  .tour-stage__actions {
+    gap: 6px;
+  }
+
+  .tour-stage__button {
+    padding: 0 4px;
+    font-size: 13px;
+    white-space: nowrap;
   }
 }
 
