@@ -1,0 +1,227 @@
+import assert from 'node:assert/strict';
+import { after, afterEach, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+// Run the production TourConnection against a fake signaling socket and a fake RTCPeerConnection.
+// The fakes record what the connection sends and which tracks it puts on each audio/video slot (transceiver).
+const server = await createServer({
+  root: fileURLToPath(new URL('..', import.meta.url)), configFile: false,
+  cacheDir: 'node_modules/.vite-tour-mesh-tests', optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom',
+});
+
+const sockets = [];
+class FakeSocket {
+  static OPEN = 1;
+  constructor(url) { this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); }
+  send(raw) { this.sent.push(JSON.parse(raw)); }
+  close() { this.readyState = 3; }
+  open() { this.readyState = 1; this.onopen?.(); }
+  receive(type, data) { this.onmessage({ data: JSON.stringify({ type, data }) }); }
+  types() { return this.sent.map((m) => m.type); }
+  ofType(type) { return this.sent.filter((m) => m.type === type).map((m) => m.data); }
+}
+
+const slot = (kind, track, direction) => ({
+  direction,
+  receiver: { track: { kind } },
+  sender: {
+    track,
+    async replaceTrack(next) { this.track = next; },
+    getParameters() { return { encodings: [{}] }; },
+    async setParameters(params) { this.params = params; },
+  },
+});
+const pcs = [];
+class FakePeerConnection {
+  constructor(config) {
+    Object.assign(this, { config, slots: [], signalingState: 'stable', connectionState: 'new', closed: false });
+    this.localDescription = null; this.remoteDescription = null;
+    pcs.push(this);
+  }
+  addTransceiver(trackOrKind, init) {
+    const track = typeof trackOrKind === 'string' ? null : trackOrKind;
+    const added = slot(track ? track.kind : trackOrKind, track, init.direction);
+    this.slots.push(added);
+    return added;
+  }
+  getTransceivers() { return this.slots; }
+  // The connection index makes each offer unique, so a test can find the connection an OFFER came from.
+  async createOffer() { return { type: 'offer', sdp: `offer#${pcs.indexOf(this)}:${this.slots.map((s) => s.receiver.track.kind).join(',')}` }; }
+  async createAnswer() { return { type: 'answer', sdp: 'answer' }; }
+  async setLocalDescription(description) {
+    this.localDescription = description;
+    this.signalingState = description.type === 'offer' ? 'have-local-offer' : 'stable';
+  }
+  // A remote offer creates the same slots on this side (receive only until the app sets them).
+  async setRemoteDescription(description) {
+    this.remoteDescription = description;
+    if (description.type === 'offer') {
+      description.sdp.split(':')[1].split(',').forEach((kind) => this.slots.push(slot(kind, null, 'recvonly')));
+      this.signalingState = 'have-remote-offer';
+    } else {
+      this.signalingState = 'stable';
+    }
+    this.slots.forEach((s) => this.ontrack?.({ track: s.receiver.track }));
+  }
+  async addIceCandidate() {}
+  close() { this.closed = true; this.signalingState = 'closed'; }
+  getConfiguration() { return {}; }
+  setConfiguration() {}
+  fail() { this.connectionState = 'failed'; this.onconnectionstatechange?.(); }
+  connect() { this.connectionState = 'connected'; this.onconnectionstatechange?.(); }
+  kinds() { return this.slots.map((s) => [s.receiver.track.kind, s.direction, s.sender.track?.id ?? null]); }
+}
+
+class FakeStream {
+  constructor(tracks = []) { this.tracks = tracks; }
+  getTracks() { return this.tracks; }
+  getVideoTracks() { return this.tracks.filter((t) => t.kind === 'video'); }
+  getAudioTracks() { return this.tracks.filter((t) => t.kind === 'audio'); }
+}
+const track = (kind, id) => ({ kind, id, enabled: true, readyState: 'live', contentHint: '', getSettings: () => ({ width: 1920, height: 1080 }) });
+
+const originals = { window: globalThis.window, WebSocket: globalThis.WebSocket, RTCPeerConnection: globalThis.RTCPeerConnection, MediaStream: globalThis.MediaStream };
+globalThis.window = { location: { origin: 'http://localhost:5173', pathname: '/' } };
+globalThis.WebSocket = FakeSocket;
+globalThis.RTCPeerConnection = FakePeerConnection;
+globalThis.MediaStream = FakeStream;
+const session = await server.ssrLoadModule('/src/lib/api.ts');
+const { TourConnection, acceptsOffer, detectDevice } = await server.ssrLoadModule('/src/lib/webrtc.ts');
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const ice = { iceServers: [], expiresAt: 'none' };
+
+let connection;
+const connect = (localStream) => {
+  connection = new TourConnection({ tourId: 9, signalingPath: '/ws/signaling?tourId=9', ice, localStream });
+  const socket = sockets.at(-1);
+  socket.open();
+  return socket;
+};
+const pcFor = (socket, userId) => {
+  const offered = socket.ofType('OFFER').findLast((m) => m.targetUserId === userId);
+  return pcs.find((pc) => pc.localDescription?.sdp === offered?.sdp && !pc.closed && pc.signalingState !== 'closed') ?? null;
+};
+
+beforeEach(() => { sockets.length = 0; pcs.length = 0; session.setTokens({ accessToken: 'token' }); });
+afterEach(() => connection?.close());
+after(async () => { Object.assign(globalThis, originals); await server.close(); });
+
+test('the newcomer offers to everyone already in the room, with an audio and a video slot on each connection', async () => {
+  const camera = track('video', 'camera');
+  const mic = track('audio', 'mic');
+  const socket = connect(new FakeStream([camera, mic]));
+  socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  assert.deepEqual(socket.ofType('OFFER').map((m) => m.targetUserId), [2, 3]);
+  // The host puts the camera on the video slot of every connection.
+  for (const pc of pcs) assert.deepEqual(pc.kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', 'camera']]);
+  assert.deepEqual(socket.ofType('CONNECTION_STATE'), [{ state: 'CONNECTED' }]);
+  assert.deepEqual(socket.ofType('MEDIA_STATE'), [{ camera: true, mic: true, device: 'PC' }]);
+  assert.equal(camera.contentHint, 'detail');
+
+  // Someone who arrives later sends the offer; members already in the room only answer.
+  socket.receive('PEER_JOINED', { userId: 4, role: 'VIEWER' });
+  await flush();
+  assert.equal(socket.ofType('OFFER').length, 2);
+  socket.receive('OFFER', { fromUserId: 4, sdp: 'offer:audio,video' });
+  await flush();
+  assert.deepEqual(socket.ofType('ANSWER'), [{ targetUserId: 4, sdp: 'answer' }]);
+  assert.deepEqual(pcs.at(-1).kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', 'camera']]);
+});
+
+test('a viewer sends only the microphone, and turning it on or off swaps tracks without a new offer', async () => {
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }], mediaStates: [] });
+  await flush();
+  assert.deepEqual(socket.ofType('OFFER').map((m) => m.targetUserId), [1]);
+  assert.deepEqual(pcFor(socket, 1).kinds(), [['audio', 'sendrecv', null], ['video', 'sendrecv', null]]);
+  assert.deepEqual(socket.ofType('CONNECTION_STATE'), [{ state: 'CONNECTING' }]);
+  assert.deepEqual(socket.ofType('MEDIA_STATE'), [{ camera: false, mic: false, device: 'PC' }]);
+
+  socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+  await flush();
+  const toViewer = pcs.at(-1);
+  assert.deepEqual(toViewer.kinds(), [['audio', 'sendrecv', null], ['video', 'sendrecv', null]]);
+
+  const mic = track('audio', 'mic');
+  await connection.setMic(mic);
+  assert.deepEqual(pcFor(socket, 1).kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', null]]);
+  assert.deepEqual(toViewer.kinds(), [['audio', 'sendrecv', 'mic'], ['video', 'sendrecv', null]]);
+  await connection.setMic(null);
+  assert.equal(toViewer.slots[0].sender.track, null);
+  assert.deepEqual(socket.ofType('MEDIA_STATE').map((m) => m.mic), [false, true, false]);
+  assert.equal(socket.ofType('OFFER').length, 1);
+});
+
+test('the snapshot shows video only from the host and plays everyone else\'s voice', async () => {
+  const socket = connect();
+  socket.receive('JOINED', {
+    selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }, { userId: 3 }],
+    mediaStates: [{ userId: 1, camera: true, mic: true, device: 'MOBILE' }],
+  });
+  await flush();
+  socket.receive('ANSWER', { fromUserId: 1, sdp: 'answer' });
+  socket.receive('ANSWER', { fromUserId: 3, sdp: 'answer' });
+  await flush();
+  let snapshot = connection.getSnapshot();
+  assert.equal(snapshot.hostUserId, 1);
+  assert.equal(snapshot.hostVideo.getVideoTracks().length, 1);
+  assert.deepEqual(snapshot.remoteAudio.map((a) => a.userId), [1, 3]);
+
+  socket.receive('MEDIA_STATE', { userId: 3, camera: false, mic: true, device: 'PC' });
+  snapshot = connection.getSnapshot();
+  assert.deepEqual(snapshot.mediaStates.map((s) => [s.userId, s.mic]), [[1, true], [3, true]]);
+
+  socket.receive('PEER_LEFT', { userId: 3 });
+  snapshot = connection.getSnapshot();
+  assert.deepEqual(snapshot.remoteAudio.map((a) => a.userId), [1]);
+  assert.deepEqual(snapshot.mediaStates.map((s) => s.userId), [1]);
+});
+
+test('an older server without hostUserId still finds the host from visitorUserId', async () => {
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, visitorUserId: 1, peers: [{ userId: 1, role: 'VISITOR' }] });
+  await flush();
+  assert.equal(connection.getSnapshot().hostUserId, 1);
+});
+
+test('when both sides offer at once only the smaller userId accepts the other offer', async () => {
+  assert.equal(acceptsOffer('stable', 2, 1), true);
+  assert.equal(acceptsOffer('have-local-offer', 2, 1), false);
+  assert.equal(acceptsOffer('have-local-offer', 2, 3), true);
+
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  socket.receive('OFFER', { fromUserId: 1, sdp: 'offer:audio,video' });
+  socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+  await flush();
+  assert.deepEqual(socket.ofType('ANSWER').map((m) => m.targetUserId), [3]);
+  assert.equal(pcFor(socket, 1).signalingState, 'have-local-offer');
+});
+
+test('after a failed connection only the side that offered first offers again', async () => {
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId: 2, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 1 }], mediaStates: [] });
+  await flush();
+  socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+  await flush();
+  const answered = pcs.at(-1);
+  answered.fail();
+  await flush();
+  assert.equal(socket.ofType('OFFER').length, 1);
+
+  pcFor(socket, 1).connect();
+  pcFor(socket, 1).fail();
+  await flush();
+  assert.deepEqual(socket.ofType('OFFER').map((m) => m.targetUserId), [1, 1]);
+  assert.deepEqual(socket.ofType('CONNECTION_STATE').map((m) => m.state), ['CONNECTING', 'CONNECTED', 'DISCONNECTED']);
+});
+
+test('the device is MOBILE only on a touch (coarse pointer) screen', () => {
+  assert.equal(detectDevice((query) => ({ matches: query === '(pointer: coarse)' })), 'MOBILE');
+  assert.equal(detectDevice(() => ({ matches: false })), 'PC');
+  assert.equal(detectDevice(undefined), 'PC');
+});

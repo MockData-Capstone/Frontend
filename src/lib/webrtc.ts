@@ -3,7 +3,14 @@ import { forceLogout, getTokens, refreshTokens } from './api';
 import { parseInstant } from './time';
 import { getIceServers } from './tourApi';
 import { WS_BASE_URL, WsClose, retryDelay, serverNow, syncServerClock } from './websocket';
-import type { IceServers, TourConnectionState, TourEndReason, TourRecording, TourRole } from '../types';
+import type {
+  IceServers,
+  TourConnectionState,
+  TourDevice,
+  TourEndReason,
+  TourMediaState,
+  TourRecording,
+} from '../types';
 
 // 방문자 송출 상한. P2P는 시청자마다 영상을 따로 올려서 인원이 늘수록 업로드가 커진다 (PRD R7).
 const MAX_VIDEO_BITRATE = 1_000_000;
@@ -18,12 +25,28 @@ const liveScaleOf = (track: MediaStreamTrack | null) => {
 };
 // 집 영상은 벽·바닥 상태 같은 세부를 봐야 해서, 대역이 모자라도 해상도를 지키게 한다(초당 장면 수가 먼저 줄어든다).
 // 설정이 없으면 1 Mbps 상한에서 720p로 찍어도 480×270으로 낮아졌다 (집보기 설계 C1, PC Chrome 측정).
-const markDetail = (track: MediaStreamTrack) => {
-  if (track.kind === 'video') track.contentHint = 'detail';
+const markDetail = (track: MediaStreamTrack | null) => {
+  if (track?.kind === 'video') track.contentHint = 'detail';
 };
+// 켜져서 소리·영상이 나가고 있는 트랙인지
+const isOn = (track: MediaStreamTrack | null) =>
+  Boolean(track && track.enabled && track.readyState === 'live');
 const STATS_INTERVAL_MS = 2000;
 // TURN 자격증명이 만료되기 이만큼 전에 새로 받는다 (NFR-009)
 const ICE_REFRESH_MARGIN_MS = 60_000;
+
+// 받는 기기 종류. 손가락으로 누르는 화면(휴대폰·태블릿)이면 MOBILE. 연결별 화질을 정할 때 쓴다 (SIG-07)
+export function detectDevice(
+  matchMedia: ((query: string) => { matches: boolean }) | undefined = globalThis.matchMedia?.bind(globalThis),
+): TourDevice {
+  return matchMedia?.('(pointer: coarse)').matches ? 'MOBILE' : 'PC';
+}
+
+// 양쪽이 동시에 연결을 요청했는지(내 요청이 답을 기다리는 중) 보고, 그랬으면 userId가 작은 쪽만 상대 요청을 받는다.
+// 큰 쪽은 상대 요청을 버리고 자기 요청의 답을 기다린다. 새로 온 사람만 요청하므로 다시 연결할 때만 드물게 생긴다.
+export function acceptsOffer(state: RTCSignalingState, selfUserId: number | null, fromUserId: number): boolean {
+  return state !== 'have-local-offer' || selfUserId === null || selfUserId < fromUserId;
+}
 
 // 선택된 ICE 후보 쌍으로 본 연결 방식: 같은 네트워크 직접 / STUN으로 찾은 주소로 직접(P2P) / TURN 중계
 export type PeerRoute = 'host' | 'stun' | 'relay';
@@ -41,14 +64,25 @@ export interface PeerSnapshot {
   lastReconnectMs: number | null;
 }
 
+// 다른 참여자 한 사람의 목소리
+export interface RemoteAudio {
+  userId: number;
+  stream: MediaStream;
+}
+
 // 'UNKNOWN': 다시 접속하려는데 투어가 이미 끝나 있었다(종료 통지를 못 받음)
 export type TourEndState = TourEndReason | 'UNKNOWN';
 
 export interface TourSnapshot {
   signaling: 'connecting' | 'joined' | 'reconnecting' | 'closed';
-  visitorUserId: number | null;
-  // 시청자가 받는 방문자 영상·음성
-  remoteStream: MediaStream | null;
+  // 지금 호스트 (JOINED). 영상은 호스트만 보낸다
+  hostUserId: number | null;
+  // 받는 호스트 카메라 영상(소리 없음). 내가 호스트면 null
+  hostVideo: MediaStream | null;
+  // 다른 참여자 목소리. 사람마다 따로 재생한다
+  remoteAudio: RemoteAudio[];
+  // 다른 참여자의 마지막 캠·마이크 상태 (SIG-07)
+  mediaStates: TourMediaState[];
   peers: PeerSnapshot[];
   ended: TourEndState | null;
   // 다시 접속하지 않고 닫힌 이유: 투어에서 빠짐(4403) / 다른 탭에서 새로 접속(4409) / 잘못된 주소(4400)
@@ -57,10 +91,9 @@ export interface TourSnapshot {
 
 export interface TourConnectionOptions {
   tourId: number;
-  role: TourRole;
   signalingPath: string;
   ice: IceServers;
-  // 방문자만: 송출할 카메라·마이크
+  // 보낼 카메라·마이크. 카메라 영상은 내가 지금 호스트일 때만 보낸다. 마이크는 나중에 setMic으로 바꾼다
   localStream?: MediaStream;
   // ICE 후보를 TURN 중계로만 제한한다 (TURN 강제 시험)
   forceRelay?: boolean;
@@ -74,12 +107,15 @@ export interface TourConnectionOptions {
 
 // 시그널링 소켓 메시지의 data (Backend SignalingSocketHandler)
 interface JoinedData {
+  selfUserId: number;
+  // 옛 서버는 visitorUserId만 준다
+  hostUserId?: number;
   visitorUserId: number;
-  peers: { userId: number; role: TourRole }[];
+  peers: { userId: number }[];
+  mediaStates?: TourMediaState[];
 }
 interface PeerData {
   userId: number;
-  role?: TourRole;
 }
 interface SdpData {
   fromUserId: number;
@@ -94,15 +130,23 @@ interface Peer {
   pc: RTCPeerConnection;
   // 상대 SDP를 받기 전에 도착한 ICE 후보
   pendingCandidates: RTCIceCandidateInit[];
+  // 내가 연결을 요청했는지. 연결에 실패하면 요청한 쪽이 다시 요청한다
+  offerer: boolean;
+  // 상대에게서 받는 목소리·영상
+  audio: MediaStream | null;
+  video: MediaStream | null;
 }
 
-// 실시간 투어 한 번의 WebRTC 연결 (TOUR, SIG-01~05).
-// 방문자가 시청자마다 RTCPeerConnection을 하나씩 열어 영상을 보내고(방문자 → 시청자 별 모양 P2P), 시청자는 받기만 한다.
-// offer는 방문자만 만든다 — 입장 응답(JOINED)의 기존 시청자와 새로 들어온 시청자(PEER_JOINED)에게.
-// 영상은 서버를 거치지 않고, 시그널링 소켓은 연결 정보(SDP·ICE)만 상대에게 전한다.
+// 실시간 투어 한 번의 WebRTC 연결 (TOUR, SIG-01~05·07).
+// 참여자 모두가 서로 RTCPeerConnection을 하나씩 맺어 목소리를 주고받고, 영상은 호스트만 보낸다 (집보기 설계 8차 22번).
+// 연결 요청(offer)은 새로 들어온 사람이 이미 있는 모두에게 보낸다 — 입장 응답(JOINED)의 참여자에게. 먼저 있던 사람은 답만 한다.
+// 연결마다 음성·영상 자리(transceiver)를 처음부터 만들어 두어, 마이크를 켜고 끄거나 호스트가 바뀌어도 트랙만 바꿔 끼운다.
+// 영상·소리는 서버를 거치지 않고, 시그널링 소켓은 연결 정보(SDP·ICE)와 캠·마이크 상태만 상대에게 전한다.
 export class TourConnection {
   private readonly options: TourConnectionOptions;
-  private localStream: MediaStream | null;
+  private readonly device = detectDevice();
+  private cameraTrack: MediaStreamTrack | null;
+  private micTrack: MediaStreamTrack | null;
   private iceServers: RTCIceServer[];
   private socket: WebSocket | null = null;
   private readonly peers = new Map<number, Peer>();
@@ -111,12 +155,15 @@ export class TourConnection {
   private readonly lostAt = new Map<number, number>();
   // 시그널링 방에 들어와 있는 다른 참여자
   private readonly roomUserIds = new Set<number>();
-  private visitorUserId: number | null = null;
-  private remoteStream: MediaStream | null = null;
+  private readonly mediaStates = new Map<number, TourMediaState>();
+  private selfUserId: number | null = null;
+  private hostUserId: number | null = null;
   private signaling: TourSnapshot['signaling'] = 'connecting';
   private ended: TourEndState | null = null;
   private closedReason: TourSnapshot['closed'] = null;
   private reportedState: TourConnectionState | null = null;
+  // 마지막으로 보낸 캠·마이크 상태. 서버는 연결이 끊기면 잊으므로 다시 접속하면 비운다
+  private reportedMedia: string | null = null;
   private attempt = 0;
   private stopped = false;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -127,7 +174,9 @@ export class TourConnection {
 
   constructor(options: TourConnectionOptions) {
     this.options = options;
-    this.localStream = options.localStream ?? null;
+    this.cameraTrack = options.localStream?.getVideoTracks()[0] ?? null;
+    this.micTrack = options.localStream?.getAudioTracks()[0] ?? null;
+    markDetail(this.cameraTrack);
     this.iceServers = options.ice.iceServers;
     this.snapshot = this.buildSnapshot();
     this.scheduleIceRefresh(options.ice.expiresAt);
@@ -147,22 +196,33 @@ export class TourConnection {
 
   getSnapshot = () => this.snapshot;
 
-  // 방문자: 카메라를 바꾸면 모든 시청자에게 보내는 영상만 바꿔 끼운다(다시 연결하지 않음).
+  // 호스트: 카메라를 바꾸면 모든 연결의 영상 자리에 바꿔 끼운다(다시 연결하지 않음).
   // 바꾼 카메라의 해상도가 다를 수 있어 줄여 보내는 비율을 다시 정한다.
-  async replaceVideoTrack(track: MediaStreamTrack, stream: MediaStream) {
+  async replaceVideoTrack(track: MediaStreamTrack) {
     markDetail(track);
-    this.localStream = stream;
-    await Promise.all(
-      [...this.peers.values()].map(async ({ pc }) => {
-        await Promise.all(
-          pc
-            .getSenders()
-            .filter((sender) => sender.track?.kind === 'video')
-            .map((sender) => sender.replaceTrack(track)),
-        );
-        this.limitVideoBitrate(pc);
-      }),
-    );
+    this.cameraTrack = track;
+    await this.applyTrack('video');
+  }
+
+  // 보낼 마이크를 바꾼다. null이면 소리를 보내지 않는다. 다시 연결하지 않고 다른 참여자에게 상태를 알린다 (SIG-07)
+  async setMic(track: MediaStreamTrack | null) {
+    this.micTrack = track;
+    await this.applyTrack('audio');
+    this.reportMedia();
+  }
+
+  // 캠·마이크 상태를 다른 참여자에게 알린다. 트랙을 켜고 끄기만(enabled) 했을 때도 부른다. 같은 상태는 다시 보내지 않는다.
+  reportMedia() {
+    if (this.signaling !== 'joined') return;
+    const state = {
+      camera: this.isHost() && isOn(this.cameraTrack),
+      mic: isOn(this.micTrack),
+      device: this.device,
+    };
+    const key = JSON.stringify(state);
+    if (key === this.reportedMedia) return;
+    this.reportedMedia = key;
+    this.send('MEDIA_STATE', state);
   }
 
   close() {
@@ -175,6 +235,33 @@ export class TourConnection {
     this.peers.forEach(({ pc }) => pc.close());
     this.peers.clear();
     this.listeners.clear();
+  }
+
+  private isHost() {
+    return this.selfUserId !== null && this.selfUserId === this.hostUserId;
+  }
+
+  // 연결의 음성·영상 자리에 실을 트랙. 영상은 내가 지금 호스트일 때만 싣는다.
+  private trackFor(kind: string): MediaStreamTrack | null {
+    if (kind === 'audio') return this.micTrack;
+    return this.isHost() ? this.cameraTrack : null;
+  }
+
+  // 음성·영상 자리는 연결마다 하나씩이다. 받는 트랙의 종류로 찾는다(내가 보내는 트랙은 비어 있을 수 있다).
+  private senderOf(pc: RTCPeerConnection, kind: string): RTCRtpSender | null {
+    return pc.getTransceivers().find((transceiver) => transceiver.receiver.track.kind === kind)?.sender ?? null;
+  }
+
+  private async applyTrack(kind: 'audio' | 'video') {
+    const track = this.trackFor(kind);
+    await Promise.all(
+      [...this.peers.values()].map(async ({ pc }) => {
+        const sender = this.senderOf(pc, kind);
+        if (!sender || sender.track === track) return;
+        await sender.replaceTrack(track).catch(() => {});
+        if (kind === 'video') this.limitVideoBitrate(pc);
+      }),
+    );
   }
 
   private open() {
@@ -197,8 +284,9 @@ export class TourConnection {
 
   private handleClose(code: number, accessToken: string) {
     this.socket = null;
-    // 다시 들어가면 서버가 연결 중(CONNECTING)으로 되돌리므로 상태도 다시 보고한다.
+    // 다시 들어가면 서버가 연결 중(CONNECTING)으로 되돌리고 캠·마이크 상태도 잊으므로 다시 보고한다.
     this.reportedState = null;
+    this.reportedMedia = null;
     if (this.stopped) return;
     switch (code) {
       case WsClose.UNAUTHORIZED:
@@ -241,7 +329,6 @@ export class TourConnection {
     clearInterval(this.statsTimer);
     this.peers.forEach(({ pc }) => pc.close());
     this.peers.clear();
-    this.remoteStream = null;
     this.signaling = 'closed';
     this.emit();
   }
@@ -259,17 +346,17 @@ export class TourConnection {
         this.onJoined(message.data as JoinedData);
         return;
       case 'PEER_JOINED': {
-        const { userId, role } = message.data as PeerData;
+        // 새로 온 사람이 연결을 요청하므로 기다린다.
+        const { userId } = message.data as PeerData;
         this.roomUserIds.add(userId);
-        if (this.options.role === 'VISITOR' && role === 'VIEWER') void this.offerTo(userId);
         this.options.onRoomChange?.();
         return;
       }
       case 'PEER_LEFT': {
         const { userId } = message.data as PeerData;
         this.roomUserIds.delete(userId);
+        this.mediaStates.delete(userId);
         this.closePeer(userId);
-        if (userId === this.visitorUserId) this.remoteStream = null;
         this.emit();
         this.options.onRoomChange?.();
         return;
@@ -277,6 +364,14 @@ export class TourConnection {
       case 'PEER_STATE':
         this.options.onRoomChange?.();
         return;
+      case 'MEDIA_STATE': {
+        const state = message.data as TourMediaState;
+        if (state.userId !== this.selfUserId) {
+          this.mediaStates.set(state.userId, state);
+          this.emit();
+        }
+        return;
+      }
       case 'OFFER': {
         const { fromUserId, sdp } = message.data as SdpData;
         void this.answerTo(fromUserId, sdp);
@@ -304,32 +399,33 @@ export class TourConnection {
     }
   }
 
-  // SIG-01 입장. 방문자는 이미 들어와 있는 시청자 모두에게 연결을 새로 맺는다(재접속 포함).
-  private onJoined({ visitorUserId, peers }: JoinedData) {
-    this.visitorUserId = visitorUserId;
+  // SIG-01 입장. 새로 들어온 나는 이미 있는 참여자 모두에게 연결을 새로 맺는다(다시 접속할 때도).
+  private onJoined({ selfUserId, hostUserId, visitorUserId, peers, mediaStates }: JoinedData) {
+    this.selfUserId = selfUserId;
+    this.hostUserId = hostUserId ?? visitorUserId;
     this.signaling = 'joined';
     this.roomUserIds.clear();
     peers.forEach((peer) => this.roomUserIds.add(peer.userId));
-    if (this.options.role === 'VISITOR') {
-      // 카메라를 켜고 방에 들어왔으면 송출 중이다. 시청자에게 "방문자 연결 끊김"이 풀린다.
-      this.report('CONNECTED');
-      peers.filter((peer) => peer.role === 'VIEWER').forEach((peer) => void this.offerTo(peer.userId));
-    } else {
-      this.report('CONNECTING');
-    }
+    this.mediaStates.clear();
+    (mediaStates ?? [])
+      .filter((state) => state.userId !== selfUserId)
+      .forEach((state) => this.mediaStates.set(state.userId, state));
+    // 끊긴 사이 나간 사람과의 연결은 닫는다.
+    [...this.peers.keys()].filter((userId) => !this.roomUserIds.has(userId)).forEach((userId) => this.closePeer(userId));
+    // 호스트가 카메라를 켜고 방에 들어왔으면 송출 중이다. 다른 참여자에게 "호스트 연결 끊김"이 풀린다.
+    this.report(this.isHost() ? 'CONNECTED' : 'CONNECTING');
+    this.reportMedia();
+    peers.forEach((peer) => void this.offerTo(peer.userId));
     this.emit();
     this.options.onRoomChange?.();
   }
 
-  // 방문자 → 시청자 offer (SIG-02·03)
+  // 새로 들어온 나 → 먼저 있던 참여자 offer (SIG-02·03). 음성·영상 자리를 둘 다 만든다.
   private async offerTo(userId: number) {
-    const stream = this.localStream;
-    if (!stream || !this.roomUserIds.has(userId)) return;
-    const pc = this.createPeer(userId);
-    stream.getTracks().forEach((track) => {
-      markDetail(track);
-      pc.addTrack(track, stream);
-    });
+    if (!this.roomUserIds.has(userId)) return;
+    const pc = this.createPeer(userId, true);
+    pc.addTransceiver(this.trackFor('audio') ?? 'audio', { direction: 'sendrecv' });
+    pc.addTransceiver(this.trackFor('video') ?? 'video', { direction: 'sendrecv' });
     try {
       await pc.setLocalDescription(await pc.createOffer());
       this.limitVideoBitrate(pc);
@@ -339,14 +435,23 @@ export class TourConnection {
     }
   }
 
-  // 시청자: 방문자의 offer에 answer. 새 offer가 오면(방문자 재접속·연결 실패) 연결을 새로 맺는다.
+  // 새로 들어온 참여자의 offer에 answer. 상대가 만든 음성·영상 자리에 내 마이크(호스트면 카메라도)를 싣는다.
+  // 새 offer가 오면(상대 재접속·연결 실패) 연결을 새로 맺는다.
   private async answerTo(fromUserId: number, sdp: string) {
-    if (this.options.role !== 'VIEWER') return;
-    const pc = this.createPeer(fromUserId);
+    const current = this.peers.get(fromUserId);
+    if (current && !acceptsOffer(current.pc.signalingState, this.selfUserId, fromUserId)) return;
+    const pc = this.createPeer(fromUserId, false);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp });
+      await Promise.all(
+        pc.getTransceivers().map((transceiver) => {
+          transceiver.direction = 'sendrecv';
+          return transceiver.sender.replaceTrack(this.trackFor(transceiver.receiver.track.kind));
+        }),
+      );
       await this.flushCandidates(fromUserId, pc);
       await pc.setLocalDescription(await pc.createAnswer());
+      this.limitVideoBitrate(pc);
       this.send('ANSWER', { targetUserId: fromUserId, sdp: pc.localDescription?.sdp });
     } catch {
       // 그사이 더 새 offer로 연결을 바꿨다.
@@ -381,18 +486,19 @@ export class TourConnection {
     await Promise.all(pending.map((candidate) => pc.addIceCandidate(candidate).catch(() => {})));
   }
 
-  private createPeer(userId: number): RTCPeerConnection {
+  private createPeer(userId: number, offerer: boolean): RTCPeerConnection {
     this.peers.get(userId)?.pc.close();
     const pc = new RTCPeerConnection({
       iceServers: this.iceServers,
       iceTransportPolicy: this.options.forceRelay ? 'relay' : 'all',
     });
-    this.peers.set(userId, { pc, pendingCandidates: [] });
+    const peer: Peer = { pc, pendingCandidates: [], offerer, audio: null, video: null };
+    this.peers.set(userId, peer);
     // 연결 중이던 것을 새 연결로 바꾸면 그 사이 영상이 끊기므로 끊김으로 센다.
     const metrics = this.metricsOf(userId);
     if (metrics.state === 'connected') this.markLost(metrics, Date.now());
     metrics.state = 'new';
-    const current = () => this.peers.get(userId)?.pc === pc;
+    const current = () => this.peers.get(userId) === peer;
 
     pc.onicecandidate = (event) => {
       if (event.candidate && current()) {
@@ -402,14 +508,14 @@ export class TourConnection {
     pc.onconnectionstatechange = () => {
       if (current()) this.onPeerState(userId, pc.connectionState);
     };
-    pc.ontrack = (event) => {
-      if (!current() || this.options.role !== 'VIEWER') return;
-      const [stream] = event.streams;
-      if (stream && stream !== this.remoteStream) {
-        this.remoteStream = stream;
-        this.emit();
-      }
+    // 상대가 아직 트랙을 싣지 않았어도 자리마다 받는 트랙이 생긴다. 싣는 순간부터 소리·영상이 들어온다.
+    pc.ontrack = ({ track }) => {
+      if (!current()) return;
+      if (track.kind === 'audio') peer.audio = new MediaStream([track]);
+      else peer.video = new MediaStream([track]);
+      this.emit();
     };
+    this.emit();
     return pc;
   }
 
@@ -428,13 +534,13 @@ export class TourConnection {
     }
     metrics.state = state;
 
-    // 시청자는 방문자와의 연결 상태를 보고한다 → 참여자 목록의 "연결됨/연결 끊김" (SIG-04)
-    if (this.options.role === 'VIEWER' && userId === this.visitorUserId) {
+    // 호스트가 아니면 호스트와의 연결 상태를 보고한다 → 참여자 목록의 "연결됨/연결 끊김" (SIG-04)
+    if (!this.isHost() && userId === this.hostUserId) {
       if (state === 'connected') this.report('CONNECTED');
       else if (state === 'failed') this.report('DISCONNECTED');
     }
-    // 방문자는 연결에 실패한 시청자에게 연결을 새로 맺는다 (FR-054 자동 재연결)
-    if (this.options.role === 'VISITOR' && state === 'failed') void this.offerTo(userId);
+    // 연결에 실패하면 처음 요청한 쪽이 새로 요청한다 (FR-054 자동 재연결)
+    if (state === 'failed' && this.peers.get(userId)?.offerer) void this.offerTo(userId);
     this.emit();
   }
 
@@ -486,15 +592,13 @@ export class TourConnection {
   }
 
   private limitVideoBitrate(pc: RTCPeerConnection) {
-    pc.getSenders()
-      .filter((sender) => sender.track?.kind === 'video')
-      .forEach((sender) => {
-        const params = sender.getParameters();
-        if (!params.encodings?.length) params.encodings = [{}];
-        params.encodings[0].maxBitrate = MAX_VIDEO_BITRATE;
-        params.encodings[0].scaleResolutionDownBy = liveScaleOf(sender.track);
-        sender.setParameters(params).catch(() => {});
-      });
+    const sender = this.senderOf(pc, 'video');
+    if (!sender?.track) return;
+    const params = sender.getParameters();
+    if (!params.encodings?.length) params.encodings = [{}];
+    params.encodings[0].maxBitrate = MAX_VIDEO_BITRATE;
+    params.encodings[0].scaleResolutionDownBy = liveScaleOf(sender.track);
+    sender.setParameters(params).catch(() => {});
   }
 
   // TURN 자격증명은 시간 제한이 있어 만료 전에 새로 받아 이후 연결부터 쓴다 (TOUR-02 보조)
@@ -574,10 +678,15 @@ export class TourConnection {
   }
 
   private buildSnapshot(): TourSnapshot {
+    const host = this.hostUserId === null || this.isHost() ? undefined : this.peers.get(this.hostUserId);
     return {
       signaling: this.signaling,
-      visitorUserId: this.visitorUserId,
-      remoteStream: this.remoteStream,
+      hostUserId: this.hostUserId,
+      hostVideo: host?.video ?? null,
+      remoteAudio: [...this.peers]
+        .filter(([, peer]) => peer.audio)
+        .map(([userId, peer]) => ({ userId, stream: peer.audio as MediaStream })),
+      mediaStates: [...this.mediaStates.values()],
       peers: [...this.metrics.values()].map((peer) => ({ ...peer })),
       ended: this.ended,
       closed: this.closedReason,

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
+import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { getCandidates } from '../../lib/candidateApi';
 import { devFlags } from '../../lib/devFlags';
@@ -13,9 +14,12 @@ import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingIndicator } from './RecordingConsent';
+import RemoteAudio from './RemoteAudio';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { playAllRemoteAudio } from './unlockAudio';
 import { useNow, useTourSnapshot } from './useTour';
+import VoiceTiles from './VoiceTiles';
 import './Tour.css';
 
 type Facing = 'environment' | 'user';
@@ -105,7 +109,8 @@ export default function TourVisitorPage() {
 }
 
 // 24 방문자 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
-// 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보낸다.
+// 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
+// 마이크를 켠 시청자는 영상 오른쪽 위 참가자 칸에 보이고, 처음 켜면 스피커로 나온다고 알린다 (집보기 설계 C8).
 function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
@@ -138,9 +143,23 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatesLoad, setCandidatesLoad] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // 시청자 목소리 자동 재생이 막혔다(화면을 누르기 전에 새로 열었을 때). 누르면 다시 재생한다.
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const recorderRef = useRef<TourRecorder | null>(null);
+  // C8 스피커 안내는 집보기마다 한 번만 띄운다.
+  const speakerNoticedRef = useRef(false);
+  const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  // 참여자 입·퇴장 때 참여자 목록(이름)을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
+  const refreshTour = useEffectEvent(() => {
+    getCurrentTour(workspaceId)
+      .then((current) => {
+        if (current) setTour(current);
+      })
+      .catch(() => {});
+  });
 
   useEffect(() => {
     if (meId === null || !canUseCamera()) return;
@@ -169,12 +188,12 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         }
         created = new TourConnection({
           tourId: join.tour.tourId,
-          role: 'VISITOR',
           signalingPath: join.signalingPath,
           ice: join.ice,
           localStream: opened,
           forceRelay: devFlags.relay,
           collectStats: devFlags.debug,
+          onRoomChange: () => refreshTour(),
           onRecordingChange: (next) => {
             const active = activeRecording(next);
             setRecording(active);
@@ -309,6 +328,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     if (!track) return;
     track.enabled = !track.enabled;
     setMicOn(track.enabled);
+    // 시청자 화면의 참여자 상태에 "마이크 끔"을 띄운다.
+    connection?.reportMedia();
   };
 
   // 휴대폰은 카메라를 하나씩만 열 수 있어 지금 카메라를 끄고 반대쪽을 켠다. 시청자와는 다시 연결하지 않는다.
@@ -327,7 +348,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
       const opened = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(target) });
       const track = opened.getVideoTracks()[0];
       stream.addTrack(track);
-      await connection.replaceVideoTrack(track, stream);
+      await connection.replaceVideoTrack(track);
       setFacing(target);
       setMirrored(isFrontCamera(track, target));
     };
@@ -367,6 +388,23 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const reconnecting = snapshot?.signaling === 'reconnecting';
   const nicknameOf = (userId: number) =>
     tour?.participants.find((p) => p.userId === userId)?.nickname ?? `시청자 ${userId}`;
+
+  // 참가자 칸: 마이크를 켠 시청자 (C8). 마이크 상태는 MEDIA_STATE로 받는다 (SIG-07).
+  const micUserIds =
+    broadcasting && snapshot
+      ? snapshot.mediaStates.filter((state) => state.mic).map((state) => state.userId)
+      : [];
+  const tiles = micUserIds.map((userId) => ({ userId, nickname: nicknameOf(userId), label: nicknameOf(userId) }));
+  // 처음 마이크를 켠 시청자. 이름을 받은 뒤에 안내한다.
+  const speakerName = tour?.participants.find((p) => p.userId === micUserIds[0])?.nickname ?? null;
+  const noticeSpeaker = useEffectEvent((nickname: string) => {
+    showToast(`${nickname} 님 목소리가 휴대폰 스피커로 나와요. 집주인이 있으면 이어폰을 써 주세요.`);
+  });
+  useEffect(() => {
+    if (speakerName === null || speakerNoticedRef.current) return;
+    speakerNoticedRef.current = true;
+    noticeSpeaker(speakerName);
+  }, [speakerName]);
 
   const found = candidates && tourCandidateId !== null ? findTourCandidate(candidates, tourCandidateId) : null;
   const checklist = found ? buildChecklist(found.candidate.location) : null;
@@ -444,6 +482,18 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </p>
       )}
       {broadcasting && error && <p className="broadcast__notice broadcast__notice--warn">{error}</p>}
+      {broadcasting && soundBlocked && (
+        <button
+          type="button"
+          className="broadcast__notice broadcast__notice--action"
+          onClick={() => {
+            playAllRemoteAudio();
+            setSoundBlocked(false);
+          }}
+        >
+          참여자 목소리를 들으려면 여기를 눌러 주세요.
+        </button>
+      )}
 
       <div className="broadcast__screen">
         <video
@@ -509,8 +559,12 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
             </p>
           )
         )}
+        {broadcasting && <VoiceTiles tiles={tiles} compact />}
         {devFlags.debug && snapshot && <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />}
       </div>
+      {broadcasting && snapshot && (
+        <RemoteAudio streams={snapshot.remoteAudio} muted={false} onBlocked={() => setSoundBlocked(true)} />
+      )}
 
       <footer className="broadcast__controls">
         <button
