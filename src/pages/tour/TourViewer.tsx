@@ -289,7 +289,9 @@ export default function TourViewerPage() {
         <p className="tour__subtitle">
           {recording
             ? `집보기가 끝날 때까지 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.`
-            : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+            : tour.recordingSkipped
+              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
+              : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
         </p>
       </div>
 

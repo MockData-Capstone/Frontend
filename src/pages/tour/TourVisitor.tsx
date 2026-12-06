@@ -431,7 +431,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
             ? recordingMimeType
               ? `집보기가 끝날 때까지 녹화돼요. 영상은 암호화해 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 촬영 전에 중개사·임대인의 동의를 확인해 주세요.`
               : '이 브라우저는 녹화를 지원하지 않아 이 기기에서는 녹화되지 않아요.'
-            : '촬영 전에 중개사·임대인의 동의를 확인해 주세요. 녹화하지 않으면 영상은 저장되지 않아요.'}
+            : tour?.recordingSkipped
+              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 촬영 전에 중개사·임대인의 동의를 확인해 주세요.'
+              : '촬영 전에 중개사·임대인의 동의를 확인해 주세요. 녹화하지 않으면 영상은 저장되지 않아요.'}
         </p>
       )}
       {broadcasting && recordingNotice && <p className="broadcast__notice">{recordingNotice}</p>}
