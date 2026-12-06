@@ -56,7 +56,7 @@ test('missing analysis keeps every item and only replaces the basis', () => {
   assert.equal(items.length, 5);
   assert.equal(items[0].title, '목적지까지 걸어 보기');
   assert.deepEqual(items.map((i) => i.compactBasis), [
-    '경로 정보 없음', '건물 자료 밖이라 계산 못 함', '녹화하지 않으면 영상은 저장되지 않아요.', '정보 없음', '정보 없음',
+    '경로 정보 없음', '건물 자료 밖이라 계산 못 함', '집보기는 시작부터 끝날 때까지 녹화돼요.', '정보 없음', '정보 없음',
   ]);
   // 옛 응답처럼 sunlight·noise 필드가 아예 없어도 같다.
   assert.deepEqual(buildChecklist({ slope: null, vehicleAccess: null }).map((i) => i.compactBasis), items.map((i) => i.compactBasis));
