@@ -2,6 +2,7 @@ import { isCancel } from 'axios';
 import { forceLogout, getTokens, refreshTokens } from './api';
 import { parseInstant } from './time';
 import { getIceServers } from './tourApi';
+import { LINK_OK, type LinkState, nextLinkState } from './weakLink';
 import { WS_BASE_URL, WsClose, retryDelay, serverNow, syncServerClock } from './websocket';
 import type {
   IceServers,
@@ -56,6 +57,24 @@ export function preferH264<T extends { mimeType: string }>(codecs: T[]): T[] {
 // 큰 쪽은 상대 요청을 버리고 자기 요청의 답을 기다린다. 새로 온 사람만 요청하므로 다시 연결할 때만 드물게 생긴다.
 export function acceptsOffer(state: RTCSignalingState, selfUserId: number | null, fromUserId: number): boolean {
   return state !== 'have-local-offer' || selfUserId === null || selfUserId < fromUserId;
+}
+
+// 지금 쓰는 ICE 후보 쌍. Chrome은 transport에 선택된 쌍을 알려 주고, 아니면 지명(nominated)돼 성공한 쌍을 쓴다.
+function selectedPair(stats: RTCStatsReport): RTCIceCandidatePairStats | undefined {
+  const reports: RTCStats[] = [];
+  stats.forEach((report: RTCStats) => reports.push(report));
+  const selectedId = reports
+    .filter((report) => report.type === 'transport')
+    .map((report) => (report as RTCTransportStats).selectedCandidatePairId)
+    .find(Boolean);
+  return (
+    selectedId
+      ? stats.get(selectedId)
+      : reports.find((report) => {
+          const candidatePair = report as RTCIceCandidatePairStats;
+          return report.type === 'candidate-pair' && candidatePair.nominated && candidatePair.state === 'succeeded';
+        })
+  ) as RTCIceCandidatePairStats | undefined;
 }
 
 // 선택된 ICE 후보 쌍으로 본 연결 방식: 같은 네트워크 직접 / STUN으로 찾은 주소로 직접(P2P) / TURN 중계
@@ -176,6 +195,8 @@ export class TourConnection {
   // 시그널링 방에 들어와 있는 다른 참여자
   private readonly roomUserIds = new Set<number>();
   private readonly mediaStates = new Map<number, TourMediaState>();
+  // 호스트가 연결마다 판정한 약한 연결 상태 (53번). 없으면 영상을 보낸다
+  private readonly links = new Map<number, LinkState>();
   private selfUserId: number | null = null;
   private hostUserId: number | null = null;
   private signaling: TourSnapshot['signaling'] = 'connecting';
@@ -189,6 +210,7 @@ export class TourConnection {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private iceTimer: ReturnType<typeof setTimeout> | undefined;
   private statsTimer: ReturnType<typeof setInterval> | undefined;
+  private linkTimer: ReturnType<typeof setInterval> | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly eventListeners = new Set<(event: TourConnectionEvent) => void>();
   private snapshot: TourSnapshot;
@@ -204,6 +226,7 @@ export class TourConnection {
     if (options.collectStats) {
       this.statsTimer = setInterval(() => void this.collectStats(), STATS_INTERVAL_MS);
     }
+    this.linkTimer = setInterval(() => void this.checkLinks(), STATS_INTERVAL_MS);
     this.open();
   }
 
@@ -260,6 +283,7 @@ export class TourConnection {
     clearTimeout(this.retryTimer);
     clearTimeout(this.iceTimer);
     clearInterval(this.statsTimer);
+    clearInterval(this.linkTimer);
     this.socket?.close(1000);
     this.socket = null;
     this.peers.forEach(({ pc }) => pc.close());
@@ -358,6 +382,7 @@ export class TourConnection {
     clearTimeout(this.retryTimer);
     clearTimeout(this.iceTimer);
     clearInterval(this.statsTimer);
+    clearInterval(this.linkTimer);
     this.peers.forEach(({ pc }) => pc.close());
     this.peers.clear();
     this.signaling = 'closed';
@@ -466,6 +491,8 @@ export class TourConnection {
   // 새 호스트는 넣어 둔 카메라를 싣고, 이전 호스트는 영상을 뺀다. 다른 참여자는 새 호스트 연결의 영상을 본다.
   private onHostChanged(change: TourHostChange) {
     this.hostUserId = change.hostUserId;
+    // 약한 연결 판정은 보내는 호스트 기준이라 호스트가 바뀌면 처음부터 다시 한다.
+    this.links.clear();
     void this.applyTrack('video');
     // 참여자 목록의 "연결됨"은 호스트와의 연결 기준이다. 새 호스트는 송출 중이라 연결됨이다.
     const hostLink = this.peers.get(change.hostUserId)?.pc.connectionState;
@@ -550,6 +577,7 @@ export class TourConnection {
     });
     const peer: Peer = { pc, pendingCandidates: [], offerer, audio: null, video: null };
     this.peers.set(userId, peer);
+    this.links.delete(userId);
     // 연결 중이던 것을 새 연결로 바꾸면 그 사이 영상이 끊기므로 끊김으로 센다.
     const metrics = this.metricsOf(userId);
     if (metrics.state === 'connected') this.markLost(metrics, Date.now());
@@ -606,6 +634,7 @@ export class TourConnection {
     if (!peer) return;
     peer.pc.close();
     this.peers.delete(userId);
+    this.links.delete(userId);
     const metrics = this.metricsOf(userId);
     if (metrics.state === 'connected') this.markLost(metrics, Date.now());
     metrics.state = 'closed';
@@ -664,23 +693,47 @@ export class TourConnection {
     return this.mediaStates.get(userId)?.device ?? 'MOBILE';
   }
 
-  // 연결마다 받는 기기에 맞춰 집 영상 화질을 정한다. 보내는 영상이 없으면(호스트가 아님) 두지 않는다.
+  // 연결마다 받는 기기에 맞춰 집 영상 화질을 정하고, 약한 연결이면 영상을 끈다(소리만 감).
+  // 보내는 영상이 없으면(호스트가 아님) 두지 않는다.
   private applyVideoQuality(userId: number) {
     const pc = this.peers.get(userId)?.pc;
     const sender = pc ? this.senderOf(pc, 'video') : null;
     if (!sender?.track) return;
-    const target = liveEncoding(this.deviceOf(userId), sender.track.getSettings());
+    const target = {
+      ...liveEncoding(this.deviceOf(userId), sender.track.getSettings()),
+      active: (this.links.get(userId) ?? LINK_OK).video,
+    };
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     const [encoding] = params.encodings;
     if (
       encoding.maxBitrate === target.maxBitrate &&
-      encoding.scaleResolutionDownBy === target.scaleResolutionDownBy
+      encoding.scaleResolutionDownBy === target.scaleResolutionDownBy &&
+      encoding.active === target.active
     ) {
       return;
     }
     Object.assign(encoding, target);
     sender.setParameters(params).catch(() => {});
+  }
+
+  // 53번 약한 연결: 호스트는 연결마다 보내는 쪽 여유 대역을 재서 오래 모자라면 그 연결의 영상을 끄고, 넉넉해지면 다시 켠다.
+  private async checkLinks() {
+    if (!this.isHost()) return;
+    const now = Date.now();
+    await Promise.all(
+      [...this.peers].map(async ([userId, { pc }]) => {
+        if (pc.connectionState !== 'connected') return;
+        const stats = await pc.getStats().catch(() => null);
+        if (this.peers.get(userId)?.pc !== pc || !this.isHost()) return;
+        const bps = (stats && selectedPair(stats)?.availableOutgoingBitrate) ?? null;
+        const before = this.links.get(userId) ?? LINK_OK;
+        const after = nextLinkState(before, bps, now);
+        if (after === before) return;
+        this.links.set(userId, after);
+        if (after.video !== before.video) this.applyVideoQuality(userId);
+      }),
+    );
   }
 
   // TURN 자격증명은 시간 제한이 있어 만료 전에 새로 받아 이후 연결부터 쓴다 (TOUR-02 보조)
@@ -713,25 +766,7 @@ export class TourConnection {
       [...this.peers].map(async ([userId, { pc }]) => {
         if (pc.connectionState !== 'connected') return;
         const stats = await pc.getStats();
-        const reports: RTCStats[] = [];
-        stats.forEach((report: RTCStats) => reports.push(report));
-        // Chrome은 transport에 선택된 쌍을 알려주고, 아니면 지명(nominated)돼 성공한 쌍을 쓴다.
-        const selectedId = reports
-          .filter((report) => report.type === 'transport')
-          .map((report) => (report as RTCTransportStats).selectedCandidatePairId)
-          .find(Boolean);
-        const pair = (
-          selectedId
-            ? stats.get(selectedId)
-            : reports.find((report) => {
-                const candidatePair = report as RTCIceCandidatePairStats;
-                return (
-                  report.type === 'candidate-pair' &&
-                  candidatePair.nominated &&
-                  candidatePair.state === 'succeeded'
-                );
-              })
-        ) as RTCIceCandidatePairStats | undefined;
+        const pair = selectedPair(stats);
         if (!pair) return;
         const types = [pair.localCandidateId, pair.remoteCandidateId].map(
           (id) => (stats.get(id) as { candidateType?: string } | undefined)?.candidateType,

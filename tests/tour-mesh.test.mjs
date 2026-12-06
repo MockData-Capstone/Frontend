@@ -68,6 +68,13 @@ class FakePeerConnection {
     this.slots.forEach((s) => this.ontrack?.({ track: s.receiver.track }));
   }
   async addIceCandidate() {}
+  // Stats a test sets: the selected candidate pair's available outgoing bitrate.
+  async getStats() {
+    return new Map([
+      ['T1', { type: 'transport', selectedCandidatePairId: 'CP1' }],
+      ['CP1', { type: 'candidate-pair', availableOutgoingBitrate: this.bps }],
+    ]);
+  }
   close() { this.closed = true; this.signalingState = 'closed'; }
   getConfiguration() { return {}; }
   setConfiguration() {}
@@ -304,12 +311,12 @@ test('the host sends 1080p at 2.5 Mbps to a PC and 720p at 1 Mbps to a phone, pe
   });
   await flush();
   const videoSender = (userId) => pcFor(socket, userId).slots[1].sender;
-  assert.deepEqual(videoSender(2).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
-  assert.deepEqual(videoSender(3).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  assert.deepEqual(videoSender(2).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, active: true });
+  assert.deepEqual(videoSender(3).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5, active: true });
   // Until the receiver's device is known the host sends the smaller phone quality, then raises it.
-  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5 });
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 1_000_000, scaleResolutionDownBy: 1.5, active: true });
   socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: true, device: 'PC' });
-  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1 });
+  assert.deepEqual(videoSender(4).params.encodings[0], { maxBitrate: 2_500_000, scaleResolutionDownBy: 1, active: true });
   // A microphone change on the same device does not set the parameters again.
   const sets = videoSender(4).sets;
   socket.receive('MEDIA_STATE', { userId: 4, camera: false, mic: false, device: 'PC' });
@@ -365,4 +372,39 @@ test('without H.264 the browser order stays, and without codec preferences the c
   await flush();
   assert.equal(pcFor(socket, 1).slots[1].codecs, undefined);
   assert.equal(socket.ofType('OFFER').length, 1);
+});
+
+test('the host turns off video only on a connection that stays weak, keeps the voice, and turns it back on (53)', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const socket = connect(new FakeStream([track('video', 'camera'), track('audio', 'mic')]));
+  socket.receive('JOINED', { selfUserId: 1, hostUserId: 1, visitorUserId: 1, peers: [{ userId: 2 }, { userId: 3 }], mediaStates: [] });
+  await flush();
+  const weakPc = pcFor(socket, 2);
+  const strongPc = pcFor(socket, 3);
+  weakPc.bps = 200_000;
+  strongPc.bps = 2_000_000;
+  weakPc.connect();
+  strongPc.connect();
+  const videoOn = (pc) => pc.slots[1].sender.params.encodings[0].active;
+  const advance = async (ms) => {
+    for (let i = 0; i < ms / 2000; i += 1) {
+      t.mock.timers.tick(2000);
+      await flush();
+    }
+  };
+  // Samples every 2 s from 2 s: still on at 10 s, off at 12 s.
+  await advance(10_000);
+  assert.equal(videoOn(weakPc), true);
+  await advance(2000);
+  assert.equal(videoOn(weakPc), false);
+  assert.equal(videoOn(strongPc), true);
+  assert.equal(weakPc.slots[0].sender.track.id, 'mic');
+  assert.equal(weakPc.slots[1].sender.params.encodings[0].maxBitrate, 1_000_000);
+
+  weakPc.bps = 1_000_000;
+  await advance(10_000);
+  assert.equal(videoOn(weakPc), false);
+  await advance(2000);
+  assert.equal(videoOn(weakPc), true);
+  connection.close();
 });
