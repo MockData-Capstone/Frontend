@@ -8,7 +8,7 @@ import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
 import { getCurrentTour, joinTour, leaveTour } from '../../lib/tourApi';
-import { TourConnection } from '../../lib/webrtc';
+import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
 import { getMembers } from '../../lib/workspaceApi';
 import type { Tour, TourRecording, WorkspaceMember } from '../../types';
 import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
@@ -82,14 +82,14 @@ export default function TourViewerPage() {
     };
   }, [workspace.id]);
 
-  // 참여자 입·퇴장·연결 상태가 바뀌면 목록을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
-  const refreshTour = useEffectEvent(() => {
+  // 참여자 입·퇴장·연결 상태·호스트가 바뀌면 목록을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
+  const refreshTour = () => {
     getCurrentTour(workspace.id)
       .then((current) => {
         if (current) setTour(current);
       })
       .catch(() => {});
-  });
+  };
 
   // TOUR-07 녹화 상태(동의하고 들어온 참여자, 녹화 종료)를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
   const updateRecording = (next: TourRecording) => {
@@ -97,7 +97,19 @@ export default function TourViewerPage() {
     setTour((current) => (current ? { ...current, recording: active } : current));
     if (!active && tour?.recording?.recordingId === next.recordingId) showToast(recordingEndNotice(next.endReason));
   };
-  const applyRecording = useEffectEvent((next: TourRecording) => updateRecording(next));
+
+  const onConnectionEvent = useEffectEvent((event: TourConnectionEvent) => {
+    switch (event.type) {
+      case 'room':
+      case 'hostChanged':
+        refreshTour();
+        return;
+      case 'recording':
+        updateRecording(event.recording);
+        return;
+    }
+  });
+  useEffect(() => connection?.listen((event) => onConnectionEvent(event)), [connection]);
 
   const tourId = tour?.tourId ?? null;
   const isHost = Boolean(tour && tour.host.userId === meId);
@@ -130,8 +142,6 @@ export default function TourViewerPage() {
             localStream: micRef.current ? new MediaStream([micRef.current]) : undefined,
             forceRelay: devFlags.relay,
             collectStats: devFlags.debug,
-            onRoomChange: () => refreshTour(),
-            onRecordingChange: (next) => applyRecording(next),
           });
           setConnection(created);
           setTour(join.tour);

@@ -8,7 +8,7 @@ import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
-import { TourConnection } from '../../lib/webrtc';
+import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
 import type { Candidate, Tour, TourJoin, TourRecording } from '../../types';
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
@@ -153,13 +153,29 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // 참여자 입·퇴장 때 참여자 목록(이름)을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
-  const refreshTour = useEffectEvent(() => {
+  const refreshTour = () => {
     getCurrentTour(workspaceId)
       .then((current) => {
         if (current) setTour(current);
       })
       .catch(() => {});
+  };
+
+  const onConnectionEvent = useEffectEvent((event: TourConnectionEvent) => {
+    switch (event.type) {
+      case 'room':
+      case 'hostChanged':
+        refreshTour();
+        return;
+      case 'recording': {
+        const active = activeRecording(event.recording);
+        setRecording(active);
+        if (!active) setRecordingNotice(recordingEndNotice(event.recording.endReason));
+        return;
+      }
+    }
   });
+  useEffect(() => connection?.listen((event) => onConnectionEvent(event)), [connection]);
 
   useEffect(() => {
     if (meId === null || !canUseCamera()) return;
@@ -193,12 +209,6 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           localStream: opened,
           forceRelay: devFlags.relay,
           collectStats: devFlags.debug,
-          onRoomChange: () => refreshTour(),
-          onRecordingChange: (next) => {
-            const active = activeRecording(next);
-            setRecording(active);
-            if (!active) setRecordingNotice(recordingEndNotice(next.endReason));
-          },
         });
         setMirrored(isFrontCamera(opened.getVideoTracks()[0], 'environment'));
         setStream(opened);
