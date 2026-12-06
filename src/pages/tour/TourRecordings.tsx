@@ -11,6 +11,7 @@ import { parseInstant } from '../../lib/time';
 import type { Tour, TourRecording } from '../../types';
 import { formatElapsed } from './format';
 import RecordingPlayer from './RecordingPlayer';
+import { buildTimeline } from './recordingTimeline';
 import './Tour.css';
 
 const DATE_TIME = new Intl.DateTimeFormat('ko-KR', {
@@ -24,11 +25,10 @@ const DATE = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' })
 const formatSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
 
+// 재생 막대와 같은 길이(구간 길이의 합, 구간 사이 빈틈 제외)를 보여 준다.
 function durationOf(recording: TourRecording): string | null {
-  if (!recording.startedAt || !recording.endedAt) return null;
-  return formatElapsed(
-    Math.max(0, Math.floor((parseInstant(recording.endedAt) - parseInstant(recording.startedAt)) / 1000)),
-  );
+  if (!recording.endedAt) return null;
+  return formatElapsed(Math.floor(buildTimeline(recording.segments).total));
 }
 
 // TOUR-08·09 녹화된 집보기. 그룹 멤버만 보고, 녹화한 방문자·동의한 참여자·호스트가 지운다.
