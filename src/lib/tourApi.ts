@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { IceServers, Tour, TourHistoryItem, TourJoin } from '../types';
+import type { IceServers, Tour, TourHistoryItem, TourHostHandoff, TourJoin } from '../types';
 
 // 영상은 서버를 거치지 않는다. 시작·참여 응답의 signalingPath로 시그널링 소켓에 접속해 P2P로 연결한다(lib/webrtc.ts).
 // 녹화는 투어를 시작하면 서버가 만들고, 호스트 기기가 따로 서버에 올린다(lib/tourRecorder.ts).
@@ -66,6 +66,27 @@ export async function leaveTour(tourId: number): Promise<void> {
 // TOUR-04 지금 호스트 종료 (모든 참여자의 연결을 정리) — DELETE /api/tours/{tourId}
 export async function endTour(tourId: number): Promise<void> {
   await api.delete(`/api/tours/${tourId}`);
+}
+
+// TOUR-11 지금 호스트가 연결된 참여자 1명에게 호스트 넘기기를 요청한다. 대상이 60초(expiresAt) 안에 수락해야 넘어간다.
+// 다시 요청하면 앞 요청을 대신한다. 대상이 연결되어 있지 않으면 409 HOST_HANDOFF_TARGET_UNAVAILABLE
+// — POST /api/tours/{tourId}/host-handoff
+export async function requestHostHandoff(tourId: number, targetUserId: number): Promise<TourHostHandoff> {
+  const { data } = await api.post<TourHostHandoff>(`/api/tours/${tourId}/host-handoff`, { targetUserId });
+  return data;
+}
+
+// TOUR-11 요청받은 참여자가 수락한다. 서버는 역할을 바꾸고 이전 호스트의 녹화 구간을 닫은 뒤 바뀐 투어를 준다.
+// 요청이 없거나 시간이 지났거나 다른 사람에게 다시 요청했으면 409 NO_HOST_HANDOFF_REQUEST
+// — POST /api/tours/{tourId}/host-handoff/accept
+export async function acceptHostHandoff(tourId: number): Promise<Tour> {
+  const { data } = await api.post<TourResponse>(`/api/tours/${tourId}/host-handoff/accept`);
+  return withHost(data);
+}
+
+// TOUR-11 요청받은 참여자가 거절한다. 호스트는 그대로다 — POST /api/tours/{tourId}/host-handoff/reject
+export async function rejectHostHandoff(tourId: number): Promise<void> {
+  await api.post(`/api/tours/${tourId}/host-handoff/reject`);
 }
 
 // TOUR-02 보조 STUN·TURN과 시간 제한 자격증명. expiresAt 전에 다시 받는다 — GET /api/tours/{tourId}/ice-servers

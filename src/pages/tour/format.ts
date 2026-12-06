@@ -1,4 +1,5 @@
 import type { PeerRoute, TourEndState } from '../../lib/webrtc';
+import { parseInstant } from '../../lib/time';
 import type { RecordingEndReason, TourConnectionState, TourRecording } from '../../types';
 
 // 진행 시간 "03:05", 1시간이 넘으면 "1:02:03"
@@ -63,4 +64,9 @@ export function recordingEndNotice(reason: RecordingEndReason | null): string {
   return reason === 'SIZE_LIMIT'
     ? '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요. 집보기는 계속돼요.'
     : '녹화를 멈췄어요.';
+}
+
+// TOUR-11 호스트 넘기기 요청이 무효가 되기까지 남은 초 (올림, 0 아래로 내려가지 않음). now는 서버 시각
+export function secondsLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.ceil((parseInstant(expiresAt) - now) / 1000));
 }
