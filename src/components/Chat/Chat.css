@@ -48,6 +48,23 @@
   align-items: center;
   gap: 8px;
   margin-top: 6px;
+  /* 누르면 프로필 팝업이 열리는 버튼 (MEM-07) */
+  padding: 2px 6px 2px 2px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-message__sender:hover .chat-message__nickname {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chat-message__sender:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 1px;
 }
 
 .chat-message__sender .avatar {

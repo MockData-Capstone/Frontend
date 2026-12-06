@@ -48,6 +48,18 @@ export interface AcceptInvitationResult {
   alreadyMember: boolean;
 }
 
+// MEM-07 채팅에서 연 멤버 프로필 — GET /api/workspaces/{workspaceId}/members/{userId}/profile
+// sharedWorkspaces는 나도 속한 그룹만, 최근 활동순으로 온다.
+export interface MemberProfileDetail {
+  userId: number;
+  nickname: string;
+  profileImageUrl: string | null;
+  signedUpAt: string;
+  role: WorkspaceRole;
+  joinedAt: string;
+  sharedWorkspaces: { id: number; name: string }[];
+}
+
 // MEM-03 멤버 목록 항목 — GET /api/workspaces/{workspaceId}/members
 export interface WorkspaceMember {
   userId: number;
