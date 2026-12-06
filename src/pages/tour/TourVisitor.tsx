@@ -9,6 +9,7 @@ import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
+import { createVoiceMix, recordingTracks, type VoiceMix } from '../../lib/voiceMix';
 import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
 import { serverNow } from '../../lib/websocket';
 import type { Candidate, Tour, TourHostChange, TourHostHandoff, TourJoin, TourRecording } from '../../types';
@@ -140,6 +141,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const [pendingHandoff, setPendingHandoff] = useState<TourHostHandoff | null>(null);
   const [handedTo, setHandedTo] = useState<string | null>(null);
   const recorderRef = useRef<TourRecorder | null>(null);
+  // D7 녹화에 넣을 목소리를 섞는 곳. 녹화하는 동안만 있다
+  const mixRef = useRef<VoiceMix | null>(null);
   // 이 화면이 연 카메라·마이크와 연결. 화면을 떠나면 닫는다. 호스트를 넘기면 시청 화면에 맡기고 비운다.
   const streamRef = useRef<MediaStream | null>(null);
   const connectionRef = useRef<TourConnection | null>(null);
@@ -384,20 +387,41 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const recordingNow =
     recording?.status === 'RECORDING' && tour?.host.userId === meId && !ended ? recording : null;
   const recordingId = recordingNow?.recordingId ?? null;
+  // D7 녹화에는 호스트 마이크와 다른 참여자 목소리를 섞어 넣는다(섞기를 못 하면 호스트 마이크만).
+  const voiceInputs = useEffectEvent(() => [
+    stream?.getAudioTracks()[0],
+    ...(snapshot?.remoteAudio ?? []).map((voice) => voice.stream.getAudioTracks()[0]),
+  ]);
   useEffect(() => {
     if (recordingId === null || !stream || !recordingMimeType) return;
-    const recorder = new TourRecorder(recordingId, stream, recordingMimeType, {
-      onChunkLost: () => setRecordingNotice('녹화 일부가 저장되지 않았어요. 이어서 녹화하고 있어요.'),
-      // 서버가 끝낸 이유는 RECORDING_UPDATED로 따로 온다.
-      onFinished: () => {},
-      onFailed: () => setRecordingNotice('이 기기에서 녹화를 시작하지 못했어요.'),
-    });
+    const mix = createVoiceMix();
+    mix?.setInputs(voiceInputs());
+    mixRef.current = mix;
+    const recorder = new TourRecorder(
+      recordingId,
+      () => new MediaStream(recordingTracks(stream, mix)),
+      recordingMimeType,
+      {
+        onChunkLost: () => setRecordingNotice('녹화 일부가 저장되지 않았어요. 이어서 녹화하고 있어요.'),
+        // 서버가 끝낸 이유는 RECORDING_UPDATED로 따로 온다.
+        onFinished: () => {},
+        onFailed: () => setRecordingNotice('이 기기에서 녹화를 시작하지 못했어요.'),
+      },
+    );
     recorderRef.current = recorder;
     return () => {
-      void recorder.stop();
+      // 마지막 조각까지 섞은 소리가 들어가도록 녹화기가 멈춘 뒤에 섞기를 닫는다.
+      void recorder.stop().finally(() => mix?.close());
       if (recorderRef.current === recorder) recorderRef.current = null;
+      if (mixRef.current === mix) mixRef.current = null;
     };
   }, [recordingId, stream, recordingMimeType]);
+
+  // 참여자가 들어오고 나가면 섞는 입력만 바꾼다. 녹화 트랙은 그대로다.
+  const remoteAudio = snapshot?.remoteAudio;
+  useEffect(() => {
+    mixRef.current?.setInputs(voiceInputs());
+  }, [remoteAudio]);
 
   // 끝나면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다.
   useEffect(() => {
@@ -655,6 +679,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           className="broadcast__notice broadcast__notice--action"
           onClick={() => {
             playAllRemoteAudio();
+            mixRef.current?.resume();
             setSoundBlocked(false);
           }}
         >
