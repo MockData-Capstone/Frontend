@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
+import Dialog from '../../components/Dialog';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { getCandidates } from '../../lib/candidateApi';
@@ -10,8 +11,20 @@ import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourAp
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
 import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
 import type { Candidate, Tour, TourJoin, TourRecording } from '../../types';
+import {
+  cameraErrorMessage,
+  canUseCamera,
+  countCameras,
+  type Facing,
+  isFrontCamera,
+  isPermissionError,
+  openCameraAndMic,
+  stopStream,
+  swapCamera,
+} from './camera';
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
+import DeviceCheck from './DeviceCheck';
 import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingIndicator } from './RecordingConsent';
 import RemoteAudio from './RemoteAudio';
@@ -22,53 +35,9 @@ import { useNow, useTourSnapshot } from './useTour';
 import VoiceTiles from './VoiceTiles';
 import './Tour.css';
 
-type Facing = 'environment' | 'user';
-// preparing: 카메라·투어 준비 중 / live: 송출 중 / denied: 카메라 권한 거부 / unsupported: HTTPS가 아니라 카메라를 못 씀
-// taken: 다른 멤버가 먼저 시작함 (TOUR-10)
-type Phase = 'preparing' | 'live' | 'denied' | 'unsupported' | 'taken' | 'error';
-
-// 녹화를 1080p로 남기려고 1920×1080으로 찍는다(12-06 결정). 카메라가 지원하지 않으면 브라우저가 가까운 해상도를 고른다.
-// 실시간 송출은 시청자가 늘수록 업로드가 커져(PRD R7) lib/webrtc.ts에서 720p로 줄여 보낸다.
-const videoConstraints = (facing: Facing): MediaTrackConstraints => ({
-  facingMode: { ideal: facing },
-  width: { ideal: 1920 },
-  height: { ideal: 1080 },
-  frameRate: { ideal: 24, max: 30 },
-});
-
-// 카메라 권한은 HTTPS(또는 localhost)에서만 요청할 수 있다 (NFR-011)
-const canUseCamera = () => window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
-
-// 실제로 켜진 카메라가 전면인지. 노트북 웹캠처럼 방향을 알려 주지 않으면 요청한 방향을 따른다.
-const isFrontCamera = (track: MediaStreamTrack | undefined, requested: Facing) => {
-  const actual = track?.getSettings().facingMode;
-  return actual ? actual === 'user' : requested === 'user';
-};
-
-// 기기의 카메라 수. 권한을 받은 뒤에 세야 정확하다. 셀 수 없으면 null.
-async function countCameras(): Promise<number | null> {
-  try {
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    return devices.filter((d) => d.kind === 'videoinput').length;
-  } catch {
-    return null;
-  }
-}
-
-const stopStream = (stream: MediaStream | null) => stream?.getTracks().forEach((track) => track.stop());
-
-function cameraErrorMessage(err: unknown): string | null {
-  if (!(err instanceof DOMException)) return null;
-  switch (err.name) {
-    case 'NotFoundError':
-    case 'OverconstrainedError':
-      return '사용할 수 있는 카메라를 찾지 못했어요.';
-    case 'NotReadableError':
-      return '다른 앱이 카메라를 쓰고 있어요. 그 앱을 닫고 다시 시도해 주세요.';
-    default:
-      return null;
-  }
-}
+// preparing: 카메라·투어 준비 중 / check: 시작 전 확인 창 (C2) / live: 송출 중 / denied: 카메라 권한 거부
+// unsupported: HTTPS가 아니라 카메라를 못 씀 / taken: 다른 멤버가 호스트인 집보기가 진행 중 (TOUR-10)
+type Phase = 'preparing' | 'check' | 'live' | 'denied' | 'unsupported' | 'taken' | 'error';
 
 // 다른 멤버가 이미 집보기 중이다. 그룹에서 한 번에 하나만 할 수 있어 늦게 시작한 쪽은 그 집보기에 참여하게 한다.
 class TourTakenError extends Error {
@@ -108,12 +77,14 @@ export default function TourVisitorPage() {
   return <TourVisitor key={workspaceId} workspaceId={Number(workspaceId)} candidateId={candidateId} />;
 }
 
-// 24 방문자 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
-// 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
+// 24 호스트 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
+// 카메라 권한을 받은 뒤 시작 전 확인 창(C2)에서 캠·마이크를 확인하고 투어를 시작한다. 진행 중인 내 투어면 바로 다시 들어간다.
+// 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
 // 마이크를 켠 시청자는 영상 오른쪽 위 참가자 칸에 보이고, 처음 켜면 스피커로 나온다고 알린다 (집보기 설계 C8).
 function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
+  const navigate = useNavigate();
   const listPath = `/workspaces/${workspaceId}/candidates`;
   const viewerPath = `/workspaces/${workspaceId}/tour`;
   // 돌아가면 고른 후보지를 그대로 다시 고른 상태로 둔다.
@@ -131,6 +102,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // 카메라가 하나뿐이면 전환할 곳이 없어 [카메라 전환]을 숨긴다.
   const [cameraCount, setCameraCount] = useState<number | null>(null);
   const [micOn, setMicOn] = useState(true);
+  // C4 캠. 영상 트랙을 끄기만(enabled) 해서 시청자 화면에는 "캠을 껐어요"가, 녹화에는 그동안 검은 화면이 남는다.
+  const [camOn, setCamOn] = useState(true);
   const [busy, setBusy] = useState(false);
   // TOUR-07 진행 중인 녹화와 녹화 안내(끝난 이유, 놓친 조각, 녹화 실패)
   const [recording, setRecording] = useState<TourRecording | null>(null);
@@ -146,6 +119,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // 시청자 목소리 자동 재생이 막혔다(화면을 누르기 전에 새로 열었을 때). 누르면 다시 재생한다.
   const [soundBlocked, setSoundBlocked] = useState(false);
   const recorderRef = useRef<TourRecorder | null>(null);
+  // 이 화면이 연 카메라·마이크와 연결. 화면을 떠나면 닫는다.
+  const streamRef = useRef<MediaStream | null>(null);
+  const connectionRef = useRef<TourConnection | null>(null);
   // C8 스피커 안내는 집보기마다 한 번만 띄운다.
   const speakerNoticedRef = useRef(false);
   const { showToast } = useToast();
@@ -177,69 +153,123 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   });
   useEffect(() => connection?.listen((event) => onConnectionEvent(event)), [connection]);
 
+  // 화면을 떠나면 연결을 닫고 카메라·마이크를 끈다. 카메라를 바꿔도 같은 MediaStream에 트랙을 바꿔 끼우므로 여기서 모두 끈다.
+  useEffect(() => {
+    const owned = { stream: streamRef, connection: connectionRef };
+    return () => {
+      owned.connection.current?.close();
+      stopStream(owned.stream.current);
+    };
+  }, []);
+
+  // 연 카메라·마이크를 이 화면 것으로 삼는다. 다시 시도해 새로 열었으면 앞의 것은 끈다.
+  const ownStream = (opened: MediaStream, requested: Facing) => {
+    if (streamRef.current !== opened) stopStream(streamRef.current);
+    streamRef.current = opened;
+    setStream(opened);
+    setFacing(requested);
+    setMirrored(isFrontCamera(opened.getVideoTracks()[0], requested));
+    setMicOn(true);
+    setCamOn(true);
+  };
+
+  const releaseStream = () => {
+    stopStream(streamRef.current);
+    streamRef.current = null;
+    setStream(null);
+  };
+
+  const goLive = (join: TourJoin) => {
+    connectionRef.current?.close();
+    const created = new TourConnection({
+      tourId: join.tour.tourId,
+      signalingPath: join.signalingPath,
+      ice: join.ice,
+      localStream: streamRef.current ?? undefined,
+      forceRelay: devFlags.relay,
+      collectStats: devFlags.debug,
+    });
+    connectionRef.current = created;
+    setConnection(created);
+    setTour(join.tour);
+    setRecording(activeRecording(join.tour.recording));
+    setPhase('live');
+  };
+
+  const failStart = (err: unknown) => {
+    if (isPermissionError(err)) {
+      setPhase('denied');
+      return;
+    }
+    releaseStream();
+    if (err instanceof TourTakenError) {
+      setTakenBy(err.nickname);
+      setPhase('taken');
+      return;
+    }
+    setError(cameraErrorMessage(err) ?? getErrorMessage(err, '집보기를 시작하지 못했어요.'));
+    setPhase('error');
+  };
+
+  // 다른 멤버가 호스트인 집보기가 진행 중이면 카메라를 켜지 않는다 (TOUR-10).
+  // 카메라 권한을 받은 뒤, 내가 호스트인 집보기가 있으면 다시 들어가고(TOUR-05) 없으면 시작 전 확인 창을 띄운다 (C2).
+  const prepare = useEffectEvent(async (cancelled: () => boolean) => {
+    let opened: MediaStream | null = null;
+    try {
+      const current = await getCurrentTour(workspaceId);
+      if (cancelled()) return;
+      if (current && current.host.userId !== meId) throw new TourTakenError(current.host.nickname);
+      opened = await openCameraAndMic('environment');
+      // 장치 이름·수는 권한을 받은 뒤에야 제대로 보여서 카메라를 연 다음에 센다.
+      const cameras = await countCameras();
+      // 권한 창을 기다리는 사이 화면을 떠났으면 바로 끈다.
+      if (cancelled()) {
+        stopStream(opened);
+        return;
+      }
+      setCameraCount(cameras);
+      ownStream(opened, 'environment');
+      if (!current) {
+        setPhase('check');
+        return;
+      }
+      const join = await rejoinTour(current.tourId);
+      if (!cancelled()) goLive(join);
+    } catch (err) {
+      if (opened && streamRef.current !== opened) stopStream(opened);
+      if (!cancelled()) failStart(err);
+    }
+  });
+
   useEffect(() => {
     if (meId === null || !canUseCamera()) return;
     let cancelled = false;
-    let opened: MediaStream | null = null;
-    let created: TourConnection | null = null;
     // StrictMode가 effect를 두 번 돌려도 카메라·투어 시작이 한 번만 되도록 한 틱 미룬다.
-    const timer = setTimeout(async () => {
-      try {
-        opened = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints('environment'),
-          audio: { echoCancellation: true, noiseSuppression: true },
-        });
-        // 권한 창을 기다리는 사이 화면을 떠났으면 바로 끈다(정리 함수는 이미 지나갔다).
-        if (cancelled) {
-          stopStream(opened);
-          return;
-        }
-        // 장치 이름·수는 권한을 받은 뒤에야 제대로 보여서 카메라를 연 다음에 센다.
-        const cameras = await countCameras();
-        if (!cancelled) setCameraCount(cameras);
-        const join = await startOrRejoin(workspaceId, meId, candidateId);
-        if (cancelled) {
-          stopStream(opened);
-          return;
-        }
-        created = new TourConnection({
-          tourId: join.tour.tourId,
-          signalingPath: join.signalingPath,
-          ice: join.ice,
-          localStream: opened,
-          forceRelay: devFlags.relay,
-          collectStats: devFlags.debug,
-        });
-        setMirrored(isFrontCamera(opened.getVideoTracks()[0], 'environment'));
-        setStream(opened);
-        setConnection(created);
-        setTour(join.tour);
-        setRecording(activeRecording(join.tour.recording));
-        setPhase('live');
-      } catch (err) {
-        stopStream(opened);
-        if (cancelled) return;
-        if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
-          setPhase('denied');
-          return;
-        }
-        if (err instanceof TourTakenError) {
-          setTakenBy(err.nickname);
-          setPhase('taken');
-          return;
-        }
-        setError(cameraErrorMessage(err) ?? getErrorMessage(err, '집보기를 시작하지 못했어요.'));
-        setPhase('error');
-      }
-    }, 0);
+    const timer = setTimeout(() => void prepare(() => cancelled), 0);
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      created?.close();
-      // 카메라를 바꿔도 같은 MediaStream에 트랙을 바꿔 끼우므로 여기서 모두 끈다.
-      stopStream(opened);
     };
-  }, [workspaceId, meId, candidateId, attempt]);
+  }, [meId, attempt]);
+
+  // 시작 전 확인 창 [집보기 시작]: 고른 캠·마이크 상태 그대로 시작한다. 그사이 다른 멤버가 시작했으면 그 집보기에 참여하게 한다.
+  const begin = async () => {
+    if (meId === null) return;
+    setBusy(true);
+    try {
+      goLive(await startOrRejoin(workspaceId, meId, candidateId));
+    } catch (err) {
+      failStart(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 시작 전 확인 창 [취소]·바깥 클릭: 카메라·마이크를 끄고 집보기 준비로 돌아간다.
+  const cancelCheck = () => {
+    releaseStream();
+    navigate(readyPath);
+  };
 
   useEffect(() => {
     const video = videoRef.current;
@@ -251,9 +281,11 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const ended = snapshot?.ended ?? null;
   const endedNow = ended !== null;
   const tourCandidateId = tour?.candidate?.candidateId ?? null;
+  // 시작하기 전에는 고른 후보지 이름을 시작 전 확인 창에 쓴다.
+  const lookupCandidateId = tourCandidateId ?? candidateId ?? null;
 
   useEffect(() => {
-    if (tourCandidateId === null) return;
+    if (lookupCandidateId === null) return;
     let cancelled = false;
     getCandidates(workspaceId)
       .then((list) => {
@@ -267,7 +299,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, tourCandidateId, candidatesLoad, endedNow]);
+  }, [workspaceId, lookupCandidateId, candidatesLoad, endedNow]);
 
   // TOUR-07 투어를 시작하면 서버가 녹화를 만든다. 호스트 기기는 송출 중인 카메라·마이크를 구간별로 녹화해 올리고,
   // 녹화가 끝나면(투어 종료·최대 크기) 남은 조각까지 올린다. 화면을 새로 열면 새 구간으로 이어 간다.
@@ -342,23 +374,28 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     connection?.reportMedia();
   };
 
+  // C4 [캠]: 시청자 화면에 "캠을 껐어요"를 띄우고, 녹화는 끈 동안 검은 화면으로 이어 간다(중간 중지 없음, 12-06 10차).
+  const toggleCamera = () => {
+    const track = stream?.getVideoTracks()[0];
+    if (!track) return;
+    track.enabled = !track.enabled;
+    setCamOn(track.enabled);
+    connection?.reportMedia();
+  };
+
   // 휴대폰은 카메라를 하나씩만 열 수 있어 지금 카메라를 끄고 반대쪽을 켠다. 시청자와는 다시 연결하지 않는다.
   // 브라우저 녹화는 트랙이 바뀌면 끊겨서, 녹화 중이면 지금 구간을 닫고 바꾼 뒤 새 구간으로 이어 녹화한다.
+  // 시작 전 확인 창에서도 쓴다(연결 전).
   const switchCamera = async () => {
-    if (!stream || !connection) return;
+    if (!stream) return;
     const next: Facing = facing === 'environment' ? 'user' : 'environment';
-    const previous = stream.getVideoTracks()[0];
     const recorder = recorderRef.current;
     setBusy(true);
     setError(null);
     await recorder?.suspend();
-    previous?.stop();
-    if (previous) stream.removeTrack(previous);
     const attach = async (target: Facing) => {
-      const opened = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(target) });
-      const track = opened.getVideoTracks()[0];
-      stream.addTrack(track);
-      await connection.replaceVideoTrack(track);
+      const track = await swapCamera(stream, target);
+      await connection?.replaceVideoTrack(track);
       setFacing(target);
       setMirrored(isFrontCamera(track, target));
     };
@@ -417,6 +454,10 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   }, [speakerName]);
 
   const found = candidates && tourCandidateId !== null ? findTourCandidate(candidates, tourCandidateId) : null;
+  // 시작 전 확인 창에 쓰는 고른 후보지 이름. 불러오지 못했거나 그사이 지워졌으면 이름 없이 안내한다.
+  const startName =
+    candidates && candidateId !== undefined ? (findTourCandidate(candidates, candidateId)?.candidate.name ?? null) : null;
+  const canFlip = cameraCount === null || cameraCount > 1;
   const checklist = found ? buildChecklist(found.candidate.location) : null;
   const detailPath = found ? `/workspaces/${workspaceId}/candidates/${found.candidate.candidateId}` : null;
   const toggleSheet = () => {
@@ -512,8 +553,11 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           autoPlay
           playsInline
           muted
-          hidden={!broadcasting}
+          hidden={!broadcasting || !camOn}
         />
+        {broadcasting && !camOn && !message && (
+          <p className="broadcast__placeholder">캠이 꺼져 있어요. 시청자에게 화면이 보이지 않아요.</p>
+        )}
         {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
         {broadcasting && sheetOpen && (
           <div className="broadcast__sheet" role="dialog" aria-label="현장에서 확인할 것">
@@ -565,7 +609,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         ) : (
           !broadcasting && (
             <p className="broadcast__placeholder">
-              {facing === 'environment' ? '후면' : '전면'} 카메라 연결 중
+              {phase === 'check' ? '캠·마이크 확인 중' : `${facing === 'environment' ? '후면' : '전면'} 카메라 연결 중`}
             </p>
           )
         )}
@@ -576,7 +620,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         <RemoteAudio streams={snapshot.remoteAudio} muted={false} onBlocked={() => setSoundBlocked(true)} />
       )}
 
-      <footer className="broadcast__controls">
+      <footer className="broadcast__controls broadcast__controls--tight">
         <button
           type="button"
           className="broadcast__control"
@@ -589,13 +633,25 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           </span>
           <span>{micOn ? '마이크' : '마이크 꺼짐'}</span>
         </button>
-        {/* 카메라가 하나면 숨긴다 */}
-        {(cameraCount === null || cameraCount > 1) && (
+        <button
+          type="button"
+          className="broadcast__control"
+          onClick={toggleCamera}
+          disabled={!broadcasting}
+          aria-pressed={!camOn}
+        >
+          <span className="broadcast__control-icon">
+            <VideoIcon off={!camOn} />
+          </span>
+          <span>{camOn ? '캠' : '캠 꺼짐'}</span>
+        </button>
+        {/* 카메라가 하나면 숨긴다. 캠을 끈 동안에는 바꿀 수 없다 */}
+        {canFlip && (
           <button
             type="button"
             className="broadcast__control"
             onClick={switchCamera}
-            disabled={!broadcasting || busy}
+            disabled={!broadcasting || busy || !camOn}
           >
             <span className="broadcast__control-icon">
               <CameraIcon />
@@ -612,6 +668,41 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           집보기 종료
         </button>
       </footer>
+
+      <Dialog
+        open={phase === 'check'}
+        title="집보기 시작 전 확인"
+        description={`${startName ? `${startName} 집보기를 시작해요. ` : ''}캠과 마이크가 켜진 채로 시작해요.`}
+        confirmLabel="집보기 시작"
+        busy={busy}
+        busyLabel="시작하는 중"
+        onConfirm={begin}
+        onClose={cancelCheck}
+      >
+        <DeviceCheck
+          stream={stream}
+          nickname={me?.nickname ?? ''}
+          camOn={camOn}
+          micOn={micOn}
+          facing={facing}
+          mirrored={mirrored}
+          canFlip={canFlip}
+          busy={busy}
+          onToggleCam={toggleCamera}
+          onToggleMic={toggleMic}
+          onFlip={switchCamera}
+        />
+        {error && <p className="device-check__note device-check__warn">{error}</p>}
+        {!camOn && (
+          <p className="device-check__note device-check__warn">
+            캠을 끄고 시작하면 시청자에게 화면이 보이지 않아요. 집보기 중에 [캠]으로 켤 수 있어요.
+          </p>
+        )}
+        <p className="device-check__note">시작하면 녹화도 함께 시작돼요. 집보기가 끝날 때까지 녹화돼요.</p>
+        <p className="device-check__note">
+          시청자는 마이크가 꺼진 채로 들어와요. 시청자가 마이크를 켜면 목소리가 휴대폰 스피커로 나와요.
+        </p>
+      </Dialog>
     </div>
   );
 }
@@ -634,6 +725,16 @@ function MicIcon({ off }: { off: boolean }) {
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       {off && <path d="M4 4l16 16" />}
+    </svg>
+  );
+}
+
+function VideoIcon({ off }: { off: boolean }) {
+  return (
+    <svg {...iconProps}>
+      <rect x="3" y="6" width="13" height="12" rx="2" />
+      <path d="M16 10l5-3v10l-5-3" />
+      {off && <path d="M3 3l18 18" />}
     </svg>
   );
 }
