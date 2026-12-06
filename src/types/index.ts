@@ -341,7 +341,8 @@ export interface TourRecording {
   // 동의 팝업에 그대로 보여 주는 목적·보관 기간
   purpose: string;
   retentionDays: number;
-  mimeType: string;
+  // 첫 구간의 녹화 형식. 첫 구간을 열기 전에는 null
+  mimeType: string | null;
   // 모든 구간의 합
   chunkCount: number;
   sizeBytes: number;
