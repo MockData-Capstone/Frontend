@@ -48,6 +48,18 @@ export interface AcceptInvitationResult {
   alreadyMember: boolean;
 }
 
+// MEM-07 채팅에서 연 멤버 프로필 — GET /api/workspaces/{workspaceId}/members/{userId}/profile
+// sharedWorkspaces는 나도 속한 그룹만, 최근 활동순으로 온다.
+export interface MemberProfileDetail {
+  userId: number;
+  nickname: string;
+  profileImageUrl: string | null;
+  signedUpAt: string;
+  role: WorkspaceRole;
+  joinedAt: string;
+  sharedWorkspaces: { id: number; name: string }[];
+}
+
 // MEM-03 멤버 목록 항목 — GET /api/workspaces/{workspaceId}/members
 export interface WorkspaceMember {
   userId: number;
@@ -287,10 +299,19 @@ export interface TourParticipant {
 }
 
 // TOUR-03 — TourResponse. Workspace 소켓 TOUR_STARTED의 data도 같다.
+// TOUR-10 투어를 시작할 때 고른 볼 후보지. 이름은 시작 때 값이라 후보지가 지워져도 남는다.
+export interface TourCandidate {
+  candidateId: number;
+  name: string;
+}
+
 export interface Tour {
   tourId: number;
   workspaceId: number;
-  gameId: number;
+  // 미니게임 결과로 시작한 옛 투어만 값이 있다 (TOUR-10부터 미니게임 없이 시작)
+  gameId: number | null;
+  // 후보지 없이 시작한 투어는 null
+  candidate: TourCandidate | null;
   status: TourStatus;
   visitor: { userId: number; nickname: string };
   // false면 "방문자 연결 끊김"을 표시한다
@@ -358,6 +379,7 @@ export interface TourJoin {
 export interface TourHistoryItem {
   tourId: number;
   visitor: { userId: number; nickname: string };
+  candidate: TourCandidate | null;
   startedAt: string;
   endedAt: string | null;
   endReason: TourEndReason | null;

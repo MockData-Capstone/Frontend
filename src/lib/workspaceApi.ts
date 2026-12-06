@@ -3,6 +3,7 @@ import type {
   AcceptInvitationResult,
   Invitation,
   InvitationPreview,
+  MemberProfileDetail,
   WorkspaceDetail,
   WorkspaceMember,
   WorkspaceSummary,
@@ -60,6 +61,12 @@ export async function acceptInvitation(token: string): Promise<AcceptInvitationR
 }
 
 // MEM-03 멤버 목록 (참여 순) — GET /api/workspaces/{workspaceId}/members
+// MEM-07 멤버 프로필 (채팅에서 상대 프로필 열기)
+export async function getMemberProfile(workspaceId: number, userId: number): Promise<MemberProfileDetail> {
+  const { data } = await api.get<MemberProfileDetail>(`/api/workspaces/${workspaceId}/members/${userId}/profile`);
+  return data;
+}
+
 export async function getMembers(workspaceId: number): Promise<WorkspaceMember[]> {
   const { data } = await api.get<{ items: WorkspaceMember[] }>(
     `/api/workspaces/${workspaceId}/members`,

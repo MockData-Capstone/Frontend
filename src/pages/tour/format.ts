@@ -28,9 +28,9 @@ export function endNotice(ended: TourEndState, visitorNickname: string, meIsVisi
     case 'VISITOR_ENDED':
       return meIsVisitor ? '집보기를 끝냈어요.' : `${visitorNickname} 님이 집보기를 끝냈어요.`;
     case 'VISITOR_TIMEOUT':
-      return '방문자 연결이 3분 넘게 끊겨 집보기가 끝났어요.';
+      return '호스트 연결이 3분 넘게 끊겨 집보기가 끝났어요.';
     case 'VISITOR_LEFT_WORKSPACE':
-      return '방문자가 그룹을 나가 집보기가 끝났어요.';
+      return '호스트가 그룹을 나가 집보기가 끝났어요.';
     case 'WORKSPACE_DELETED':
       return '그룹이 삭제되어 집보기가 끝났어요.';
     case 'UNKNOWN':
@@ -71,7 +71,7 @@ export function recordingEndNotice(reason: RecordingEndReason | null): string {
     case 'SIZE_LIMIT':
       return '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요.';
     case 'VISITOR_RECONNECTED':
-      return '방문자가 화면을 새로 열어 녹화를 멈췄어요.';
+      return '호스트가 화면을 새로 열어 녹화를 멈췄어요.';
     case 'TOUR_ENDED':
     case 'STOPPED':
     case null:

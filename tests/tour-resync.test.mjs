@@ -43,18 +43,18 @@ const { control: react } = await server.ssrLoadModule('test-react');
 const { control: socket } = await server.ssrLoadModule('test-socket');
 const session = await server.ssrLoadModule('/src/lib/api.ts');
 const { useTourStatus } = await server.ssrLoadModule('/src/hooks/useTourStatus.ts');
-const { default: TourBanner } = await server.ssrLoadModule('/src/components/Tour/index.tsx');
+const { default: TourBanner, TourInProgressBanner } = await server.ssrLoadModule('/src/components/Tour/index.tsx');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-let currentTour, history, games, failed;
+let currentTour, history, failed, requested;
 beforeEach(() => {
   for (const cleanup of react.cleanups) cleanup?.();
   react.cleanups.length = 0; react.states.length = 0;
   socket.reconnect.length = 0; socket.messages.length = 0;
-  currentTour = null; history = []; games = []; failed = false;
+  currentTour = null; history = []; failed = false; requested = [];
   session.api.defaults.adapter = async (config) => {
+    requested.push(config.url);
     if (failed) throw new Error('Offline');
-    const data = config.url.endsWith('/tours/current') ? { tour: currentTour }
-      : config.url.endsWith('/tours') ? { items: history } : { items: games };
+    const data = config.url.endsWith('/tours/current') ? { tour: currentTour } : { items: history };
     return { data, status: 200, headers: {}, config };
   };
 });
@@ -76,10 +76,23 @@ test('a missed tour end updates history, while a failed resync preserves the las
   for (const reconnect of socket.reconnect) reconnect();
   await flush(); assert.deepEqual(react.states[0], { tour: null, lastEndedTourStartedAt: history[0].startedAt });
 });
-test('a missed game completion refreshes the existing tour banner after reconnect', async () => {
+test('the tour banner follows only the in-progress tour after reconnect, without minigame history (TOUR-10)', async () => {
   TourBanner({ workspaceId: 7, meId: 2 }); await flush();
-  assert.equal(react.states[1], null);
-  games = [{ gameId: 5, status: 'ABORTED' }, { gameId: 4, status: 'FINISHED', visitor: { userId: 2 } }];
+  assert.equal(react.states[0].tour, null);
+  currentTour = { tourId: 42, visitor: { userId: 3, nickname: '서연' } };
   for (const reconnect of socket.reconnect) reconnect();
-  await flush(); assert.equal(react.states[1].gameId, 4);
+  await flush(); assert.equal(react.states[0].tour.tourId, 42);
+  assert.equal(react.states.length, 1);
+  assert.ok(requested.length > 0 && requested.every((url) => /\/tours(\/current)?$/.test(url)), requested.join());
+});
+test('the banner invites other members to join and sends the host back to the broadcast screen', () => {
+  const banner = (tour, meId) => {
+    const [text, link] = TourInProgressBanner({ workspaceId: 7, meId, tour }).props.children.props.children;
+    return [text.props.children, link.props.to, link.props.children];
+  };
+  const tour = { tourId: 42, visitor: { userId: 3, nickname: '서연' } };
+  assert.deepEqual(banner(tour, 2), ['서연 님이 집보기 중이에요.', '/workspaces/7/tour', '집보기 참여']);
+  assert.deepEqual(banner(tour, 3), ['집보기를 송출하고 있어요.', '/workspaces/7/tour/broadcast', '송출 화면으로']);
+  assert.equal(TourInProgressBanner({ workspaceId: 7, meId: 2, tour: null }), null);
+  assert.equal(TourInProgressBanner({ workspaceId: 7, meId: 2, tour: undefined }), null);
 });

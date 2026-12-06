@@ -7,6 +7,11 @@ import type { IceServers, TourConnectionState, TourEndReason, TourRecording, Tou
 
 // 방문자 송출 상한. P2P는 시청자마다 영상을 따로 올려서 인원이 늘수록 업로드가 커진다 (PRD R7).
 const MAX_VIDEO_BITRATE = 1_000_000;
+// 집 영상은 벽·바닥 상태 같은 세부를 봐야 해서, 대역이 모자라도 해상도를 지키게 한다(초당 장면 수가 먼저 줄어든다).
+// 설정이 없으면 1 Mbps 상한에서 720p로 찍어도 480×270으로 낮아졌다 (집보기 설계 C1, PC Chrome 측정).
+const markDetail = (track: MediaStreamTrack) => {
+  if (track.kind === 'video') track.contentHint = 'detail';
+};
 const STATS_INTERVAL_MS = 2000;
 // TURN 자격증명이 만료되기 이만큼 전에 새로 받는다 (NFR-009)
 const ICE_REFRESH_MARGIN_MS = 60_000;
@@ -135,6 +140,7 @@ export class TourConnection {
 
   // 방문자: 카메라를 바꾸면 모든 시청자에게 보내는 영상만 바꿔 끼운다(다시 연결하지 않음).
   async replaceVideoTrack(track: MediaStreamTrack, stream: MediaStream) {
+    markDetail(track);
     this.localStream = stream;
     await Promise.all(
       [...this.peers.values()].flatMap(({ pc }) =>
@@ -307,7 +313,10 @@ export class TourConnection {
     const stream = this.localStream;
     if (!stream || !this.roomUserIds.has(userId)) return;
     const pc = this.createPeer(userId);
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    stream.getTracks().forEach((track) => {
+      markDetail(track);
+      pc.addTrack(track, stream);
+    });
     try {
       await pc.setLocalDescription(await pc.createOffer());
       this.limitVideoBitrate(pc);

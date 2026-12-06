@@ -12,15 +12,20 @@ import { getCurrentTour, joinTour, leaveTour } from '../../lib/tourApi';
 import { TourConnection } from '../../lib/webrtc';
 import { getMembers } from '../../lib/workspaceApi';
 import type { Tour, TourRecording, WorkspaceMember } from '../../types';
+import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
+import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, connectionLabel, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
+import TourChecklist from './TourChecklist';
+import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
 // 23 실시간 집보기 시청 (TOUR-02·03·04, SIG-01~05, UI v0.4 §6).
 // 방문자 영상을 P2P(안 되면 TURN)로 받는다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
-// 끝난 뒤 안내의 버튼은 후보지 목록으로 간다(UI명세 Q10).
+// 끝난 뒤 안내의 버튼은 본 후보지 상세로 간다 (TOUR-10에서 UI명세 Q10의 "후보지 목록"을 바꿈. 후보지가 없으면 목록).
+// 볼 후보지와 현장에서 확인할 것은 그룹 후보지 목록에서 찾고, 그룹 연결 통지로 이름 변경·삭제를 바로 반영한다.
 export default function TourViewerPage() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -42,6 +47,7 @@ export default function TourViewerPage() {
   const [consentBusy, setConsentBusy] = useState(false);
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
+  const { candidates, error: candidatesError } = useWorkspaceCandidates(workspace.id, meId);
   const screenRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -175,8 +181,8 @@ export default function TourViewerPage() {
           <p className="tour__subtitle">지금 진행 중인 집보기가 없어요.</p>
         </div>
         <div className="rec-item__actions">
-          <Link to={`/workspaces/${workspace.id}/minigame`} className="button button--secondary">
-            집보기 화면으로
+          <Link to={`/workspaces/${workspace.id}/tour/ready`} className="button button--secondary">
+            집보기 준비로
           </Link>
           <Link to={recordingsPath} className="button button--secondary">
             녹화 목록
@@ -193,6 +199,9 @@ export default function TourViewerPage() {
 
   const ended = snapshot?.ended ?? null;
   const recording = ended ? null : activeRecording(tour.recording);
+  const found = candidates && tour.candidate ? findTourCandidate(candidates, tour.candidate.candidateId) : null;
+  const checklist = found ? buildChecklist(found.candidate.location) : null;
+  const detailPath = found ? `/workspaces/${workspace.id}/candidates/${found.candidate.candidateId}` : null;
   const myConsent = recording?.consents.find((c) => c.userId === meId)?.decision;
 
   // 녹화 요청에 답한다. 녹화 중 동의 철회도 거절로 보낸다.
@@ -236,7 +245,7 @@ export default function TourViewerPage() {
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
   else if (!stream && snapshot?.signaling === 'joined' && !visitorLive)
-    placeholder = '방문자 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
+    placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
   else if (!stream) placeholder = '영상 연결 중';
 
   const handleLeave = async () => {
@@ -273,7 +282,7 @@ export default function TourViewerPage() {
             : p.userId === meId
               ? myStatus
               : connectionLabel(p.connectionState),
-        tag: p.role === 'VISITOR' ? '방문자' : p.userId === meId ? '나' : '시청자',
+        tag: p.role === 'VISITOR' ? '호스트' : p.userId === meId ? '나' : '시청자',
       })),
     ...members
       .filter((m) => !participantIds.has(m.userId))
@@ -289,6 +298,13 @@ export default function TourViewerPage() {
   return (
     <div className="tour">
       <div className="tour__heading">
+        {/* 후보지 없이 시작한 투어(미니게임으로 시작한 옛 투어)는 이 줄을 숨긴다 */}
+        {tour.candidate && (
+          <p className="tour__candidate">
+            {found && <span className="letter-badge">{found.number}</span>}
+            {found?.candidate.name ?? tour.candidate.name}
+          </p>
+        )}
         <h1 className="tour__title">실시간 집보기</h1>
         <p className="tour__subtitle">
           {workspace.name} · {tour.visitor.nickname} 님이 현장에서 영상을 보내고 있어요.
@@ -330,8 +346,8 @@ export default function TourViewerPage() {
                   {endNotice(ended, tour.visitor.nickname, false)}
                 </p>
                 <div className="rec-item__actions">
-                  <Link to={listPath} className="button button--secondary">
-                    후보지 목록으로
+                  <Link to={detailPath ?? listPath} className="button button--secondary">
+                    {detailPath ? '후보지 상세로' : '후보지 목록으로'}
                   </Link>
                   <Link to={recordingsPath} className="button button--secondary">
                     녹화 목록
@@ -382,6 +398,20 @@ export default function TourViewerPage() {
             </h2>
             <PlayerList rows={rows} />
           </section>
+
+          {tour.candidate && (
+            <section className="tour-card">
+              <h2 className="tour-card__title">현장에서 확인할 것</h2>
+              <p className="tour-card__hint">입지 분석의 추정치예요. 호스트가 현장에서 확인해요.</p>
+              {checklist ? (
+                <TourChecklist items={checklist} variant="compact" />
+              ) : (
+                <p className="tour-card__hint">
+                  {candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '확인 목록을 불러오지 못했어요.' : '불러오는 중...'}
+                </p>
+              )}
+            </section>
+          )}
 
           {/* 시청자 → 방문자 요청 수단은 미결(PRD Q7)이고 백엔드 기능이 없어 시안대로 두되 비활성 */}
           <section className="tour-card tour-card--memo">

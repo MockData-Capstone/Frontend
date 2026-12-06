@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/useChat';
 import { formatChatTime } from '../../lib/time';
+import type { MemberProfile } from '../../types';
 import type { ChatMessage } from '../../types/search';
 import Avatar from '../Avatar';
+import MemberProfileModal from '../MemberProfileModal';
 import './Chat.css';
 
 // 11 그룹 홈의 대화 (CHAT-01·02, UI v0.4 §6). 목록과 입력창을 따로 내보낸다 — 11 왼쪽 패널에서 둘 사이에
@@ -13,7 +15,9 @@ const STICK_THRESHOLD_PX = 80;
 // 맨 위에서 이만큼 안으로 올라오면 이전 기록을 불러온다.
 const LOAD_OLDER_THRESHOLD_PX = 60;
 
-export function ChatMessageList({ chat, meId }: { chat: Chat; meId: number | null }) {
+export function ChatMessageList({ chat, meId, workspaceId }: { chat: Chat; meId: number | null; workspaceId: number }) {
+  // 상대 프로필을 누르면 프로필 팝업을 연다 (MEM-07).
+  const [profileTarget, setProfileTarget] = useState<MemberProfile | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   // 이전 기록을 위에 붙이기 직전의 스크롤 — 붙인 뒤에도 보던 메시지가 그 자리에 있게 한다.
@@ -90,6 +94,7 @@ export function ChatMessageList({ chat, meId }: { chat: Chat; meId: number | nul
               message={message}
               mine={isMine(message)}
               showSender={showSender}
+              onOpenProfile={setProfileTarget}
             />
           );
         })}
@@ -97,6 +102,7 @@ export function ChatMessageList({ chat, meId }: { chat: Chat; meId: number | nul
           <PendingItem key={item.clientMessageId} item={item} onRetry={chat.retry} onDiscard={chat.discard} />
         ))}
       </ol>
+      <MemberProfileModal workspaceId={workspaceId} member={profileTarget} onClose={() => setProfileTarget(null)} />
     </div>
   );
 }
@@ -105,18 +111,25 @@ function MessageItem({
   message,
   mine,
   showSender,
+  onOpenProfile,
 }: {
   message: ChatMessage;
   mine: boolean;
   showSender: boolean;
+  onOpenProfile: (member: MemberProfile) => void;
 }) {
   return (
     <li className={`chat-message${mine ? ' chat-message--mine' : ''}`}>
       {showSender && message.sender && (
-        <div className="chat-message__sender">
+        <button
+          type="button"
+          className="chat-message__sender"
+          onClick={() => message.sender && onOpenProfile(message.sender)}
+          aria-label={`${message.sender.nickname} 프로필 보기`}
+        >
           <Avatar nickname={message.sender.nickname} profileImageUrl={message.sender.profileImageUrl} />
           <span className="chat-message__nickname">{message.sender.nickname}</span>
-        </div>
+        </button>
       )}
       <div className="chat-message__row">
         {/* 작성자가 탈퇴하면 서버가 작성자와 내용을 지우고 deleted로 준다 (AUTH-06) */}

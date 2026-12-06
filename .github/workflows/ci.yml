@@ -36,6 +36,6 @@ jobs:
         run: npm test
 
       # tsc -b 타입 체크 + vite build
-      # 이 CI가 main에서 통과하면 서버(zipfit.duckdns.org)가 2분 안에 가져가 배포한다 (Backend deploy/deploy-frontend.sh).
+      # 이 CI가 main에서 통과하면 서버(zipfitland.com)가 2분 안에 가져가 배포한다 (Backend deploy/deploy-frontend.sh, 배포 브랜치는 FRONTEND_BRANCH 기본 main).
       - name: Type check & Build
         run: npm run build

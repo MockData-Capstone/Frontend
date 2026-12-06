@@ -309,7 +309,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
           {tab === 'chat' && (
             <>
-              <ChatMessageList chat={chat} meId={meId} />
+              <ChatMessageList chat={chat} meId={meId} workspaceId={workspace.id} />
               <div className="search-panel__bottom">
                 <div className="search-panel__info">
                   <ConditionBox workspaceId={workspace.id} extracted={analysis?.conditions ?? null} />
