@@ -10,7 +10,7 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom',
 });
 after(() => server.close());
-const { buildTimeline, locate, positionOf } = await server.ssrLoadModule('/src/pages/tour/recordingTimeline.ts');
+const { buildTimeline, locate, positionOf, placeMessage } = await server.ssrLoadModule('/src/pages/tour/recordingTimeline.ts');
 
 const recorder = { userId: 1, nickname: '지민' };
 const segment = (segmentNo, startedAt, endedAt, chunkCount = 3) => ({
@@ -63,4 +63,20 @@ test('끝 시각이 없는 구간은 길이 0, 구간이 없으면 막대도 0',
   const empty = buildTimeline([]);
   assert.deepEqual(empty, { parts: [], total: 0 });
   assert.deepEqual(locate(empty, 10), { index: 0, offset: 0 });
+});
+
+test('D8 다시보기 대화: 보낸 시각을 재생 막대 위치로 바꾸고, 빈틈은 다음 구간 처음, 녹화 전·후를 가린다', () => {
+  assert.deepEqual(placeMessage(segments, '2026-12-06T09:59:59Z'), { kind: 'before' });
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:00:00Z'), { kind: 'at', position: 0 });
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:00:30.500Z'), { kind: 'at', position: 30.5 });
+  // 0번과 1번 사이 12초 빈틈 → 1번 구간 처음(막대 60초)
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:01:05Z'), { kind: 'at', position: 60 });
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:01:22Z'), { kind: 'at', position: 70 });
+  // 조각 없는 2번 구간 동안(10:01:42~43) → 3번 구간 처음(막대 90초)
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:01:42.500Z'), { kind: 'at', position: 90 });
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:02:43.250Z'), { kind: 'at', position: 150 });
+  // 마지막 구간 끝부터는 녹화 후
+  assert.deepEqual(placeMessage(segments, '2026-12-06T10:03:13.750Z'), { kind: 'after' });
+  // 영상이 있는 구간이 없으면 자리를 정하지 않는다
+  assert.deepEqual(placeMessage([segment(0, '2026-12-06T10:00:00Z', '2026-12-06T10:01:00Z', 0)], '2026-12-06T10:00:10Z'), { kind: 'none' });
 });

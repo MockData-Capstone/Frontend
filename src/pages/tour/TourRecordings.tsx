@@ -10,7 +10,7 @@ import { getCurrentTour } from '../../lib/tourApi';
 import { parseInstant } from '../../lib/time';
 import type { Tour, TourRecording } from '../../types';
 import { formatElapsed } from './format';
-import RecordingPlayer from './RecordingPlayer';
+import RecordingReplay from './RecordingReplay';
 import { buildTimeline } from './recordingTimeline';
 import './Tour.css';
 
@@ -32,7 +32,7 @@ function durationOf(recording: TourRecording): string | null {
 }
 
 // TOUR-08·09 녹화된 집보기. 그룹 멤버만 보고, 녹화한 방문자·동의한 참여자·호스트가 지운다.
-// 보관 기간이 지나면 서버가 자동으로 지운다.
+// 보관 기간이 지나면 서버가 자동으로 지운다. 재생하면 영상 옆에 그때 나눈 대화를 띄운다(집보기 설계 D8).
 export default function TourRecordingsPage() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -131,7 +131,7 @@ export default function TourRecordingsPage() {
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
-                {openId === recording.recordingId && <RecordingPlayer recording={recording} />}
+                {openId === recording.recordingId && <RecordingReplay recording={recording} />}
                 <div className="rec-item__actions">
                   <button
                     type="button"

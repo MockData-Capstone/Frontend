@@ -419,6 +419,18 @@ export interface RecordingSegment {
   endedAt: string | null;
 }
 
+// TOUR-08 다시보기 대화 (집보기 설계 D8). 녹화한 집보기에서 보낸 메시지 1개.
+// offsetMs는 녹화 시작부터 보낸 시각까지(음수면 녹화 전)이고 구간 사이 빈틈도 들어 있다.
+export interface RecordingMessage {
+  messageId: number;
+  // 작성자가 탈퇴했으면 sender·content가 null이고 deleted가 true다
+  sender: MemberProfile | null;
+  content: string | null;
+  deleted: boolean;
+  createdAt: string;
+  offsetMs: number;
+}
+
 // TOUR-08 재생 티켓. <video>는 인증 헤더를 보낼 수 없어 영상 주소에 ?ticket=으로 붙인다
 export interface RecordingTicket {
   ticket: string;

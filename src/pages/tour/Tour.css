@@ -1475,3 +1475,103 @@
 .chat--dark .chat-composer__send {
   background: var(--success);
 }
+
+/* TOUR-08 다시보기 + 그때 대화 (집보기 설계 D8, 8.6절). PC는 영상 오른쪽 280px, 휴대폰은 영상 아래 */
+.rec-replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 12px;
+}
+
+.rec-replay__chat {
+  position: relative;
+  max-height: 320px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.rec-replay__title {
+  margin: 0 4px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rec-replay__hint {
+  margin: 0 4px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.rec-replay__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-replay__line {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 6px;
+  width: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-radius: 4px;
+}
+
+button.rec-replay__line {
+  cursor: pointer;
+}
+
+button.rec-replay__line:hover,
+.rec-replay__item.is-current .rec-replay__line {
+  background: var(--selected-bg);
+}
+
+button.rec-replay__line:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -2px;
+}
+
+.rec-replay__time {
+  font-variant-numeric: tabular-nums;
+  color: var(--success);
+}
+
+.rec-replay__time.is-off {
+  color: var(--text-sub);
+}
+
+.rec-replay__text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rec-replay__who {
+  margin-right: 4px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+@media (max-width: 640px) {
+  .rec-replay {
+    grid-template-columns: 1fr;
+  }
+
+  .rec-replay__chat {
+    max-height: 240px;
+  }
+}
