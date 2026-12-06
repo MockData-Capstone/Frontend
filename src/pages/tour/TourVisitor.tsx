@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
+import { getCandidates } from '../../lib/candidateApi';
 import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
 import { requestRecording, stopRecording } from '../../lib/recordingApi';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
 import { TourConnection } from '../../lib/webrtc';
-import type { Tour, TourJoin, TourRecording } from '../../types';
+import type { Candidate, Tour, TourJoin, TourRecording } from '../../types';
+import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, endNotice, formatElapsed, recordingEndNotice } from './format';
 import { RecordingIndicator } from './RecordingConsent';
+import TourChecklist from './TourChecklist';
+import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { useNow, useTourSnapshot } from './useTour';
 import './Tour.css';
 
 type Facing = 'environment' | 'user';
 // preparing: 카메라·투어 준비 중 / live: 송출 중 / denied: 카메라 권한 거부 / unsupported: HTTPS가 아니라 카메라를 못 씀
-type Phase = 'preparing' | 'live' | 'denied' | 'unsupported' | 'error';
+// taken: 다른 멤버가 먼저 시작함 (TOUR-10)
+type Phase = 'preparing' | 'live' | 'denied' | 'unsupported' | 'taken' | 'error';
 
 // 휴대폰 세로 화면 기준 720p. 시청자가 늘수록 업로드가 커져 상한을 둔다 (PRD R7).
 const videoConstraints = (facing: Facing): MediaTrackConstraints => ({
@@ -61,17 +66,31 @@ function cameraErrorMessage(err: unknown): string | null {
   }
 }
 
-// 진행 중인 내 투어가 있으면 다시 들어가고(TOUR-05), 없으면 새로 시작한다(TOUR-01).
-async function startOrRejoin(workspaceId: number, meId: number): Promise<TourJoin> {
+// 다른 멤버가 이미 집보기 중이다. 그룹에서 한 번에 하나만 할 수 있어 늦게 시작한 쪽은 그 집보기에 참여하게 한다.
+class TourTakenError extends Error {
+  nickname: string;
+
+  constructor(nickname: string) {
+    super(`${nickname} 님이 먼저 시작했어요.`);
+    this.nickname = nickname;
+  }
+}
+
+// 진행 중인 내 투어가 있으면 다시 들어가고(TOUR-05), 없으면 고른 후보지로 새로 시작한다(TOUR-01·10).
+async function startOrRejoin(workspaceId: number, meId: number, candidateId: number | undefined): Promise<TourJoin> {
   const current = await getCurrentTour(workspaceId);
-  if (current?.visitor.userId === meId) return rejoinTour(current.tourId);
+  if (current) {
+    if (current.visitor.userId === meId) return rejoinTour(current.tourId);
+    throw new TourTakenError(current.visitor.nickname);
+  }
   try {
-    return await startTour(workspaceId);
+    return await startTour(workspaceId, candidateId);
   } catch (err) {
-    // 다른 탭·기기에서 방금 시작했다.
+    // 다른 탭·기기 또는 다른 멤버가 방금 시작했다.
     if (getErrorCode(err) === 'TOUR_IN_PROGRESS') {
       const started = await getCurrentTour(workspaceId);
       if (started?.visitor.userId === meId) return rejoinTour(started.tourId);
+      if (started) throw new TourTakenError(started.visitor.nickname);
     }
     throw err;
   }
@@ -79,16 +98,21 @@ async function startOrRejoin(workspaceId: number, meId: number): Promise<TourJoi
 
 export default function TourVisitorPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
-  return <TourVisitor key={workspaceId} workspaceId={Number(workspaceId)} />;
+  const [searchParams] = useSearchParams();
+  // TOUR-10 집보기 준비에서 고른 볼 후보지 (없으면 후보지 없이 시작)
+  const candidateId = Number(searchParams.get('candidateId')) || undefined;
+  return <TourVisitor key={workspaceId} workspaceId={Number(workspaceId)} candidateId={candidateId} />;
 }
 
 // 24 방문자 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
 // 카메라 권한을 받은 뒤 투어를 시작하고, 시청자마다 P2P로 영상·음성을 보낸다.
-function TourVisitor({ workspaceId }: { workspaceId: number }) {
+function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
   const listPath = `/workspaces/${workspaceId}/candidates`;
-  const gamePath = `/workspaces/${workspaceId}/minigame`;
+  const viewerPath = `/workspaces/${workspaceId}/tour`;
+  // 돌아가면 고른 후보지를 그대로 다시 고른 상태로 둔다.
+  const readyPath = `/workspaces/${workspaceId}/tour/ready${candidateId === undefined ? '' : `?candidateId=${candidateId}`}`;
 
   const [phase, setPhase] = useState<Phase>(() => (canUseCamera() ? 'preparing' : 'unsupported'));
   const [attempt, setAttempt] = useState(0);
@@ -106,6 +130,14 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   // TOUR-07 진행 중인 녹화(동의 대기 포함)와 마지막으로 끝난 녹화의 안내
   const [recording, setRecording] = useState<TourRecording | null>(null);
   const [recordingNotice, setRecordingNotice] = useState<string | null>(null);
+  // TOUR-10 다른 멤버가 먼저 시작했을 때 그 멤버 이름
+  const [takenBy, setTakenBy] = useState<string | null>(null);
+  // TOUR-10 볼 후보지의 번호·확인 목록. 이 화면은 그룹 연결 밖이라 통지를 못 받아서,
+  // 시작할 때·[확인 목록]을 열 때·끝났을 때 새로 불러와 그사이 지워졌는지 확인한다.
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const [candidatesFailed, setCandidatesFailed] = useState(false);
+  const [candidatesLoad, setCandidatesLoad] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const recorderRef = useRef<TourRecorder | null>(null);
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -130,7 +162,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
         // 장치 이름·수는 권한을 받은 뒤에야 제대로 보여서 카메라를 연 다음에 센다.
         const cameras = await countCameras();
         if (!cancelled) setCameraCount(cameras);
-        const join = await startOrRejoin(workspaceId, meId);
+        const join = await startOrRejoin(workspaceId, meId, candidateId);
         if (cancelled) {
           stopStream(opened);
           return;
@@ -162,6 +194,11 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
           setPhase('denied');
           return;
         }
+        if (err instanceof TourTakenError) {
+          setTakenBy(err.nickname);
+          setPhase('taken');
+          return;
+        }
         setError(cameraErrorMessage(err) ?? getErrorMessage(err, '집보기를 시작하지 못했어요.'));
         setPhase('error');
       }
@@ -173,7 +210,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
       // 카메라를 바꿔도 같은 MediaStream에 트랙을 바꿔 끼우므로 여기서 모두 끈다.
       stopStream(opened);
     };
-  }, [workspaceId, meId, attempt]);
+  }, [workspaceId, meId, candidateId, attempt]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -183,6 +220,25 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   }, [stream]);
 
   const ended = snapshot?.ended ?? null;
+  const endedNow = ended !== null;
+  const tourCandidateId = tour?.candidate?.candidateId ?? null;
+
+  useEffect(() => {
+    if (tourCandidateId === null) return;
+    let cancelled = false;
+    getCandidates(workspaceId)
+      .then((list) => {
+        if (cancelled) return;
+        setCandidates(list);
+        setCandidatesFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setCandidatesFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, tourCandidateId, candidatesLoad, endedNow]);
 
   // TOUR-07 모두 동의하면 송출 중인 카메라·마이크를 녹화해 올리고, 녹화가 끝나면(누가 멈춤·투어 종료) 남은 조각까지 올린다.
   const recordingNow =
@@ -330,6 +386,14 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   const nicknameOf = (userId: number) =>
     tour?.participants.find((p) => p.userId === userId)?.nickname ?? `시청자 ${userId}`;
 
+  const found = candidates && tourCandidateId !== null ? findTourCandidate(candidates, tourCandidateId) : null;
+  const checklist = found ? buildChecklist(found.candidate.location) : null;
+  const detailPath = found ? `/workspaces/${workspaceId}/candidates/${found.candidate.candidateId}` : null;
+  const toggleSheet = () => {
+    if (!sheetOpen) setCandidatesLoad((value) => value + 1);
+    setSheetOpen(!sheetOpen);
+  };
+
   let message: { title: string; text?: string } | null = null;
   if (ended) {
     message = { title: '집보기가 끝났어요', text: endNotice(ended, tour?.visitor.nickname ?? '', true) };
@@ -345,6 +409,8 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
       title: '카메라 권한이 필요해요',
       text: '브라우저 주소창의 자물쇠(또는 사이트 설정)에서 카메라와 마이크를 "허용"으로 바꾼 뒤 다시 시도해 주세요.',
     };
+  } else if (phase === 'taken') {
+    message = { title: `${takenBy} 님이 먼저 시작했어요.` };
   } else if (phase === 'error') {
     message = { title: '집보기를 시작하지 못했어요', text: error ?? undefined };
   }
@@ -360,6 +426,23 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
         {broadcasting && <RecordingIndicator recording={recording} />}
         <span>시청 {viewerCount}명</span>
       </header>
+
+      {tour?.candidate && (
+        <div className="broadcast__candidate">
+          {found && <span className="letter-badge">{found.number}</span>}
+          {found?.candidate.name ?? tour.candidate.name}
+          {broadcasting && (
+            <button
+              type="button"
+              className="broadcast__checklist-open"
+              aria-expanded={sheetOpen}
+              onClick={toggleSheet}
+            >
+              확인 목록{checklist ? ` ${checklist.length}` : ''}
+            </button>
+          )}
+        </div>
+      )}
 
       {broadcasting && (
         <p className="broadcast__notice">
@@ -387,6 +470,28 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
           muted
           hidden={!broadcasting}
         />
+        {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
+        {broadcasting && sheetOpen && (
+          <div className="broadcast__sheet" role="dialog" aria-label="현장에서 확인할 것">
+            <div className="broadcast__sheet-head">
+              <p className="broadcast__sheet-title">현장에서 확인할 것</p>
+              <button type="button" className="broadcast__sheet-close" onClick={() => setSheetOpen(false)}>
+                닫기
+              </button>
+            </div>
+            {checklist ? (
+              <TourChecklist items={checklist} variant="dark" />
+            ) : (
+              <p className="broadcast__sheet-text">
+                {candidates
+                  ? CANDIDATE_REMOVED_TEXT
+                  : candidatesFailed
+                    ? '확인 목록을 불러오지 못했어요. 닫았다가 다시 열어 주세요.'
+                    : '불러오는 중...'}
+              </p>
+            )}
+          </div>
+        )}
         {message ? (
           <div className="broadcast__message">
             <p className="broadcast__message-title">{message.title}</p>
@@ -397,8 +502,14 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
                   다시 시도
                 </button>
               )}
-              <Link to={ended ? listPath : gamePath} className="button button--secondary">
-                {ended ? '후보지 목록으로' : '돌아가기'}
+              {phase === 'taken' && !ended && (
+                <Link to={viewerPath} className="button button--primary">
+                  집보기 참여
+                </Link>
+              )}
+              {/* 본 후보지 상세로 돌아간다. 투어 중에 지워졌거나 후보지 없이 시작했으면 목록으로 */}
+              <Link to={ended ? (detailPath ?? listPath) : readyPath} className="button button--secondary">
+                {ended ? (detailPath ? '후보지 상세로' : '후보지 목록으로') : '돌아가기'}
               </Link>
               {ended && (
                 <Link to={`/workspaces/${workspaceId}/tour/recordings`} className="button button--secondary">

@@ -287,10 +287,19 @@ export interface TourParticipant {
 }
 
 // TOUR-03 — TourResponse. Workspace 소켓 TOUR_STARTED의 data도 같다.
+// TOUR-10 투어를 시작할 때 고른 볼 후보지. 이름은 시작 때 값이라 후보지가 지워져도 남는다.
+export interface TourCandidate {
+  candidateId: number;
+  name: string;
+}
+
 export interface Tour {
   tourId: number;
   workspaceId: number;
-  gameId: number;
+  // 미니게임 결과로 시작한 옛 투어만 값이 있다 (TOUR-10부터 미니게임 없이 시작)
+  gameId: number | null;
+  // 후보지 없이 시작한 투어는 null
+  candidate: TourCandidate | null;
   status: TourStatus;
   visitor: { userId: number; nickname: string };
   // false면 "방문자 연결 끊김"을 표시한다
@@ -358,6 +367,7 @@ export interface TourJoin {
 export interface TourHistoryItem {
   tourId: number;
   visitor: { userId: number; nickname: string };
+  candidate: TourCandidate | null;
   startedAt: string;
   endedAt: string | null;
   endReason: TourEndReason | null;

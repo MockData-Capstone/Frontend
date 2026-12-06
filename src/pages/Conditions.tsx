@@ -408,8 +408,12 @@ export default function Conditions() {
           <p className="notice conditions-links__notice">
             ZIPFIT은 매물을 직접 수집하지 않아요. 지원되는 조건이 검색에 반영되며, 나머지는 이동한 사이트에서 확인해주세요.
           </p>
-          <Link to={`/workspaces/${workspace.id}/minigame`} className="button button--secondary button--lg button--block">
-            집 보러 갈 사람 정하기
+          {/* TOUR-10 고른 후보지를 집보기 준비 화면의 첫 선택으로 넘긴다 */}
+          <Link
+            to={`/workspaces/${workspace.id}/tour/ready${candidateId === null ? '' : `?candidateId=${candidateId}`}`}
+            className="button button--secondary button--lg button--block"
+          >
+            집보기 준비하기
           </Link>
         </section>
       </div>

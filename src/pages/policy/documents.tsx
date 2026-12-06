@@ -84,7 +84,7 @@ export function TermsOfService({ newTab = false }: { newTab?: boolean }) {
           <li>그룹 만들기·초대와 그룹 대화</li>
           <li>ZIPFIT AI 대화 분석과 동네 추천</li>
           <li>후보지 저장·비교·투표, 조건 확정과 외부 매물 사이트 연결</li>
-          <li>방문자를 정하는 미니게임과 실시간 집보기</li>
+          <li>실시간 집보기와 녹화 다시보기</li>
           <li>그룹 활동 알림</li>
         </ol>
       </Article>

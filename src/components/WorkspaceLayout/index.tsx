@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { HeaderSearchSlotContext } from '../../app/providers/HeaderSearchSlotContext';
 import { WorkspaceProvider } from '../../app/providers/WorkspaceProvider';
@@ -7,7 +7,7 @@ import { WorkspaceSocketProvider } from '../../app/providers/WorkspaceSocketProv
 import { useWorkspaceMessages, useWorkspaceSocket } from '../../app/providers/useWorkspaceSocket';
 import { getErrorMessage } from '../../lib/authApi';
 import { getWorkspace } from '../../lib/workspaceApi';
-import type { MiniGame, WorkspaceDetail } from '../../types';
+import type { WorkspaceDetail } from '../../types';
 import type {
   HostChangedData,
   MemberRemovedData,
@@ -78,7 +78,6 @@ function WorkspaceShell({ workspaceId }: { workspaceId: number }) {
           {/* 헤더도 그룹 연결 안에 둔다 — 상단바 아래 끊김 안내 띠가 그룹 연결 상태를 받는다. */}
           <WorkspaceHeader workspace={workspace} searchSlotRef={setSearchSlot} />
           <WorkspaceDetailSync workspaceId={workspace.id} onChange={setWorkspace} />
-          <GameStartRedirect workspaceId={workspace.id} />
           <main className="workspace-layout__main">
             <HeaderSearchSlotContext value={searchSlot}>
               <Outlet />
@@ -88,23 +87,6 @@ function WorkspaceShell({ workspaceId }: { workspaceId: number }) {
       </WorkspaceProvider>
     </div>
   );
-}
-
-// 미니게임 참가자로 뽑히면 어느 화면에 있든 게임 화면으로 데려간다 — 가위바위보는 10초 안에 내야 해서다.
-// 참가자가 아닌 멤버는 보던 화면에 두고, 헤더 [집보기] 탭으로 들어오게 한다.
-function GameStartRedirect({ workspaceId }: { workspaceId: number }) {
-  const { me } = useAuth();
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const gamePath = `/workspaces/${workspaceId}/minigame`;
-
-  useWorkspaceMessages((message) => {
-    if (message.type !== 'GAME_STARTED' || !me || pathname === gamePath) return;
-    const game = message.data as MiniGame;
-    if (game.participants.some((p) => p.userId === me.id)) navigate(gamePath);
-  });
-
-  return null;
 }
 
 // 그룹 연결 통지로 그룹 상세(상단바 이름·인원, 내 역할)를 바로 맞춘다. 들어올 때 한 번만 불러오기 때문에,
