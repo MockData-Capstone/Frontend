@@ -23,10 +23,11 @@ export function connectionLabel(state: TourConnectionState): string {
 }
 
 // 집보기가 끝난 이유 (SIG-05)
-export function endNotice(ended: TourEndState, visitorNickname: string, meIsVisitor: boolean): string {
+// 끝낸 사람은 그 시점의 호스트다 (TOUR-11). 종료 사유 이름의 VISITOR는 지금 호스트를 뜻한다.
+export function endNotice(ended: TourEndState, hostNickname: string, meIsHost: boolean): string {
   switch (ended) {
     case 'VISITOR_ENDED':
-      return meIsVisitor ? '집보기를 끝냈어요.' : `${visitorNickname} 님이 집보기를 끝냈어요.`;
+      return meIsHost ? '집보기를 끝냈어요.' : `${hostNickname} 님이 집보기를 끝냈어요.`;
     case 'VISITOR_TIMEOUT':
       return '호스트 연결이 3분 넘게 끊겨 집보기가 끝났어요.';
     case 'VISITOR_LEFT_WORKSPACE':

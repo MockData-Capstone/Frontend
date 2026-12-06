@@ -80,12 +80,12 @@ class TourTakenError extends Error {
   }
 }
 
-// 진행 중인 내 투어가 있으면 다시 들어가고(TOUR-05), 없으면 고른 후보지로 새로 시작한다(TOUR-01·10).
+// 내가 지금 호스트인 투어가 있으면 다시 들어가고(TOUR-05), 없으면 고른 후보지로 새로 시작한다(TOUR-01·10).
 async function startOrRejoin(workspaceId: number, meId: number, candidateId: number | undefined): Promise<TourJoin> {
   const current = await getCurrentTour(workspaceId);
   if (current) {
-    if (current.visitor.userId === meId) return rejoinTour(current.tourId);
-    throw new TourTakenError(current.visitor.nickname);
+    if (current.host.userId === meId) return rejoinTour(current.tourId);
+    throw new TourTakenError(current.host.nickname);
   }
   try {
     return await startTour(workspaceId, candidateId);
@@ -93,8 +93,8 @@ async function startOrRejoin(workspaceId: number, meId: number, candidateId: num
     // 다른 탭·기기 또는 다른 멤버가 방금 시작했다.
     if (getErrorCode(err) === 'TOUR_IN_PROGRESS') {
       const started = await getCurrentTour(workspaceId);
-      if (started?.visitor.userId === meId) return rejoinTour(started.tourId);
-      if (started) throw new TourTakenError(started.visitor.nickname);
+      if (started?.host.userId === meId) return rejoinTour(started.tourId);
+      if (started) throw new TourTakenError(started.host.nickname);
     }
     throw err;
   }
@@ -263,7 +263,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // 녹화가 끝나면(투어 종료·최대 크기) 남은 조각까지 올린다. 화면을 새로 열면 새 구간으로 이어 간다.
   const recordingMimeType = pickRecordingMimeType();
   const recordingNow =
-    recording?.status === 'RECORDING' && tour?.visitor.userId === meId && !ended ? recording : null;
+    recording?.status === 'RECORDING' && tour?.host.userId === meId && !ended ? recording : null;
   const recordingId = recordingNow?.recordingId ?? null;
   useEffect(() => {
     if (recordingId === null || !stream || !recordingMimeType) return;
@@ -416,7 +416,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
 
   let message: { title: string; text?: string } | null = null;
   if (ended) {
-    message = { title: '집보기가 끝났어요', text: endNotice(ended, tour?.visitor.nickname ?? '', true) };
+    message = { title: '집보기가 끝났어요', text: endNotice(ended, tour?.host.nickname ?? '', true) };
   } else if (snapshot?.closed === 'replaced') {
     message = { title: '다른 탭에서 송출을 이어가고 있어요', text: '이 화면의 연결은 끊었어요.' };
   } else if (phase === 'unsupported') {

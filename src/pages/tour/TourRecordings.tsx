@@ -101,7 +101,7 @@ export default function TourRecordingsPage() {
           <Link to={`/workspaces/${workspace.id}/tour`} className="button button--outline rec-heading__live">
             <span className="rec-heading__dot" aria-hidden="true" />
             <span>
-              {liveTour.visitor.nickname} 님이 지금 집보기 중
+              {liveTour.host.nickname} 님이 지금 집보기 중
               <span className="rec-heading__cta">참여하기</span>
             </span>
           </Link>

@@ -100,7 +100,7 @@ export default function TourViewerPage() {
   const applyRecording = useEffectEvent((next: TourRecording) => updateRecording(next));
 
   const tourId = tour?.tourId ?? null;
-  const isVisitor = Boolean(tour && tour.visitor.userId === meId);
+  const isHost = Boolean(tour && tour.host.userId === meId);
 
   // 화면을 떠나면 마이크를 끈다.
   useEffect(() => {
@@ -114,7 +114,7 @@ export default function TourViewerPage() {
   }, []);
 
   useEffect(() => {
-    if (tourId === null || meId === null || isVisitor || !entered) return;
+    if (tourId === null || meId === null || isHost || !entered) return;
     let cancelled = false;
     let created: TourConnection | null = null;
     // StrictMode가 effect를 두 번 돌려도 참여·연결이 한 번만 되도록 한 틱 미룬다.
@@ -157,7 +157,7 @@ export default function TourViewerPage() {
       clearTimeout(timer);
       created?.close();
     };
-  }, [tourId, meId, isVisitor, entered, joinConsent, workspace.id]);
+  }, [tourId, meId, isHost, entered, joinConsent, workspace.id]);
 
   // 영상은 소리 없이 재생하고, 목소리는 사람마다 RemoteAudio로 재생한다.
   const stream = snapshot?.hostVideo ?? null;
@@ -213,8 +213,8 @@ export default function TourViewerPage() {
     );
   }
 
-  // 방문자는 송출 화면(24)에서 참여한다.
-  if (isVisitor) {
+  // 지금 호스트는 송출 화면(24)에서 참여한다.
+  if (isHost) {
     return <Navigate to={`/workspaces/${workspace.id}/tour/broadcast`} replace />;
   }
 
@@ -229,11 +229,10 @@ export default function TourViewerPage() {
     tour.participants.find((p) => p.userId === userId)?.nickname ??
     String(userId);
 
-  // 방문자가 나가면 서버는 퇴장(PEER_LEFT)을 먼저 알리고 연결 끊김은 그 뒤에 저장한다 —
+  // 호스트가 나가면 서버는 퇴장(PEER_LEFT)을 먼저 알리고 연결 끊김은 그 뒤에 저장한다 —
   // 다시 조회한 투어 상태가 늦을 수 있어 실제 연결도 같이 본다.
-  const visitorPeer = snapshot?.peers.find((peer) => peer.userId === tour.visitor.userId);
-  const visitorLive =
-    tour.visitorConnected && visitorPeer?.state !== 'closed' && visitorPeer?.state !== 'failed';
+  const hostPeer = snapshot?.peers.find((peer) => peer.userId === tour.host.userId);
+  const hostLive = tour.hostConnected && hostPeer?.state !== 'closed' && hostPeer?.state !== 'failed';
 
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
@@ -243,7 +242,7 @@ export default function TourViewerPage() {
   else if (!entered) placeholder = '참여 전에 마이크를 확인하는 중이에요.';
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
-  else if (!stream && snapshot?.signaling === 'joined' && !visitorLive)
+  else if (!stream && snapshot?.signaling === 'joined' && !hostLive)
     placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
   else if (!stream) placeholder = '영상 연결 중';
 
@@ -290,12 +289,12 @@ export default function TourViewerPage() {
   const participantIds = new Set(tour.participants.map((p) => p.userId));
   const profileImageOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.profileImageUrl ?? null;
-  // 내가 보고한 상태는 서버가 다른 참여자에게만 알려서, 내 줄은 방문자와의 실제 연결로 바로 보여준다.
-  const myStatus = visitorPeer?.state === 'connected' ? '연결됨' : '연결 중';
+  // 내가 보고한 상태는 서버가 다른 참여자에게만 알려서, 내 줄은 호스트와의 실제 연결로 바로 보여준다.
+  const myStatus = hostPeer?.state === 'connected' ? '연결됨' : '연결 중';
   // 다른 참여자의 마이크는 MEDIA_STATE로 받는다 (SIG-07). 시청자는 켰을 때, 호스트는 껐을 때만 덧붙인다.
   const micOf = (userId: number) => snapshot?.mediaStates.find((state) => state.userId === userId)?.mic;
   const withMic = (status: string, on: boolean) => (on ? `${status} · 마이크 켬` : status);
-  const hostStatus = micOf(tour.visitor.userId) === false ? '송출 중 · 마이크 끔' : '송출 중';
+  const hostStatus = micOf(tour.host.userId) === false ? '송출 중 · 마이크 끔' : '송출 중';
   const rows: PlayerRow[] = [
     ...[...tour.participants]
       .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
@@ -306,7 +305,7 @@ export default function TourViewerPage() {
         status: ended
           ? '집보기 종료'
           : p.role === 'VISITOR'
-            ? visitorLive
+            ? hostLive
               ? hostStatus
               : '연결 끊김'
             : p.userId === meId
@@ -330,7 +329,7 @@ export default function TourViewerPage() {
     !entered || ended
       ? []
       : tour.participants
-          .filter((p) => p.userId !== tour.visitor.userId)
+          .filter((p) => p.userId !== tour.host.userId)
           .filter((p) => (p.userId === meId ? micOn : Boolean(micOf(p.userId))))
           .map((p) => ({
             userId: p.userId,
@@ -350,7 +349,7 @@ export default function TourViewerPage() {
         )}
         <h1 className="tour__title">실시간 집보기</h1>
         <p className="tour__subtitle">
-          {workspace.name} · {tour.visitor.nickname} 님이 현장에서 영상을 보내고 있어요.
+          {workspace.name} · {tour.host.nickname} 님이 현장에서 영상을 보내고 있어요.
         </p>
         {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
         <p className="tour__subtitle">
@@ -366,7 +365,7 @@ export default function TourViewerPage() {
         <section className="tour-stage">
           <div className="tour-stage__bar">
             <span>
-              {tour.visitor.nickname}의 카메라 <RecordingIndicator recording={recording} />
+              {tour.host.nickname}의 카메라 <RecordingIndicator recording={recording} />
             </span>
             {live && (
               <span>
@@ -389,7 +388,7 @@ export default function TourViewerPage() {
               <div className="tour-stage__ended">
                 <p className="tour-stage__ended-title">집보기가 끝났어요</p>
                 <p className="tour-stage__ended-text">
-                  {endNotice(ended, tour.visitor.nickname, false)}
+                  {endNotice(ended, tour.host.nickname, false)}
                 </p>
                 <div className="rec-item__actions">
                   <Link to={detailPath ?? listPath} className="button button--secondary">
@@ -493,7 +492,7 @@ export default function TourViewerPage() {
 
       {!entered && (
         <JoinCheckDialog
-          hostNickname={tour.visitor.nickname}
+          hostNickname={tour.host.nickname}
           onJoin={(track) => {
             micRef.current = track;
             setMic(track);
