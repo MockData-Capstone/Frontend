@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
-// TOUR-07 호스트 기기의 구간 녹화기: 조각 순서, 업로드 실패 때 새 구간, 서버가 녹화를 끝냈을 때 멈춤.
+// TOUR-07 호스트 기기의 구간 녹화기: 조각 순서, 1분마다 새 구간, 업로드 실패 때 새 구간, 서버가 녹화를 끝냈을 때 멈춤.
 // 서버 호출과 MediaRecorder는 가짜로 바꿔 끼우고, 녹화기 코드는 실제 코드를 쓴다.
 const server = await createServer({
   root: fileURLToPath(new URL('..', import.meta.url)), configFile: false,
@@ -22,8 +22,10 @@ const settle = async () => {
 
 // failUpload(segmentNo, seq, attempt)가 오류를 돌려주면 그 업로드를 실패시킨다.
 function setup({ failOpen = () => null, failUpload = () => null } = {}) {
-  const log = { opened: [], uploaded: [], attempts: new Map(), events: [], waits: [] };
+  const log = { opened: [], uploaded: [], attempts: new Map(), events: [], waits: [], order: [] };
   const recorders = [];
+  // 예약한 구간 교체. fire()로 시간이 지난 것처럼 부른다.
+  const timers = [];
   let next = 0;
   let openCalls = 0;
   const deps = {
@@ -43,21 +45,31 @@ function setup({ failOpen = () => null, failUpload = () => null } = {}) {
       log.uploaded.push(key);
     },
     record: (_stream, _mime, onData, onStop) => {
+      const index = recorders.length;
       const rec = {
         stopped: false,
         emit: (text) => onData(new Blob([text])),
         stop() {
           if (this.stopped) return;
           this.stopped = true;
+          log.order.push(`stop ${index}`);
           onData(new Blob(['last']));
           onStop();
         },
       };
       recorders.push(rec);
+      log.order.push(`start ${index}`);
       return rec;
     },
     wait: async (ms) => {
       log.waits.push(ms);
+    },
+    later: (ms, run) => {
+      const timer = { ms, cancelled: false, fire: () => !timer.cancelled && run() };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
     },
   };
   const events = {
@@ -66,7 +78,7 @@ function setup({ failOpen = () => null, failUpload = () => null } = {}) {
     onFailed: () => log.events.push('failed'),
   };
   const recorder = new TourRecorder(7, {}, 'video/webm', events, deps);
-  return { recorder, recorders, log };
+  return { recorder, recorders, log, timers };
 }
 
 test('구간을 열고 조각을 순서대로 올리며, 멈추면 마지막 조각까지 올린다', async () => {
@@ -91,6 +103,55 @@ test('카메라를 바꿀 때 지금 구간을 닫고 새 구간으로 이어 �
   await recorder.stop();
   assert.deepEqual(log.opened, [0, 1]);
   assert.deepEqual(log.uploaded, ['0:0', '0:1', '1:0', '1:1']);
+});
+
+test('1분마다 새 구간을 열고, 새 녹화기를 켠 뒤 앞 녹화기를 끈다', async () => {
+  const { recorder, recorders, log, timers } = setup();
+  await settle();
+  assert.deepEqual(timers.map((t) => t.ms), [60000]);
+  recorders[0].emit('a');
+  timers[0].fire();
+  await settle();
+  assert.deepEqual(log.opened, [0, 1]);
+  assert.deepEqual(log.order, ['start 0', 'start 1', 'stop 0']);
+  assert.deepEqual(timers.map((t) => t.ms), [60000, 60000]);
+  recorders[1].emit('b');
+  timers[1].fire();
+  await settle();
+  assert.deepEqual(log.order, ['start 0', 'start 1', 'stop 0', 'start 2', 'stop 1']);
+  await recorder.stop();
+  assert.deepEqual(log.uploaded, ['0:0', '0:1', '1:0', '1:1', '2:0']);
+  assert.deepEqual(log.events, []);
+});
+
+test('1분이 지나 새 구간을 열지 못하면 지금 구간으로 이어 녹화하고 10초 뒤 다시 연다', async () => {
+  const { recorder, recorders, log, timers } = setup({ failOpen: (call) => (call === 1 ? networkError() : null) });
+  await settle();
+  timers[0].fire();
+  await settle();
+  assert.equal(recorders.length, 1);
+  assert.equal(recorders[0].stopped, false);
+  assert.deepEqual(timers.map((t) => t.ms), [60000, 10000]);
+  timers[1].fire();
+  await settle();
+  assert.deepEqual(log.opened, [0, 1]);
+  assert.equal(recorders[0].stopped, true);
+  await recorder.stop();
+});
+
+test('카메라를 바꾸거나 멈추면 그 구간의 교체 예약을 취소한다', async () => {
+  const { recorder, timers } = setup();
+  await settle();
+  await recorder.suspend();
+  assert.equal(timers[0].cancelled, true);
+  await recorder.resume();
+  assert.equal(timers[1].cancelled, false);
+  await recorder.stop();
+  assert.equal(timers[1].cancelled, true);
+  // 취소한 예약이 불려도 새 구간을 열지 않는다.
+  timers[1].fire();
+  await settle();
+  assert.equal(timers.length, 2);
 });
 
 test('카메라 전환은 남은 조각을 기다리지 않고, 멈출 때는 앞 구간 조각까지 기다린다', async () => {

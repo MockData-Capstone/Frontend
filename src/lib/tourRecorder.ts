@@ -9,6 +9,9 @@ const VIDEO_BITRATE = 1_500_000;
 const RETRY_DELAYS_MS = [2000, 4000, 8000];
 // 새 구간을 열지 못하면(네트워크 끊김) 이 간격으로 다시 연다.
 const REOPEN_DELAY_MS = 10_000;
+// 구간 하나의 최대 길이. 브라우저 녹화(webm)에는 탐색 색인이 없어 아직 받지 않은 위치로 가려면 구간 처음부터 받아야 한다.
+// 1분이면 로컬에서 0:55 탐색이 991ms, 5분이면 4:55 탐색이 4,609ms였다(12-06 측정, 1분은 사용자 결정).
+const ROTATE_MS = 60_000;
 // 녹화가 끝났거나(투어 종료·최대 크기) 이 기기가 더는 녹화하지 않는다는 응답. 다시 보내지 않고 멈춘다.
 const FINISHED_CODES = new Set([
   'RECORDING_NOT_ACTIVE',
@@ -52,6 +55,8 @@ export interface RecorderDeps {
   // 녹화를 시작한다. 조각마다 onData, 멈추면(마지막 조각 다음) onStop을 부른다.
   record: (stream: MediaStream, mimeType: string, onData: (chunk: Blob) => void, onStop: () => void) => RecordingHandle;
   wait: (ms: number) => Promise<void>;
+  // ms 뒤에 run을 부른다. 돌려받은 함수를 부르면 취소한다.
+  later: (ms: number, run: () => void) => () => void;
 }
 
 const browserDeps: RecorderDeps = {
@@ -72,6 +77,10 @@ const browserDeps: RecorderDeps = {
     };
   },
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  later: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
 };
 
 interface Segment {
@@ -83,11 +92,14 @@ interface Segment {
   uploads: Promise<void>;
   // 조각을 놓쳐 더 올리지 않는 구간
   lost: boolean;
+  // 구간을 바꿀 예약을 취소한다
+  cancelRotation: () => void;
 }
 
 // TOUR-07 호스트 기기에서 송출 중인 카메라·마이크를 구간별로 녹화해 조각을 순서대로 올린다.
 // 녹화기 1개가 구간 1개다. 브라우저 녹화는 트랙이 바뀌면 끊겨서, 카메라를 바꿀 때는 suspend() → 트랙 교체 → resume()으로
-// 새 구간을 연다. 조각은 구간마다 한 번에 하나씩 올리고, 실패하면 쉬었다가 같은 순번으로 다시 보낸다(서버는 받은 순번을 무시한다).
+// 새 구간을 연다. 1분마다 새 구간으로 바꾸고, 이때는 새 녹화기를 먼저 켠 뒤 앞 녹화기를 꺼서 영상이 비지 않게 한다.
+// 조각은 구간마다 한 번에 하나씩 올리고, 실패하면 쉬었다가 같은 순번으로 다시 보낸다(서버는 받은 순번을 무시한다).
 export class TourRecorder {
   readonly recordingId: number;
   private readonly stream: MediaStream;
@@ -160,7 +172,6 @@ export class TourRecorder {
         try {
           this.begin(no);
         } catch {
-          this.segment = null;
           this.close();
           this.events.onFailed();
         }
@@ -175,6 +186,7 @@ export class TourRecorder {
     }
   }
 
+  // 새 녹화기를 켜고 지금 구간으로 삼는다. 녹화기를 만들지 못하면 지금 구간을 바꾸지 않고 던진다.
   private begin(no: number) {
     let markStopped: () => void = () => {};
     const segment: Segment = {
@@ -186,15 +198,25 @@ export class TourRecorder {
       }),
       uploads: Promise.resolve(),
       lost: false,
+      cancelRotation: () => {},
     };
-    this.segment = segment;
     segment.handle = this.deps.record(this.stream, this.mimeType, (chunk) => this.enqueue(segment, chunk), markStopped);
+    segment.cancelRotation = this.deps.later(ROTATE_MS, () => {
+      void this.schedule(() => this.rotate(segment));
+    });
+    this.segment = segment;
   }
 
   private async closeCurrent(waitUploads: boolean) {
     const segment = this.segment;
     if (!segment) return;
     this.segment = null;
+    await this.retire(segment, waitUploads);
+  }
+
+  // 구간의 녹화기를 끄고 마지막 조각을 기다린다. 업로드는 기다리거나 뒤에 남겨 둔다.
+  private async retire(segment: Segment, waitUploads: boolean) {
+    segment.cancelRotation();
     segment.handle?.stop();
     await segment.stopped;
     if (waitUploads) {
@@ -204,6 +226,39 @@ export class TourRecorder {
       const uploads = segment.uploads;
       this.backlog = this.backlog.then(() => uploads);
     }
+  }
+
+  // 1분이 지난 구간을 새 구간으로 바꾼다. 서버에 새 구간을 먼저 연 뒤, 새 녹화기를 켜고 앞 녹화기를 끈다.
+  private async rotate(old: Segment) {
+    if (this.segment !== old || this.closed) return;
+    let no: number;
+    try {
+      no = await this.deps.openSegment(this.recordingId, this.mimeType);
+    } catch (err) {
+      if (FINISHED_CODES.has(getErrorCode(err) ?? '')) {
+        this.finish();
+        return;
+      }
+      // 새 구간을 열지 못하면 지금 구간으로 계속 녹화하고 잠시 뒤 다시 연다.
+      if (this.segment === old && !this.closed) {
+        old.cancelRotation = this.deps.later(REOPEN_DELAY_MS, () => {
+          void this.schedule(() => this.rotate(old));
+        });
+      }
+      return;
+    }
+    // 여는 사이 멈췄거나 구간을 놓쳤으면 방금 연 구간은 빈 구간으로 남는다(재생 목록에서 빠진다).
+    if (this.segment !== old || this.closed) return;
+    try {
+      this.begin(no);
+    } catch {
+      this.segment = null;
+      await this.retire(old, false);
+      this.close();
+      this.events.onFailed();
+      return;
+    }
+    await this.retire(old, false);
   }
 
   private enqueue(segment: Segment, chunk: Blob) {
@@ -232,6 +287,7 @@ export class TourRecorder {
   private lose(segment: Segment) {
     segment.lost = true;
     this.events.onChunkLost();
+    segment.cancelRotation();
     if (this.segment !== segment || this.closed) return;
     this.segment = null;
     segment.handle?.stop();
@@ -244,6 +300,7 @@ export class TourRecorder {
     this.close();
     const segment = this.segment;
     this.segment = null;
+    segment?.cancelRotation();
     segment?.handle?.stop();
     this.events.onFinished();
   }
