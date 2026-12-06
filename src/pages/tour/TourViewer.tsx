@@ -175,8 +175,8 @@ export default function TourViewerPage() {
           <p className="tour__subtitle">지금 진행 중인 집보기가 없어요.</p>
         </div>
         <div className="rec-item__actions">
-          <Link to={`/workspaces/${workspace.id}/minigame`} className="button button--secondary">
-            집보기 화면으로
+          <Link to={`/workspaces/${workspace.id}/tour/ready`} className="button button--secondary">
+            집보기 준비로
           </Link>
           <Link to={recordingsPath} className="button button--secondary">
             녹화 목록

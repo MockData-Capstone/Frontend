@@ -88,7 +88,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
   const { me } = useAuth();
   const meId = me?.id ?? null;
   const listPath = `/workspaces/${workspaceId}/candidates`;
-  const gamePath = `/workspaces/${workspaceId}/minigame`;
+  const readyPath = `/workspaces/${workspaceId}/tour/ready`;
 
   const [phase, setPhase] = useState<Phase>(() => (canUseCamera() ? 'preparing' : 'unsupported'));
   const [attempt, setAttempt] = useState(0);
@@ -397,7 +397,7 @@ function TourVisitor({ workspaceId }: { workspaceId: number }) {
                   다시 시도
                 </button>
               )}
-              <Link to={ended ? listPath : gamePath} className="button button--secondary">
+              <Link to={ended ? listPath : readyPath} className="button button--secondary">
                 {ended ? '후보지 목록으로' : '돌아가기'}
               </Link>
               {ended && (

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import LoadState from './components/LoadState';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -21,7 +21,6 @@ const Account = lazy(() => import('./pages/Account'));
 const Conditions = lazy(() => import('./pages/Conditions'));
 const WorkspaceSettings = lazy(() => import('./pages/WorkspaceSettings'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
-const MiniGamePage = lazy(() => import('./pages/minigame/MiniGamePage'));
 const GameResultPage = lazy(() => import('./pages/minigame/GameResult'));
 const TourReadyPage = lazy(() => import('./pages/tour/TourReady'));
 const TourViewerPage = lazy(() => import('./pages/tour/TourViewer'));
@@ -114,9 +113,9 @@ function App() {
         {/* 11 그룹 설정 · 멤버 */}
         <Route path="settings" element={<WorkspaceSettings />} />
         <Route path="candidates/:candidateId" element={<CandidateDetail />} />
-        {/* 19 방문자 정하기 → 20 가위바위보 / 21 룰렛 (진행 상태에 따라 같은 주소에서 바뀐다) */}
-        <Route path="minigame" element={<MiniGamePage />} />
-        {/* 22 방문자 선정 결과 */}
+        {/* TOUR-10 미니게임 대신 집보기 준비로 간다. 옛 알림·즐겨찾기 주소도 같은 곳으로 보낸다 */}
+        <Route path="minigame" element={<Navigate to="../tour/ready" replace />} />
+        {/* 22 방문자 선정 결과 (지난 게임 결과·알림 링크) */}
         <Route path="minigame/:gameId" element={<GameResultPage />} />
         {/* TOUR-10 집보기 준비: 볼 후보지·확인 목록을 보고 호스트로 시작 (미니게임 대신) */}
         <Route path="tour/ready" element={<TourReadyPage />} />
