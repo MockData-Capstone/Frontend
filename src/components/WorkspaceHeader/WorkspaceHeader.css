@@ -1,13 +1,26 @@
 .workspace-header__meta {
-  justify-self: end;
+  justify-self: stretch;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   min-width: 0;
 }
 
+/* 좁은 창에서는 그룹 이름만 줄어든다. 왼쪽 탭·검색 자리는 지키고, 오른쪽 칸이 모자라면 로고가 가운데에서 비켜난다. */
+@media (min-width: 641px) {
+  .site-header:has(> .workspace-header__meta) {
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(0, 1fr);
+  }
+}
+
+.workspace-header__meta > :not(.workspace-header__name) {
+  flex: none;
+}
+
 .workspace-header__name {
-  max-width: 220px;
+  min-width: 0;
+  max-width: 420px;
   font-size: 15px;
   color: var(--text-h);
   text-decoration: none;
@@ -24,6 +37,13 @@
   font-size: 15px;
   color: var(--text);
   white-space: nowrap;
+}
+
+/* 좁은 창에서 장소 검색을 펼친 동안은 그룹 이름·멤버 수 자리를 검색창에 내준다 */
+@media (min-width: 641px) and (max-width: 800px) {
+  .site-header:has(.header-search.is-open) :is(.workspace-header__name, .workspace-header__count) {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {

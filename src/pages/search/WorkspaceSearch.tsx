@@ -636,21 +636,23 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   );
 }
 
-// 저장한 후보지 카드는 기본으로 펼쳐 두고, 접은 상태만 이 브라우저에 기억한다(저장이 막힌 창에서는 펼친 채로 시작).
+// 저장한 후보지 카드를 접고 편 선택은 이 브라우저에 기억한다.
+// 고른 적이 없으면 펼쳐 두되, 높이가 낮은 PC 화면에서는 지도를 가리지 않게 접은 채로 시작한다.
 const SAVED_CARD_COLLAPSED_KEY = 'zipfit.savedCard.collapsed';
 
 function loadSavedOpen() {
   try {
-    return localStorage.getItem(SAVED_CARD_COLLAPSED_KEY) !== '1';
+    const saved = localStorage.getItem(SAVED_CARD_COLLAPSED_KEY);
+    if (saved !== null) return saved !== '1';
   } catch {
-    return true;
+    // 저장이 막힌 창에서는 화면 크기만 본다
   }
+  return !window.matchMedia('(min-width: 769px) and (max-height: 760px)').matches;
 }
 
 function saveSavedOpen(open: boolean) {
   try {
-    if (open) localStorage.removeItem(SAVED_CARD_COLLAPSED_KEY);
-    else localStorage.setItem(SAVED_CARD_COLLAPSED_KEY, '1');
+    localStorage.setItem(SAVED_CARD_COLLAPSED_KEY, open ? '0' : '1');
   } catch {
     // 저장이 막혀도 이번 화면에서는 그대로 접고 편다
   }
