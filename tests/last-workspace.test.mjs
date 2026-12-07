@@ -60,8 +60,8 @@ test('저장소를 못 쓰면 오류 없이 null', () => {
   }
 });
 
-// 그룹 홈 왼쪽 패널 위 그룹 선택 상자
-test('그룹 선택 상자: 내 그룹 목록을 그대로 쓰고, 지금 그룹이 빠져 있거나 목록 전이면 지금 그룹을 앞에 넣음', () => {
+// 그룹 홈 왼쪽 패널 제목 옆 그룹 메뉴
+test('그룹 메뉴: 내 그룹 목록을 그대로 쓰고, 지금 그룹이 빠져 있거나 목록 전이면 지금 그룹을 앞에 넣음', () => {
   const mine = [{ id: 3, name: '가' }, { id: 9, name: '나' }];
   assert.deepEqual(switcherGroups(mine, { id: 9, name: '나' }), mine);
   assert.deepEqual(switcherGroups(mine, { id: 7, name: '다' }), [{ id: 7, name: '다' }, ...mine]);

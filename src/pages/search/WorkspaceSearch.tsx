@@ -8,7 +8,7 @@ import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
-import GroupSwitcher from '../../components/GroupSwitcher';
+import GroupMenu from '../../components/GroupMenu';
 import MapView, { type MapArea, type MapDot, type MapLabel, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
@@ -289,13 +289,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       <div className="search-layout__body">
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
-            {/* 여러 그룹에 속해 있을 때 어느 그룹의 대화인지 보이고, 여기서 다른 그룹으로 바꿀 수 있다 */}
-            <GroupSwitcher workspace={workspace} tab={tab} />
             <div className="search-panel__title-row">
               <h1 className="candidate-panel__title">{title}</h1>
-              <Link to={`${base}/settings`} className="search-panel__settings">
-                그룹 설정
-              </Link>
+              {/* 지금 그룹 이름 단추 → 그룹 바꾸기 · 그룹 설정 (여러 그룹에 속해 있을 때 어느 그룹의 대화인지 보인다) */}
+              <GroupMenu workspace={workspace} tab={tab} />
             </div>
             <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">
               <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>

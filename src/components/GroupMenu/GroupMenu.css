@@ -1,0 +1,115 @@
+.group-menu {
+  position: relative;
+  flex: none;
+}
+
+/* 예전 [그룹 설정] 단추와 같은 모양 */
+.group-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 6px 12px 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.group-menu__button:hover,
+.group-menu__button[aria-expanded='true'] {
+  background: var(--bg-muted);
+}
+
+.group-menu__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-menu__button svg {
+  flex: none;
+  color: var(--text);
+}
+
+.group-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  max-height: 320px;
+  padding: 8px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.group-menu__title {
+  margin: 4px 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.group-menu__group,
+.group-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-h);
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.group-menu__group:hover,
+.group-menu__item:hover {
+  background: var(--bg-muted);
+}
+
+.group-menu__group.is-current {
+  font-weight: 700;
+}
+
+.group-menu__group-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-menu__check {
+  flex: none;
+  color: var(--text-h);
+}
+
+.group-menu__hint {
+  margin: 4px 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.group-menu__divider {
+  width: 100%;
+  margin: 6px 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
