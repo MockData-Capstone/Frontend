@@ -7,8 +7,8 @@ export const POLICY_INFO = {
   operatorNote: '캡스톤 디자인 프로젝트',
   contactEmail: null as string | null,
   privacyOfficer: null as string | null,
-  version: '1.1',
-  effectiveDate: '2026년 12월 6일',
+  version: '1.2',
+  effectiveDate: '2026년 12월 14일',
 };
 
 export type PolicyDoc = 'terms' | 'privacy';

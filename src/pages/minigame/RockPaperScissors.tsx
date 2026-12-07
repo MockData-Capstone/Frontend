@@ -8,7 +8,7 @@ import { parseInstant } from '../../lib/time';
 import { serverNow } from '../../lib/websocket';
 import type { GameParticipant, Hand, MiniGame } from '../../types';
 import PlayerList, { type PlayerRow } from '../../components/PlayerList';
-import { HANDS, handLabel, roundSummary, visitorRuleLabel } from './format';
+import { HANDS, handLabel, isSameUser, roundSummary, visitorRuleLabel } from './format';
 
 // Backend game.round-timeout 기본값. 막대 길이에만 쓰고, 마감 판단은 서버가 한다.
 const ROUND_MS = 10_000;
@@ -32,7 +32,7 @@ export default function RockPaperScissors({
   game: MiniGame;
   meId: number | null;
   notice: string | null;
-  profileImageOf: (userId: number) => string | null;
+  profileImageOf: (userId: number | null) => string | null;
   onSubmit: (hand: Hand) => Promise<unknown>;
   onAbort: () => Promise<void>;
   onShowResult: () => void;
@@ -45,11 +45,11 @@ export default function RockPaperScissors({
 
   const inProgress = game.status === 'IN_PROGRESS';
   const remainingMs = useRemainingMs(inProgress ? game.roundDeadline : null);
-  const me = game.participants.find((p) => p.userId === meId) ?? null;
+  const me = game.participants.find((p) => isSameUser(p.userId, meId)) ?? null;
   const submitted = meId !== null && game.submittedUserIds.includes(meId);
   const myHand = pick?.roundNo === game.currentRound ? pick.hand : null;
   const canChoose = inProgress && me?.status === 'PLAYING' && !submitted && !myHand && !busy;
-  const isStarter = game.startedBy.userId === meId;
+  const isStarter = isSameUser(game.startedBy.userId, meId);
   const rule = game.visitorRule ?? 'LOSER';
   const lastRound = game.rounds.at(-1) ?? null;
   const playing = game.participants.filter((p) => p.status === 'PLAYING');
@@ -97,16 +97,16 @@ export default function RockPaperScissors({
     nickname: p.nickname,
     profileImageUrl: profileImageOf(p.userId),
     status: playerStatus,
-    tag: p.userId === meId ? '나' : tag,
+    tag: isSameUser(p.userId, meId) ? '나' : tag,
   });
   const playingRows = playing.map((p) =>
     rowOf(
       p,
       !inProgress
-        ? game.visitor?.userId === p.userId
+        ? isSameUser(game.visitor?.userId, p.userId)
           ? '방문자'
           : ''
-        : submittedIds.has(p.userId)
+        : p.userId !== null && submittedIds.has(p.userId)
           ? '선택 완료'
           : '고르는 중',
       '참가자',

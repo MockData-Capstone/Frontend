@@ -231,7 +231,7 @@ export default function Account() {
             회원 탈퇴
           </h2>
           <p className="account-card__desc">
-            탈퇴하면 계정과 프로필이 바로 지워지고, 보낸 대화는 내용 없이 '탈퇴한 사용자의 메시지'로 남아요. 다른 멤버가 있는
+            탈퇴하면 계정과 프로필이 바로 지워지고(이메일·가입일 등 일부는 1년 보관), 보낸 대화는 내용 없이 '탈퇴한 사용자의 메시지'로 남아요. 다른 멤버가 있는
             그룹의 호스트라면 먼저 호스트를 넘겨주세요.
           </p>
           {withdrawError && (
@@ -277,14 +277,18 @@ export default function Account() {
           <p className="withdraw-info__title">바로 지워져요</p>
           <ul>
             <li>계정(이메일·닉네임·비밀번호)과 프로필 사진</li>
-            <li>카카오 연결, 내 투표, 알림</li>
+            <li>카카오 연결, 내 투표, 알림, 내가 녹화한 집보기 영상</li>
             <li>나 혼자 있는 그룹과 그 그룹의 모든 기록</li>
+          </ul>
+          <p className="withdraw-info__title">1년 뒤 지워져요</p>
+          <ul>
+            <li>이메일, 로그인 방법, 가입일, 탈퇴일: 문의·분쟁 대응을 위해 따로 보관해요</li>
           </ul>
           <p className="withdraw-info__title">그룹에 남아요</p>
           <ul>
             <li>내가 보낸 대화: 내용이 지워지고 '탈퇴한 사용자의 메시지'로 표시돼요</li>
             <li>내가 추가한 후보지: 추가한 사람 표시 없이 남아요</li>
-            <li>미니게임·집보기 기록의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
+            <li>미니게임·집보기 기록과 조건을 마지막으로 고친 사람의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
           </ul>
           <label className="withdraw-info__check">
             <input

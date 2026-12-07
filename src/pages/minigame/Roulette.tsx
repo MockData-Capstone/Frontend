@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getErrorMessage } from '../../lib/authApi';
 import type { GameParticipant, MiniGame } from '../../types';
 import PlayerList from '../../components/PlayerList';
+import { isSameUser } from './format';
 
 // 바퀴 칸 색 (채움, 글씨) — 시안 21의 4칸 순서
 const SLICE_COLORS: [string, string][] = [
@@ -31,7 +32,7 @@ export default function Roulette({
   game: MiniGame;
   meId: number | null;
   notice: string | null;
-  profileImageOf: (userId: number) => string | null;
+  profileImageOf: (userId: number | null) => string | null;
   onDraw: () => Promise<unknown>;
   onAbort: () => Promise<void>;
   onShowResult: () => void;
@@ -43,10 +44,10 @@ export default function Roulette({
 
   // 그룹에서 나간 참가자는 추첨에서 빠지므로 바퀴에서도 뺀다. 룰렛은 접속하지 않은 멤버도 추첨 대상이라 연결이 끊겨도 남는다.
   const players = game.participants.filter((p) => p.status === 'PLAYING');
-  const isStarter = game.startedBy.userId === meId;
+  const isStarter = isSameUser(game.startedBy.userId, meId);
   const visitor = game.visitor;
   const inProgress = game.status === 'IN_PROGRESS';
-  const visitorIndex = visitor ? players.findIndex((p) => p.userId === visitor.userId) : -1;
+  const visitorIndex = visitor ? players.findIndex((p) => isSameUser(p.userId, visitor.userId)) : -1;
   // 방문자 칸 가운데가 위쪽 바늘에 오도록 시계 방향으로 몇 바퀴 돌린다.
   const rotation =
     visitorIndex >= 0 ? FULL_TURNS * 360 - ((visitorIndex + 0.5) * 360) / players.length : 0;
@@ -96,10 +97,10 @@ export default function Roulette({
     status:
       p.status === 'LEFT'
         ? '나감·연결 끊김'
-        : spun && visitor?.userId === p.userId
+        : spun && isSameUser(visitor?.userId, p.userId)
           ? '방문자'
           : '참여 중',
-    tag: p.userId === meId ? '나' : '참가자',
+    tag: isSameUser(p.userId, meId) ? '나' : '참가자',
   });
 
   return (
@@ -139,7 +140,7 @@ export default function Roulette({
                 const [fill, color] = SLICE_COLORS[i % SLICE_COLORS.length];
                 const [labelX, labelY] = pointAt(RADIUS * 0.6, (i + 0.5) * slice);
                 return (
-                  <g key={p.userId}>
+                  <g key={p.userId ?? `withdrawn-${i}`}>
                     <path d={slicePath(i * slice, (i + 1) * slice)} style={{ fill }} />
                     <text
                       x={labelX}

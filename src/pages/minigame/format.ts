@@ -30,11 +30,16 @@ export function visitorRuleLabel(rule: VisitorRule): string {
   return rule === 'LOSER' ? '진 사람이 방문' : '이긴 사람이 방문';
 }
 
+// 같은 회원인지. 탈퇴한 회원은 userId가 null이라 누구와도 같지 않다(null끼리도).
+export function isSameUser(a: number | null | undefined, b: number | null | undefined): boolean {
+  return a != null && a === b;
+}
+
 // 19로 돌아갈 때 보여줄 중단 이유
 export function abortNotice(reason: AbortReason, startedBy: GamePlayer, meId: number | null): string {
   switch (reason) {
     case 'STOPPED_BY_STARTER':
-      return startedBy.userId === meId
+      return isSameUser(startedBy.userId, meId)
         ? '게임을 중단했어요.'
         : `${startedBy.nickname} 님이 게임을 중단했어요.`;
     case 'NOT_ENOUGH_PLAYERS':
@@ -44,11 +49,13 @@ export function abortNotice(reason: AbortReason, startedBy: GamePlayer, meId: nu
   }
 }
 
-const nameOf = (choice: GameChoice) => choice.nickname ?? '알 수 없음';
+const nameOf = (choice: GameChoice) => choice.nickname ?? '탈퇴한 멤버';
 
-// 라운드에서 다음으로 남은 참가자 (낸 사람 중 탈락하지 않은 사람)
+// 라운드에서 다음으로 남은 참가자 (낸 사람 중 탈락하지 않은 사람). 탈퇴한 회원은 남았는지 알 수 없어 뺀다
 function survivorNames(round: GameRound): string[] {
-  return round.choices.filter((c) => !round.eliminatedUserIds.includes(c.userId)).map(nameOf);
+  return round.choices
+    .filter((c) => c.userId !== null && !round.eliminatedUserIds.includes(c.userId))
+    .map(nameOf);
 }
 
 // 20 오른쪽 안내 박스: "라운드 1: 가위 2명 · 바위 2명" / "진 사람인 손지은, 김석현 님이 남았어요."
