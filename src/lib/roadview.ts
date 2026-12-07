@@ -4,18 +4,22 @@ import type { VehicleAccess, VehicleInfo } from '../types';
 // 1차: 카카오 로드뷰가 있는지. 로드뷰는 촬영 차량이 다닌 길에만 있으므로, 반경 안에 로드뷰가 있으면 진입 가능,
 //      없으면 진입 불가로 본다. 카카오 JS SDK(RoadviewClient)로 브라우저에서 확인한다.
 // 2차: AI 서버 판정(백엔드 location.vehicleAccess). 팀 촬영 사진이 있으면 VLM이 불법 주정차 등을 보고,
-//      없으면 건물 외곽선으로 계산한 골목 폭(widthMeters)으로 본다. 판정이 있으면(UNKNOWN이 아니면) 그 결과를 따르고,
+//      없으면 필지 도로접면·건물 층수(source가 '토지특성'으로 시작), 그것도 없으면 건물 외곽선으로 계산한 골목 폭(widthMeters)으로 본다.
+//      판정이 있으면(UNKNOWN이 아니면) 그 결과를 따르고,
 //      없으면 1차 결과를 쓴다.
 
 export const ROADVIEW_RADIUS_M = 50;
+
+// AI 서버 parcel.py의 SOURCE("토지특성(도로접면)·건물 층수") 앞부분
+const PARCEL_SOURCE_PREFIX = '토지특성';
 
 // checking: 확인 중, found: 반경 안에 로드뷰 있음, none: 없음, unavailable: 지도 SDK를 못 불러와 확인 못 함
 export type RoadviewState = 'checking' | 'found' | 'none' | 'unavailable';
 
 export interface VehicleVerdict {
   access: VehicleAccess;
-  // 최종 판정을 정한 단계 (ALLEY: 건물 외곽선 골목 폭)
-  stage: 'VLM' | 'ALLEY' | 'ROADVIEW' | 'NONE';
+  // 최종 판정을 정한 단계 (PARCEL: 필지 도로접면·건물 층수, ALLEY: 건물 외곽선 골목 폭)
+  stage: 'VLM' | 'PARCEL' | 'ALLEY' | 'ROADVIEW' | 'NONE';
   // 1차(로드뷰)·2차(VLM) 설명 문장
   roadview: string;
   vlm: string;
@@ -35,7 +39,7 @@ export function vehicleVerdict(vehicle: VehicleInfo | null, roadview: RoadviewSt
   if (hasVlmVerdict(vehicle)) {
     return {
       access: vehicle.access,
-      stage: vehicle.widthMeters != null ? 'ALLEY' : 'VLM',
+      stage: vehicle.widthMeters != null ? 'ALLEY' : vehicle.source?.startsWith(PARCEL_SOURCE_PREFIX) ? 'PARCEL' : 'VLM',
       roadview: roadviewText,
       vlm: vehicle.reason ?? 'VLM이 팀 촬영 사진으로 판정했어요.',
     };
@@ -58,6 +62,7 @@ const ACCESS_LABEL: Record<VehicleAccess, string> = {
 
 const BASIS_LABEL: Record<VehicleVerdict['stage'], string | null> = {
   VLM: 'VLM 확인',
+  PARCEL: '토지 정보 기준',
   ALLEY: '골목 폭 기준',
   ROADVIEW: '로드뷰 기준',
   NONE: null,
