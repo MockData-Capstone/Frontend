@@ -343,7 +343,11 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
                 <p className="candidate-detail__number-label">골목 폭</p>
                 <p className="candidate-detail__number">{alleyWidth !== null ? formatMeters(alleyWidth) : '—'}</p>
                 <p className="candidate-detail__basis">
-                  {alleyWidth !== null ? '큰길에서 가장 좁은 곳' : '건물 자료 밖이라 계산 못 함'}
+                  {alleyWidth !== null
+                    ? '큰길에서 가장 좁은 곳'
+                    : verdict.stage === 'PARCEL'
+                      ? '토지 정보로 판정해 폭은 계산하지 않음'
+                      : '건물 자료 밖이라 계산 못 함'}
                 </p>
               </div>
             </div>
