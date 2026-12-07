@@ -87,6 +87,14 @@ test('a land-record verdict shows its reason instead of "건물 자료 밖"', ()
   assert.equal(vehicle.compactBasis, '토지 정보 기준 · 주정차·볼라드·계단 미반영');
 });
 
+test('an aerial-photo VLM verdict shows its reason and what it does not cover', () => {
+  const reason = 'VLM이 항공사진과 토지 자료(도로접면 소로한면)를 보고 승용차가 들어갈 수 있다고 판정했어요.';
+  const aerial = { access: 'POSSIBLE', reason, source: '항공사진 VLM·토지 정보', estimated: true, widthMeters: null };
+  const vehicle = buildChecklist({ ...full, vehicleAccess: aerial })[1];
+  assert.deepEqual(vehicle.basis, [reason]);
+  assert.equal(vehicle.compactBasis, 'VLM 추정 · 주정차·볼라드·계단 미반영');
+});
+
 test('noise lists each warning in full and the first one with the rest counted in compact', () => {
   const far = { ...subway, name: '성서산업단지역', distanceMeters: 1250, message: "지하철역 '성서산업단지역'까지 1.3km — 역 주변 유동 인구 소음이 있을 수 있어요" };
   const noise = buildChecklist({ ...full, noise: { grade: 'HIGH', warnings: [subway, bars, far], source: null, estimated: true } })[4];
