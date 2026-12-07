@@ -61,28 +61,6 @@
   gap: 12px;
 }
 
-.search-panel__settings {
-  flex: none;
-  padding: 6px 14px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-h);
-  text-decoration: none;
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.search-panel__settings:hover {
-  background: var(--bg-muted);
-}
-
-.search-panel__settings:disabled {
-  color: var(--text);
-  cursor: not-allowed;
-}
-
 /* 대화 목록이 남은 높이를 쓰고, 아래 칸은 패널의 절반까지만 차지한다 */
 .search-panel__bottom {
   display: flex;
