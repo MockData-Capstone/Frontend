@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { countConditions } from '../../lib/conditionFormat';
-import { formatExactTime } from '../../lib/relativeTime';
 import type { Analysis, ExtractedConditions, Recommendation, Suggestion } from '../../types/search';
 import RecommendationList from './RecommendationList';
 
 // 06-A ZIPFIT AI 탭 (UI v0.4.3, REC-01~03). 공유 분석 결과를 대화처럼 보여준다:
 // 분석 요청 → 추출 조건 → 추천 이유(추천 위치) → 추가 제안([제안 수락]/[나중에]) → 다음 단계(추출 조건 검토 / 대화로 보충)
 // 분석 중·실패·대화 없음·추출 조건 없음·추천 위치 없음은 "AI 분석 상태·예외" 카드로 보여준다.
+// 2026-12-06 Figma 개선안: 결과 날짜와 "추출 조건 / 추천 이유" 머리말을 빼고, 다음 단계 버튼 두 개는 목록 아래에 붙여 둔다.
 export default function AiFeed({
   analysis,
   conditions = analysis?.conditions ?? null,
@@ -99,7 +99,6 @@ export default function AiFeed({
 
   const conditionCount = countConditions(conditions);
   const pending = suggestions.filter((s) => !s.accepted);
-  const time = formatExactTime(analysis.completedAt ?? analysis.requestedAt);
 
   if (conditionCount === 0) {
     return (
@@ -115,19 +114,14 @@ export default function AiFeed({
     <div className="ai-feed">
       <ol className="ai-feed__list">
         <li className="ai-feed__entry">
-          <p className="ai-feed__who">ZIPFIT AI · 추출 조건</p>
-          <div className="ai-feed__row">
-            <p className="ai-feed__bubble is-ai">
-              <strong>조건 {conditionCount}개를 정리했어요.</strong>
-              <br />
-              {grouped ? '보증금·월세·방 구조 등은 상단의 그룹 조건을 따라요.' : '검토 후 확정할 수 있어요.'}
-            </p>
-            <time className="ai-feed__time">{time}</time>
-          </div>
+          <p className="ai-feed__bubble is-ai">
+            <strong>조건 {conditionCount}개를 정리했어요.</strong>
+            <br />
+            {grouped ? '보증금·월세·방 구조 등은 상단 그룹 조건을 따라요.' : '검토 후 확정할 수 있어요.'}
+          </p>
         </li>
         {items.length > 0 ? (
           <li className="ai-feed__entry">
-            <p className="ai-feed__who">ZIPFIT AI · 추천 이유</p>
             <RecommendationList
               items={items}
               numbers={numbers}
@@ -171,10 +165,7 @@ export default function AiFeed({
           </li>
         ))}
       </ol>
-      <p className="ai-feed__shared">공유 분석 · 모든 멤버가 같은 결과를 확인해요</p>
-      <div className="ai-feed__next">
-        <p className="ai-feed__next-title">{grouped ? '다음 · 그룹 조건 확인' : '다음 · 추출 조건 검토'}</p>
-        <p className="ai-feed__next-desc">{grouped ? '정해 둔 그룹 조건을 보고 고칠 수 있어요' : '검토·수정한 뒤 그룹 조건으로 확정해요'}</p>
+      <div className="ai-feed__next" role="group" aria-label={grouped ? '다음 · 그룹 조건 확인' : '다음 · 추출 조건 검토'}>
         <Link to={conditionsPath} className="button button--primary button--lg button--block">
           {grouped ? '그룹 조건 확인' : '추출 조건 검토'}
         </Link>

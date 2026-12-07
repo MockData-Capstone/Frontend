@@ -1,7 +1,9 @@
+import { sharedRecommendationNotes } from '../../lib/recommendationApi';
 import type { Recommendation } from '../../types/search';
 
 // 분석이 찾은 추천 위치 (REC-02). 번호는 지도의 추천 마커와 같고, 후보지 번호 다음부터 이어진다.
 // [후보지로 추가]하면(CAND-01) 지도에서는 후보지 색 마커로 바뀌고, 이 목록 번호도 그 후보지 번호를 따른다.
+// 2026-12-06 Figma 개선안: 모든 카드에 같은 이유·반경 설명은 목록 위에 한 번만 두고, 두 버튼은 가로 한 줄로 놓는다.
 export default function RecommendationList({
   items,
   numbers,
@@ -23,11 +25,19 @@ export default function RecommendationList({
   dealsTargetId?: number | null;
   onLoadDeals?: (recommendationId: number) => void;
 }) {
+  const shared = sharedRecommendationNotes(items);
   return (
     <section className="recommendations" aria-labelledby="recommendations-title">
       <h2 id="recommendations-title" className="recommendations__title">
         추천 위치 {items.length}곳
       </h2>
+      {(shared.reason || shared.radiusMeters !== null) && (
+        <p className="recommendations__shared">
+          {shared.reason}
+          {shared.reason && shared.radiusMeters !== null && <br />}
+          {shared.radiusMeters !== null && `지도에 반경 ${shared.radiusMeters}m 범위로 표시했어요.`}
+        </p>
+      )}
       <ul className="recommendations__list">
         {items.map((item) => {
           const busy = adding.includes(item.recommendationId);
@@ -46,16 +56,21 @@ export default function RecommendationList({
               </span>
               <div className="recommendation-card__body">
                 <p className="recommendation-card__name">{item.placeName}</p>
-                <p className="recommendation-card__reason" title={item.reason}>
-                  {item.reason}
-                </p>
+                {!shared.reason && (
+                  <p className="recommendation-card__reason" title={item.reason}>
+                    {item.reason}
+                  </p>
+                )}
                 {item.latitude === null ? (
                   <p className="recommendation-card__note">위치를 찾지 못해 지도에는 표시하지 않았어요.</p>
                 ) : (
-                  item.radiusMeters !== null && (
+                  item.radiusMeters !== null &&
+                  shared.radiusMeters === null && (
                     <p className="recommendation-card__note">지도에 반경 {item.radiusMeters}m 범위로 표시했어요.</p>
                   )
                 )}
+              </div>
+              <div className="recommendation-card__actions">
                 {onLoadDeals && item.latitude !== null && (
                   <button
                     type="button"
@@ -71,7 +86,7 @@ export default function RecommendationList({
                 ) : (
                   <button
                     type="button"
-                    className="button button--secondary recommendation-card__add"
+                    className="button button--outline recommendation-card__add"
                     onClick={() => onAdd(item.recommendationId)}
                     disabled={busy}
                   >

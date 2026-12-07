@@ -16,6 +16,7 @@ const format = await server.ssrLoadModule('/src/lib/conditionFormat.ts');
 const { convertArea } = await server.ssrLoadModule('/src/lib/area.ts');
 const time = await server.ssrLoadModule('/src/lib/time.ts');
 const rentDeal = await server.ssrLoadModule('/src/lib/rentDealApi.ts');
+const recommendation = await server.ssrLoadModule('/src/lib/recommendationApi.ts');
 
 const empty = {
   depositMin: null, depositMax: null, monthlyRentMin: null, monthlyRentMax: null,
@@ -100,6 +101,18 @@ test('chat time shows only the time today and adds the date on other days', () =
   assert.equal(time.formatChatTime('2026-11-16T06:20:00.123456Z', now), '오후 3:20');
   assert.equal(time.formatChatTime('2026-11-15T01:05:00Z', now), '11월 15일 오전 10:05');
   assert.equal(time.formatChatTime('invalid', now), '');
+});
+
+test('recommendation notes repeated on every card are shown once above the list', () => {
+  const rec = (reason, radiusMeters = 500, latitude = 35.8) => ({ reason, radiusMeters, latitude });
+  const same = '대화에서 나온 지역(계명대 동문)의 역세권이에요.';
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same), rec(same), rec(same)]), { reason: same, radiusMeters: 500 });
+  // 이유가 다르면 카드마다, 지도에 없는 추천은 반경 비교에서 뺀다
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same), rec('다른 이유'), rec(same, null, null)]), { reason: null, radiusMeters: 500 });
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same, 500), rec(same, 300)]), { reason: same, radiusMeters: null });
+  // 한 곳뿐이면 카드에 그대로 둔다
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same)]), { reason: null, radiusMeters: null });
+  assert.deepEqual(recommendation.sharedRecommendationNotes([]), { reason: null, radiusMeters: null });
 });
 
 test('chat day dividers use the local date and bubbles show only the clock', () => {
