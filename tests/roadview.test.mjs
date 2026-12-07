@@ -41,6 +41,14 @@ test('a verdict computed from alley width (building outlines) is labelled as all
   assert.equal(rv.vehicleVerdictSummary(verdict, 'found'), '차량 진입 불가 · 골목 폭 기준');
 });
 
+test('a verdict from land records (road side + floors) is labelled as land-record based, not VLM', () => {
+  const parcel = { access: 'IMPOSSIBLE', reason: '토지 자료에서 이 땅이 자동차가 다니기 어려운 좁은 길(세로한면(불))에 붙어 있다고 나와요.', source: '토지특성(도로접면)·건물 층수', estimated: true, widthMeters: null };
+  const verdict = rv.vehicleVerdict(parcel, 'found');
+  assert.equal(verdict.access, 'IMPOSSIBLE');
+  assert.equal(verdict.stage, 'PARCEL');
+  assert.equal(rv.vehicleVerdictSummary(verdict, 'found'), '차량 진입 불가 · 토지 정보 기준');
+});
+
 test('card summary names the basis and shows checking while roadview loads', () => {
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'found'), 'found'), '차량 진입 가능 · 로드뷰 기준');
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'none'), 'none'), '차량 진입 불가 · 로드뷰 기준');
