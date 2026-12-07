@@ -11,7 +11,16 @@ import './Header.css';
 // [내 그룹]은 늘 그룹 선택 화면(/workspaces)으로 간다. 그룹 안 상단바(WorkspaceHeader)도 같은 링크를 쓴다.
 // 상단바 바로 아래에 실시간 끊김 안내 띠(알림 연결이 3초 넘게 끊겼을 때)를 둔다.
 // search: 탭 오른쪽에 둘 장소 검색 (지도가 있는 동네 찾기만 넘긴다)
-export default function Header({ search }: { search?: ReactNode }) {
+const groupTabs = [
+  ['search', '함께 찾기'],
+  ['candidates', '후보지'],
+  ['tour/ready', '집보기'],
+] as const;
+
+export default function Header({ search, groupNavigation }: {
+  search?: ReactNode;
+  groupNavigation?: { workspaceId: number | null };
+}) {
   const { accessToken } = useAuth();
 
   return (
@@ -19,13 +28,23 @@ export default function Header({ search }: { search?: ReactNode }) {
       <header className="site-header">
         <div className="site-header__start">
           <nav className="site-header__nav">
-            <NavLink
+            {groupNavigation ? (
+              <div className="site-header__group-tabs" aria-label="그룹 메뉴" role="group">
+                {groupTabs.map(([path, label]) => groupNavigation.workspaceId === null ? (
+                  <span key={path} className="site-header__nav-link" aria-disabled="true">{label}</span>
+                ) : (
+                  <NavLink key={path} to={`/workspaces/${groupNavigation.workspaceId}/${path}`} className="site-header__nav-link">
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            ) : <NavLink
               to="/"
               end
               className={({ isActive }) => `site-header__nav-link${isActive ? ' is-active' : ''}`}
             >
               동네 찾기
-            </NavLink>
+            </NavLink>}
           </nav>
           {search && <div className="site-header__search">{search}</div>}
         </div>
