@@ -8,7 +8,7 @@ export const POLICY_INFO = {
   contactEmail: null as string | null,
   privacyOfficer: null as string | null,
   version: '1.2',
-  effectiveDate: '2026년 12월 14일',
+  effectiveDate: '2026년 12월 7일',
 };
 
 export type PolicyDoc = 'terms' | 'privacy';
