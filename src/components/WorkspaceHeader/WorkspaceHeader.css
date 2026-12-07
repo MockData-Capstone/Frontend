@@ -7,14 +7,14 @@
   min-width: 0;
 }
 
-/* 좁은 창에서는 그룹 이름만 줄어든다. 왼쪽 탭·검색 자리는 지키고, 오른쪽 칸이 모자라면 로고가 가운데에서 비켜난다. */
+/* 좁은 창에서도 왼쪽 탭·검색 자리와 오른쪽 버튼 자리를 지킨다. 자리가 모자라면 로고가 가운데에서 비켜난다. */
 @media (min-width: 641px) {
   .site-header:has(> .workspace-header__meta) {
-    grid-template-columns: minmax(min-content, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
   }
 }
 
-.workspace-header__meta > :not(.workspace-header__name) {
+.workspace-header__meta > * {
   flex: none;
 }
 
@@ -24,63 +24,23 @@
   gap: 12px;
 }
 
-.workspace-header__divider {
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-}
-
-.workspace-header__name {
-  min-width: 0;
-  max-width: 420px;
-  font-size: 15px;
-  color: var(--text-h);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.workspace-header__name:hover {
-  text-decoration: underline;
-}
-
-.workspace-header__count {
-  font-size: 15px;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-/* 창이 좁으면 [내 그룹]·[내 정보] 글자를 빼 그룹 이름 자리를 남긴다 (프로필 메뉴에서 갈 수 있다) */
-@media (max-width: 900px) {
-  .workspace-header__links,
-  .workspace-header__divider {
-    display: none;
-  }
-}
-
-/* 좁은 창에서 장소 검색을 펼친 동안은 그룹 이름·멤버 수 자리를 검색창에 내준다 */
-@media (min-width: 641px) and (max-width: 800px) {
-  .site-header:has(.header-search.is-open) :is(.workspace-header__name, .workspace-header__count) {
-    display: none;
-  }
-}
-
 @media (max-width: 640px) {
-  .workspace-header__count,
-  .workspace-header__name {
+  .workspace-header__links {
     display: none;
   }
 }
 
-/* 휴대폰 폭: 탭·검색·로고·알림·프로필이 겹치지 않게 멤버 수를 빼고 간격을 줄인다 (멤버 수는 그룹 설정에서 본다) */
+/* 좁은 창에서 장소 검색을 펼친 동안은 [내 그룹]·[내 정보] 자리를 검색창에 내준다 (프로필 메뉴에서 갈 수 있다) */
+@media (min-width: 641px) and (max-width: 700px) {
+  .site-header:has(.header-search.is-open) .workspace-header__links {
+    display: none;
+  }
+}
+
+/* 휴대폰 폭: 탭·검색·로고·알림·프로필이 겹치지 않게 간격을 줄인다 */
 @media (max-width: 480px) {
   .site-header:has(> .workspace-header__meta) {
     gap: 8px;
-  }
-
-  .workspace-header__count {
-    display: none;
   }
 }
 
