@@ -29,7 +29,7 @@
 
 ## Overview
 
-여럿이 함께 집을 구할 때 필요한 흐름(로그인·초대 → 채팅 → AI 분석 → 입지 확인 → 비교 → 투표 → 조건 확정·매물 검색 → 미니게임·실시간 투어)을 하나의 Workspace 화면 안에서 처리한다. 백엔드가 대화 분석(로컬 LLM)·입지 분석(공공데이터+VLM)·외부 API 조회·딥링크 조합을 전담하고, 프론트는 그 결과를 흐름에 맞춰 보여주는 데 집중한다.
+여럿이 함께 집을 구할 때 필요한 흐름(로그인·초대 → 채팅 → AI 분석 → 입지 확인 → 비교 → 투표 → 조건 확정·매물 검색 → 집보기 준비·실시간 투어)을 하나의 Workspace 화면 안에서 처리한다. 백엔드가 대화 분석(로컬 LLM)·입지 분석(공공데이터+VLM)·외부 API 조회·딥링크 조합을 전담하고, 프론트는 그 결과를 흐름에 맞춰 보여주는 데 집중한다.
 
 **1차 개발 범위(캡스톤(1) MVP)는 PRD 7장의 P0 요구사항 전체**다. 상세 기능 ID·CRUD·예외 규칙은 [Backend의 `기능명세서.md`](https://github.com/MockData-Capstone/Backend/blob/main/기능명세서.md) 참고.
 
@@ -42,13 +42,13 @@
 | 단계 | 기능 ID | 설명 |
 |---|---|---|
 | 0. 회원·Workspace | `AUTH`, `WS`, `MEM` | 카카오 로그인(P0)·자체 가입(P1), Workspace 생성, 초대 링크(7일 만료)로 참여, 멤버·호스트 관리 |
-| 1. 채팅 | `CHAT` | 실시간 텍스트 채팅으로 지역·예산·평수 등 조건 논의 |
+| 1. 채팅 | `CHAT` | 실시간 텍스트 채팅으로 지역·예산·평수 등 조건 논의. 집보기 화면에서 보낸 대화도 같은 대화방에 남고 그룹 대화에서 집보기별 묶음으로 접힘 |
 | 2. AI 위치 추천 | `REC` | 대화 로그 기반 추천 위치를 카카오맵에 마커로 표시 (비동기, 로딩 UI 필수). 대화에 없던 **조건 제안**도 근거와 함께 수락/거절 UI로 노출 |
 | 3. 입지 분석 | `LOC` | 후보지의 경사도(평균·최대·등급), 차량 진입 판정(승용차 가능/불가: 팀 촬영 지점은 사진 VLM, 그 밖은 지도로 계산한 골목 폭. 촬영 지점 VLM 판정 파일이 아직 없어 2026-12-04 기준 모든 후보지를 골목 폭으로 판정. API의 제한적 값도 표시는 지원)과 골목 폭(m), 일조(동지 기준)·소음 위험 표시. 추정값은 "추정치 — 현장 확인 필요". 로드뷰 PiP 창으로 직접 확인 |
 | 4. 후보지·비교 | `CAND`, `CMP` | 후보지 추가/제외/이름 수정, 경사도·진입성 비교표 |
 | 5. 투표 | `VOTE` | 후보지별 👍/👎, 멤버당 1표(변경 가능), "의견 갈림" 하이라이트 |
 | 6. 조건 확정·매물 검색 | `COND`, `LINK` | LLM 추출 조건을 초기값으로 검토·확정, 백엔드가 생성한 네이버부동산/다방 검색결과 딥링크로 이동 |
-| 7. 미니게임·실시간 투어 | `GAME`, `TOUR`, `SIG` | 방문자 뽑기(룰렛/가위바위보), WebRTC 화상통화(P2P 우선, TURN 전환)로 워크스페이스 멤버 실시간 참여. 최대 6인, 끊김 시 자동 재연결. 투어 시작부터 끝까지 자동 녹화(녹화 중 참여는 동의 필요)·구간 이어 다시 보기(30일 보관) |
+| 7. 실시간 투어 | `TOUR`, `SIG` | 볼 후보지를 골라 그룹 멤버 누구나 시작(집보기 준비·확인 목록), 호스트 넘기기, WebRTC(P2P 우선, TURN 전환)로 집 영상과 참여자 모두의 목소리, 집보기 대화. 최대 6인, 끊김 시 자동 재연결. 투어 시작부터 끝까지 자동 녹화(녹화 중 참여는 동의 필요, 참여자 목소리 포함)·구간 이어 다시 보기와 그때 나눈 대화(30일 보관). 미니게임(`GAME`)은 2026-12-07부터 쓰지 않음 |
 | 공통. 알림 | `NOTI` | 새 멤버 입장·새 메시지·AI 분석 완료·투표·투어 시작 앱 내 알림 + 알림함(P1). 웹 푸시(P2)는 구독 UI 미구현 |
 
 ---
@@ -110,7 +110,7 @@ axios 요청은 `withCredentials: true`를 사용하며, 새로고침하면 본�
 
 ### 폰으로 실시간 집보기 시험 (`npm run dev:mobile`)
 
-방문자 카메라(24)는 HTTPS에서만 켜진다. `npm run dev:mobile`은 개발용 인증서로 HTTPS를 켜고, API·소켓 요청을 Vite가 백엔드(`http://localhost:8080`)로 넘겨준다(`.env.mobile`, `vite.config.ts`).
+호스트 카메라(24)는 HTTPS에서만 켜진다. `npm run dev:mobile`은 개발용 인증서로 HTTPS를 켜고, API·소켓 요청을 Vite가 백엔드(`http://localhost:8080`)로 넘겨준다(`.env.mobile`, `vite.config.ts`).
 
 1. PC에서 백엔드를 띄우고 `npm run dev:mobile` 실행 (백엔드 주소가 다르면 `.env.mobile`의 `DEV_BACKEND_URL`)
 2. 같은 와이파이의 폰에서 터미널에 찍힌 `Network: https://<PC IP>:5173` 주소로 접속 → 인증서 경고에서 "계속" 선택
@@ -191,8 +191,8 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 | `CAND`, `LOC` 후보지 상세 | `/workspaces/:id/candidates/:cid` | `pages/candidates/CandidateDetail` (경사도, 차량 진입 판정·골목 폭, 일조·소음, 로드뷰) |
 | `CMP` 비교 · `VOTE` 투표 | 그룹 홈 [후보지 비교], [투표하기] | `components/Comparison`, `components/Vote` |
 | `COND`, `REC-03`, `LINK` 조건 확정·매물 검색 | `/workspaces/:id/conditions` | `pages/Conditions` |
-| `GAME` 미니게임 | `/workspaces/:id/minigame`, `/minigame/:gameId` | `pages/minigame` (룰렛·가위바위보·결과) |
-| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/broadcast` (방문자), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourVisitor`, `TourViewer`, `TourRecordings`, `RecordingPlayer`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
+| `GAME` 미니게임 (쓰지 않음) | `/workspaces/:id/minigame`은 집보기 준비로 넘김, `/minigame/:gameId`(이전 결과)만 남음 | `pages/minigame/GameResult` |
+| `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/ready` (집보기 준비), `/workspaces/:id/tour/broadcast` (호스트), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourReady`, `TourChecklist`, `TourVisitor`, `BroadcastChat`, `TourViewer`, `TourChatCard`, `TourRecordings`, `RecordingReplay`, `RecordingPlayer`, `RecordingChat`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
 | `NOTI` 알림 | 상단바 | `components/Notification` |
 
 ---
@@ -202,9 +202,9 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 - **카카오맵 JS SDK만 클라이언트에서 직접 호출**한다 (도메인 제한된 JS 키 사용, 로드뷰 이미지 캡처/저장 금지). 차량 진입 1차 판단은 로드뷰 이미지가 아니라 후보지 50m 안에 로드뷰가 **있는지만**(`RoadviewClient.getNearestPanoId`) 본다. 백엔드 AI 판정(골목 폭·VLM)이 있으면 그 결과를 따른다.
 - **OpenAI 등 외부 LLM API, 카카오 로컬/모빌리티/도보경로 API는 프론트에서 직접 호출하지 않는다.** REC·LOC·LINK의 실제 조회/조합(로컬 LLM 분석, 경사도·진입성 산출, 딥링크 생성)은 백엔드가 서버 키·자체 GPU 서버로 담당하고, 프론트는 결과 표시와 링크 이동만 수행한다.
 - 매물 검색 링크는 백엔드가 만들어준 딥링크로 단순 이동만 하며, 프론트에서 URL 파라미터를 직접 조합하지 않는다(크롤링 금지 정책은 Backend README 참고).
-- 실시간 투어 영상 스트림은 서버를 거치지 않는다. 시그널링(SDP/ICE)만 서버를 거치고 영상은 P2P(또는 TURN 중계)로 흐른다. 호스트는 1920×1080으로 찍고, 실시간 송출은 720p·1Mbps로 줄여 보낸다(`lib/webrtc.ts`).
-- 투어 녹화(TOUR-07~09)는 투어를 시작하면 서버가 만든다. 호스트 기기가 `MediaRecorder`(4Mbps)로 녹화해 1분 구간, 4초 조각으로 올린다(`lib/tourRecorder.ts`). 카메라를 바꾸거나 화면을 새로 열면 새 구간을 연다. 녹화 중인 투어는 녹화에 동의해야 참여한다. 서버가 암호화해 DB에 저장하고 30일 뒤 지운다. 저장 공간(녹화 합계 상한)이 모자라면 녹화 없이 시작하고 화면에 알린다.
-- 다시 보기는 재생 티켓을 붙인 구간 영상 주소(Range)로 구간을 이어 재생한다(`pages/tour/RecordingPlayer.tsx`). 브라우저 녹화(webm)에는 탐색 색인이 없어, 아직 받지 않은 위치로 가면 그 구간 처음부터 받는다. 구간을 1분으로 둔 이유다.
+- 실시간 투어 영상 스트림은 서버를 거치지 않는다. 시그널링(SDP/ICE)만 서버를 거치고 영상은 P2P(또는 TURN 중계)로 흐른다. 호스트는 1920×1080으로 찍고, 실시간 송출은 받는 기기에 맞춰 PC 1080p·2.5Mbps, 휴대폰 720p·1Mbps로 보낸다. 연결이 오래 약하면 그 연결은 영상을 끄고 소리만 보낸다(`lib/webrtc.ts`, `lib/weakLink.ts`). 목소리는 참여자 모두가 서로 P2P로 주고받는다.
+- 투어 녹화(TOUR-07~09)는 투어를 시작하면 서버가 만든다. 호스트 기기가 `MediaRecorder`(4Mbps)로 녹화해 1분 구간, 4초 조각으로 올린다(`lib/tourRecorder.ts`). 카메라를 바꾸거나 화면을 새로 열거나 호스트를 넘기면(새 호스트가) 새 구간을 연다. 녹화에는 호스트 마이크와 받은 참여자 목소리를 섞어 담는다. 섞지 못하는 기기(브라우저가 소리 재생을 막는 경우 등)는 호스트 마이크만 담는다(`lib/voiceMix.ts`). 녹화 중인 투어는 녹화에 동의해야 참여한다. 서버가 암호화해 DB에 저장하고 30일 뒤 지운다. 저장 공간(녹화 합계 상한)이 모자라면 녹화 없이 시작하고 화면에 알린다.
+- 다시 보기는 재생 티켓을 붙인 구간 영상 주소(Range)로 구간을 이어 재생한다(`pages/tour/RecordingPlayer.tsx`). 브라우저 녹화(webm)에는 탐색 색인이 없어, 아직 받지 않은 위치로 가면 그 구간 처음부터 받는다. 구간을 1분으로 둔 이유다. 영상 옆(휴대폰은 아래)에 그 집보기 대화를 띄우고, 줄을 누르면 그 시각으로 가서 재생한다(`pages/tour/RecordingChat.tsx`).
 
 ---
 
