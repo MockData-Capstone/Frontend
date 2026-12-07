@@ -206,12 +206,14 @@ export type PlayerStatus = 'PLAYING' | 'ELIMINATED' | 'LEFT';
 export type Hand = 'ROCK' | 'PAPER' | 'SCISSORS';
 
 export interface GamePlayer {
-  userId: number;
+  // 탈퇴한 회원이면 null (이력은 닉네임으로 남는다)
+  userId: number | null;
   nickname: string;
 }
 
 export interface GameParticipant {
-  userId: number;
+  // 탈퇴한 회원이면 null (이력은 닉네임으로 남는다)
+  userId: number | null;
   nickname: string;
   status: PlayerStatus;
   // 탈락하거나 빠진 라운드
@@ -219,7 +221,8 @@ export interface GameParticipant {
 }
 
 export interface GameChoice {
-  userId: number;
+  // 탈퇴한 회원이면 userId·nickname이 null
+  userId: number | null;
   nickname: string | null;
   choice: Hand;
   // 제한 시간 안에 내지 않아 서버가 무작위로 골랐다
@@ -231,7 +234,8 @@ export interface GameRound {
   // 세 가지가 모두 나오거나 전원이 같으면 무승부로 같은 멤버가 다시 한다
   draw: boolean;
   choices: GameChoice[];
-  eliminatedUserIds: number[];
+  // 탈퇴한 회원은 null
+  eliminatedUserIds: (number | null)[];
 }
 
 // GAME-03·05 — GameResponse. Workspace 소켓 GAME_STARTED의 data도 같다.
@@ -404,7 +408,8 @@ export interface TourRecording {
   endReason: RecordingEndReason | null;
   // 이 시각이 지나면 영상과 동의 기록이 자동으로 지워진다
   expiresAt: string;
-  consents: { userId: number; nickname: string; decision: ConsentDecision; respondedAt: string | null }[];
+  // 동의한 뒤 탈퇴한 회원은 userId가 null
+  consents: { userId: number | null; nickname: string; decision: ConsentDecision; respondedAt: string | null }[];
   // 구간 목록 (번호 순). 디스크에 저장한 옛 녹화는 0번 구간 하나다
   segments: RecordingSegment[];
 }
@@ -455,7 +460,8 @@ export interface TourJoin {
 // TOUR-06 — TourHistoryResponse
 export interface TourHistoryItem {
   tourId: number;
-  visitor: { userId: number; nickname: string };
+  // 시작한 멤버가 탈퇴하면 userId가 null
+  visitor: { userId: number | null; nickname: string };
   candidate: TourCandidate | null;
   startedAt: string;
   endedAt: string | null;
