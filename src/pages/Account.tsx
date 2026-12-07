@@ -24,7 +24,8 @@ import {
 import './Account.css';
 
 // 12 내 정보 · 탈퇴 (UI v0.4.3, AUTH-04·05·06·08)
-// 프로필(사진·닉네임) / 로그인 방법(연결된 계정, 비밀번호 변경, 카카오 연결, 로그아웃) / 약관 및 정책 / 회원 탈퇴
+// 2026-12-06 Figma 개선안: PC에서 프로필 | 계정 정보(연동, 이메일, 비밀번호 변경 팝업, 로그아웃) 두 열,
+// 아래에 약관 및 정책 한 줄, 맨 아래 회원 탈퇴. 900px 이하에서는 한 열로 쌓는다.
 export default function Account() {
   const { me, updateMe, signOut } = useAuth();
   const { showToast } = useToast();
@@ -149,10 +150,14 @@ export default function Account() {
       <main className="account-page__main">
         <div className="page-head account-page__head">
           <h1 className="page-head__title">내 정보</h1>
-          <p className="page-head__desc">프로필과 로그인 정보를 확인하세요.</p>
+          <p className="page-head__desc">프로필과 계정 정보를 확인하고 관리하세요.</p>
         </div>
 
-        <section className="card account-card" aria-label="프로필">
+        <div className="account-page__grid">
+        <section className="card account-card" aria-labelledby="profile-title">
+          <h2 id="profile-title" className="card__subtitle account-card__title">
+            프로필
+          </h2>
           <form onSubmit={saveProfile} noValidate>
             <div className="account-card__photo">
               <span className="account-card__avatar">
@@ -201,7 +206,7 @@ export default function Account() {
             )}
             <button
               type="submit"
-              className="button button--primary button--lg button--block account-card__save"
+              className="button button--primary account-card__save"
               disabled={savingProfile || !nicknameChanged || availability === 'checking'}
             >
               {savingProfile ? '저장 중…' : '프로필 저장'}
@@ -209,39 +214,44 @@ export default function Account() {
           </form>
         </section>
 
-        <LoginMethods linkState={linkState} />
+        <AccountInfo linkState={linkState} />
+        </div>
 
-        <section className="card account-card" aria-labelledby="policy-title">
-          <h2 id="policy-title" className="card__subtitle">
-            약관 및 정책
-          </h2>
-          <Link to={POLICY_DOCS.terms.path} className="button button--outline button--block account-card__row">
+        <section className="card account-policy" aria-labelledby="policy-title">
+          <div className="account-policy__head">
+            <h2 id="policy-title" className="card__subtitle account-policy__title">
+              약관 및 정책
+            </h2>
+            <p className="account-policy__version">
+              버전 {POLICY_INFO.version} · 시행일 {POLICY_INFO.effectiveDate}
+            </p>
+          </div>
+          <Link to={POLICY_DOCS.terms.path} className="button button--outline account-policy__link">
             {POLICY_DOCS.terms.title}
           </Link>
-          <Link to={POLICY_DOCS.privacy.path} className="button button--outline button--block account-card__row">
+          <Link to={POLICY_DOCS.privacy.path} className="button button--outline account-policy__link">
             {POLICY_DOCS.privacy.title}
           </Link>
-          <p className="account-card__desc account-card__version">
-            버전 {POLICY_INFO.version} · 시행일 {POLICY_INFO.effectiveDate}
-          </p>
         </section>
 
-        <section className="card account-card" aria-labelledby="withdraw-title">
-          <h2 id="withdraw-title" className="card__subtitle">
-            회원 탈퇴
-          </h2>
-          <p className="account-card__desc">
-            탈퇴하면 계정과 프로필이 바로 지워지고(이메일·가입일 등 일부는 1년 보관), 보낸 대화는 내용 없이 '탈퇴한 사용자의 메시지'로 남아요. 다른 멤버가 있는
-            그룹의 호스트라면 먼저 호스트를 넘겨주세요.
-          </p>
-          {withdrawError && (
-            <p className="field__error" role="alert">
-              {withdrawError}
+        <section className="account-withdraw" aria-labelledby="withdraw-title">
+          <div className="account-withdraw__text">
+            <h2 id="withdraw-title" className="account-withdraw__title">
+              회원 탈퇴
+            </h2>
+            <p className="account-card__desc account-withdraw__desc">
+              탈퇴하면 계정과 프로필이 바로 지워지고(이메일·가입일 등 일부는 1년 보관), 보낸 대화는 내용 없이 '탈퇴한 사용자의 메시지'로 남아요. 다른 멤버가 있는
+              그룹의 호스트라면 먼저 호스트를 넘겨주세요.
             </p>
-          )}
+            {withdrawError && (
+              <p className="field__error" role="alert">
+                {withdrawError}
+              </p>
+            )}
+          </div>
           <button
             type="button"
-            className="button button--secondary button--block"
+            className="button button--outline account-withdraw__button"
             onClick={() => {
               setWithdrawChecked(false);
               setWithdrawOpen(true);
@@ -308,7 +318,7 @@ export default function Account() {
   );
 }
 
-function LoginMethods({ linkState }: { linkState: { linkProvider?: 'kakao'; code?: string } | null }) {
+function AccountInfo({ linkState }: { linkState: { linkProvider?: 'kakao'; code?: string } | null }) {
   const { me, updateMe, signOut } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -331,9 +341,18 @@ function LoginMethods({ linkState }: { linkState: { linkProvider?: 'kakao'; code
   const kakao = me.providers.includes('KAKAO');
   const google = me.providers.includes('GOOGLE');
   const local = me.providers.includes('LOCAL') || me.hasPassword;
+  const linked = [kakao && '카카오', google && '구글'].filter(Boolean).join(' · ');
 
-  const submitPassword = async (event: FormEvent) => {
-    event.preventDefault();
+  const openPassword = () => {
+    setCurrent('');
+    setNext('');
+    setConfirm('');
+    setPwError(null);
+    setPwOpen(true);
+  };
+
+  // AUTH-05: 현재 비밀번호 + 새 비밀번호. 규칙은 가입 화면과 같은 validateNewPassword
+  const submitPassword = async () => {
     const invalid = !current ? '현재 비밀번호를 입력해주세요.' : validateNewPassword(next, confirm);
     if (invalid) {
       setPwError(invalid);
@@ -345,9 +364,6 @@ function LoginMethods({ linkState }: { linkState: { linkProvider?: 'kakao'; code
       updateMe(await changePassword(current, next));
       showToast('비밀번호를 바꿨어요.');
       setPwOpen(false);
-      setCurrent('');
-      setNext('');
-      setConfirm('');
     } catch (err) {
       setPwError(getErrorMessage(err, '비밀번호를 바꾸지 못했어요.'));
     } finally {
@@ -389,22 +405,29 @@ function LoginMethods({ linkState }: { linkState: { linkProvider?: 'kakao'; code
   };
 
   return (
-    <section className="card account-card" aria-labelledby="login-method-title">
-      <h2 id="login-method-title" className="card__subtitle">
-        로그인 방법
+    <section className="card account-card" aria-labelledby="account-info-title">
+      <h2 id="account-info-title" className="card__subtitle account-card__title">
+        계정 정보
       </h2>
-      <ul className="account-card__methods">
-        {kakao && <li>카카오 계정 연결됨</li>}
-        {google && <li>구글 계정 연결됨</li>}
-        {local && <li>이메일 로그인</li>}
-      </ul>
-      <p className="account-card__desc">{me.email ? me.email : '이메일 제공 안 함'}</p>
 
-      {local && !kakao && !linkCode && (
-        <button type="button" className="button button--outline button--block account-card__row" onClick={() => void startLink()}>
-          카카오 계정 연결
-        </button>
-      )}
+      <div className="account-info__row">
+        <span className="account-info__label">계정 연동</span>
+        <span className="account-info__value">
+          {linked ? (
+            <>
+              {kakao && <span className="account-info__kakao" aria-hidden="true">TALK</span>}
+              {linked} 연동
+            </>
+          ) : (
+            '연동 없음'
+          )}
+        </span>
+        {local && !kakao && !linkCode && (
+          <button type="button" className="button button--outline button--sm" onClick={() => void startLink()}>
+            카카오 연결
+          </button>
+        )}
+      </div>
       {linkCode && (
         <form className="account-card__subform" onSubmit={submitLink}>
           <p className="account-card__desc">카카오 계정을 연결하려면 지금 비밀번호를 입력해주세요.</p>
@@ -434,65 +457,90 @@ function LoginMethods({ linkState }: { linkState: { linkProvider?: 'kakao'; code
         </p>
       )}
 
-      {me.hasPassword && (
-        <>
-          <button
-            type="button"
-            className="button button--outline button--block account-card__row"
-            aria-expanded={pwOpen}
-            onClick={() => setPwOpen((open) => !open)}
-          >
+      {/* 이메일은 표시만 한다. 등록·수정은 API가 없어 이번 개선 범위에서 뺐다 (2026-12-07) */}
+      <div className="account-info__row account-info__row--stack">
+        <span className="account-info__label">{local ? '아이디(이메일)' : '이메일'}</span>
+        <span className="account-info__value account-info__value--plain">{me.email ?? '등록된 이메일 없음'}</span>
+      </div>
+
+      <div className="account-info__row account-info__row--stack">
+        <span className="account-info__label">비밀번호</span>
+        {me.hasPassword ? (
+          <button type="button" className="button button--outline account-info__action" onClick={openPassword}>
             비밀번호 변경
           </button>
-          {pwOpen && (
-            <form className="account-card__subform" onSubmit={submitPassword} noValidate>
-              <label className="field">
-                <span className="field__label">현재 비밀번호</span>
-                <input
-                  className="field__input"
-                  type="password"
-                  autoComplete="current-password"
-                  value={current}
-                  onChange={(event) => setCurrent(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field__label">새 비밀번호</span>
-                <input
-                  className="field__input"
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="영문·숫자를 포함해 8자 이상"
-                  value={next}
-                  onChange={(event) => setNext(event.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span className="field__label">새 비밀번호 확인</span>
-                <input
-                  className="field__input"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirm}
-                  onChange={(event) => setConfirm(event.target.value)}
-                />
-              </label>
-              {pwError && (
-                <p className="field__error" role="alert">
-                  {pwError}
-                </p>
-              )}
-              <button type="submit" className="button button--primary button--block" disabled={busy}>
-                {busy ? '바꾸는 중…' : '비밀번호 바꾸기'}
-              </button>
-            </form>
-          )}
-        </>
-      )}
+        ) : (
+          <span className="account-card__desc account-info__note">
+            {kakao ? '카카오' : '소셜'} 로그인 전용 계정은 ZIPFIT 비밀번호가 없어요.
+          </span>
+        )}
+      </div>
 
-      <button type="button" className="button button--outline button--block account-card__row" onClick={() => void logout()}>
+      <button type="button" className="button button--secondary button--block account-info__logout" onClick={() => void logout()}>
         로그아웃
       </button>
+
+      <Dialog
+        open={pwOpen}
+        title="비밀번호 변경"
+        description="지금 비밀번호와 새 비밀번호를 입력해 주세요."
+        confirmLabel="변경 내용 저장"
+        busyLabel="바꾸는 중"
+        busy={busy}
+        confirmDisabled={!current || !next || !confirm}
+        onConfirm={() => void submitPassword()}
+        onClose={() => setPwOpen(false)}
+      >
+        <form
+          className="account-password"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitPassword();
+          }}
+        >
+          <label className="field">
+            <span className="field__label">현재 비밀번호</span>
+            <input
+              className="field__input"
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(event) => setCurrent(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">새 비밀번호</span>
+            <input
+              className="field__input"
+              type="password"
+              autoComplete="new-password"
+              placeholder="영문·숫자를 포함해 8자 이상"
+              value={next}
+              onChange={(event) => setNext(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">새 비밀번호 확인</span>
+            <input
+              className="field__input"
+              type="password"
+              autoComplete="new-password"
+              placeholder="같은 비밀번호 다시 입력"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+          </label>
+          <p className="field__hint account-password__hint">비밀번호 규칙은 가입 화면과 같아요.</p>
+          {pwError && (
+            <p className="field__error" role="alert">
+              {pwError}
+            </p>
+          )}
+          {/* Enter로 제출 */}
+          <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+        </form>
+      </Dialog>
     </section>
   );
 }

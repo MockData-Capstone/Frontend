@@ -8,7 +8,7 @@ import { useGroupConditions } from '../hooks/useGroupConditions';
 import { convertArea, type AreaUnit } from '../lib/area';
 import { getErrorCode, getErrorMessage } from '../lib/authApi';
 import { acceptSuggestion, getSuggestions } from '../lib/conditionApi';
-import { conditionSummary, roomTypeLabel } from '../lib/conditionFormat';
+import { conditionSummaryLines, formatInputNumber, roomTypeLabel } from '../lib/conditionFormat';
 import { getListingLinks, safeExternalUrl } from '../lib/listingApi';
 import { formatExactTime } from '../lib/relativeTime';
 import type { HouseCondition, ListingCondition, ListingLinks, RoomType, Suggestion } from '../types/search';
@@ -74,7 +74,8 @@ function fromForm(f: Form): HouseCondition {
 
 // 10 조건 확정 · 매물 검색 링크 (UI v0.4.3, COND-01~03, REC-03, LINK-01·02)
 // 왼쪽: 우리 조건 — AI 추출값(초안)을 검토·수정해 확정, 확정 후에는 수정해 변경 저장. 추가 제안(10-P) 수락.
-// 오른쪽: 후보지를 골라 외부 매물 플랫폼 링크(확정 전에는 비활성) → [집 보러 갈 사람 정하기]
+// 오른쪽: 후보지를 골라 외부 매물 플랫폼 링크(확정 전에는 비활성) → [집보기 준비하기]
+// 2026-12-06 Figma 개선안: 항목을 제목(보증금·월세)과 최소/최대 보조 라벨로 묶고, 금액 쉼표·면적 소수 둘째 자리로 표시한다.
 export default function Conditions() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -196,8 +197,7 @@ export default function Conditions() {
 
   const confirmed = conditions.confirmed;
   const pendingSuggestions = suggestions.filter((s) => !s.accepted);
-  const selectedIndex = candidates?.findIndex((c) => c.candidateId === candidateId) ?? -1;
-  const summary = conditionSummary(confirmed ?? formCondition, areaUnit);
+  const summary = conditionSummaryLines(confirmed ?? formCondition, areaUnit);
   const links = currentListing?.links;
   const linksError = currentListing?.error;
   let linksHint: string | null = null;
@@ -208,20 +208,17 @@ export default function Conditions() {
   return (
     <div className="conditions-page">
       <div className="page-head">
-        <h1 className="page-head__title">조건 확정 · 매물 검색</h1>
+        <h1 className="page-head__title">우리 조건</h1>
         <p className="page-head__desc">
-          {confirmed ? '확정한 조건은 모든 멤버에게 공유돼요.' : '멤버가 AI 초기값을 검토·수정한 뒤 확정하면, 조건이 그룹에 공유돼요.'}
+          {confirmed
+            ? '확정한 조건이에요. 수정한 뒤 변경 사항을 저장해 주세요.'
+            : '멤버가 AI 초기값을 검토·수정한 뒤 확정하면, 조건이 그룹에 공유돼요.'}
         </p>
       </div>
 
       <div className="conditions-page__grid">
-        <section className="card" aria-labelledby="our-condition-title">
-          <h2 id="our-condition-title" className="card__title">
-            우리 조건
-          </h2>
-          <p className="conditions-form__state">
-            {confirmed ? <strong>조건 확정됨 · 수정 후 변경 저장</strong> : 'AI 추출값을 검토·수정한 뒤 확정해요.'}
-          </p>
+        <section className="card" aria-label="우리 조건 입력">
+          {!confirmed && <p className="conditions-form__state">AI 추출값을 검토·수정한 뒤 확정해요.</p>}
 
           {pendingSuggestions.length > 0 && (
             <ul className="suggestions" aria-label="AI 추가 제안">
@@ -250,14 +247,22 @@ export default function Conditions() {
           )}
 
           <form onSubmit={submit} noValidate>
-            <div className="form-grid">
-              <NumberField label="보증금 최소 (만 원)" value={form.depositMin} onChange={(v) => set('depositMin', v)} />
-              <NumberField label="보증금 최대 (만 원)" value={form.depositMax} onChange={(v) => set('depositMax', v)} />
-              <NumberField label="월세 최소 (만 원)" value={form.monthlyRentMin} onChange={(v) => set('monthlyRentMin', v)} />
-              <NumberField label="월세 최대 (만 원)" value={form.monthlyRentMax} onChange={(v) => set('monthlyRentMax', v)} />
-            </div>
+            <fieldset className="conditions-form__group">
+              <legend className="conditions-form__legend">보증금 (만원)</legend>
+              <div className="form-grid">
+                <NumberField label="최소" name="보증금 최소 (만 원)" value={form.depositMin} onChange={(v) => set('depositMin', v)} />
+                <NumberField label="최대" name="보증금 최대 (만 원)" value={form.depositMax} onChange={(v) => set('depositMax', v)} />
+              </div>
+            </fieldset>
+            <fieldset className="conditions-form__group">
+              <legend className="conditions-form__legend">월세 (만원)</legend>
+              <div className="form-grid">
+                <NumberField label="최소" name="월세 최소 (만 원)" value={form.monthlyRentMin} onChange={(v) => set('monthlyRentMin', v)} />
+                <NumberField label="최대" name="월세 최대 (만 원)" value={form.monthlyRentMax} onChange={(v) => set('monthlyRentMax', v)} />
+              </div>
+            </fieldset>
             <fieldset className="conditions-form__rooms">
-              <legend className="field__label">방 구조</legend>
+              <legend className="conditions-form__legend">방 구조</legend>
               <div className="segmented">
                 {ROOMS.map((room) => (
                   <button
@@ -273,7 +278,7 @@ export default function Conditions() {
               </div>
             </fieldset>
             <div className="conditions-form__area-heading">
-              <span className="field__label">면적</span>
+              <span className="conditions-form__legend">면적</span>
               <div className="conditions-form__area-units" role="group" aria-label="면적 단위">
                 {(['㎡', '평'] as const).map((unit) => (
                   <button
@@ -289,8 +294,8 @@ export default function Conditions() {
               </div>
             </div>
             <div className="form-grid">
-              <AreaField label="최소 면적" input={form.areaMin} unit={areaUnit} onChange={(value) => set('areaMin', value)} />
-              <AreaField label="최대 면적" input={form.areaMax} unit={areaUnit} onChange={(value) => set('areaMax', value)} />
+              <AreaField label="최소" name="최소 면적" input={form.areaMin} unit={areaUnit} onChange={(value) => set('areaMin', value)} />
+              <AreaField label="최대" name="최대 면적" input={form.areaMax} unit={areaUnit} onChange={(value) => set('areaMax', value)} />
             </div>
             <div className="conditions-form__checks">
               <label>
@@ -355,14 +360,19 @@ export default function Conditions() {
           </div>
 
           <h3 className="card__subtitle conditions-links__title">외부 매물 플랫폼</h3>
-          {(selectedCandidate || summary.length > 0) && (
-            <p className="conditions-links__summary">
-              {selectedCandidate && `선택 지역 ${badgeNumber(selectedIndex)} · ${selectedCandidate.name}`}
-              {selectedCandidate && summary.length > 0 && ' / '}
-              {summary.join(' · ')}
-            </p>
+          {(selectedCandidate || summary.money || summary.layout || summary.options) && (
+            <div className="conditions-links__summary">
+              {selectedCandidate && (
+                <p className="conditions-links__line conditions-links__line--strong">
+                  선택한 후보 · {selectedCandidate.name}
+                </p>
+              )}
+              {summary.money && <p className="conditions-links__line">{summary.money}</p>}
+              {summary.layout && <p className="conditions-links__line">{summary.layout}</p>}
+              {summary.options && <p className="conditions-links__line conditions-links__line--sub">{summary.options}</p>}
+            </div>
           )}
-          {linksHint && <p id="listing-links-hint" className="conditions-links__summary" role="status">{linksHint}</p>}
+          {linksHint && <p id="listing-links-hint" className="conditions-links__hint" role="status">{linksHint}</p>}
           <div className="conditions-links" role="group" aria-label="매물 플랫폼 링크" aria-describedby={linksHint ? 'listing-links-hint' : undefined}>
             {(links?.links ?? [{ site: 'naver', siteName: '네이버부동산' }, { site: 'dabang', siteName: '다방' }]).map((link) => {
               const url = 'url' in link ? safeExternalUrl(link.url) : null;
@@ -371,7 +381,7 @@ export default function Conditions() {
               const hintId = `listing-link-excluded-${link.site}`;
               const button = url ? (
                 <a
-                  className="button button--primary button--lg button--block"
+                  className="button button--outline button--lg button--block"
                   href={url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -382,7 +392,7 @@ export default function Conditions() {
               ) : (
                 <button
                   type="button"
-                  className="button button--primary button--lg button--block conditions-links__disabled"
+                  className="button button--outline button--lg button--block"
                   disabled
                 >
                   {link.siteName}에서 보기 ↗
@@ -411,7 +421,7 @@ export default function Conditions() {
           {/* TOUR-10 고른 후보지를 집보기 준비 화면의 첫 선택으로 넘긴다 */}
           <Link
             to={`/workspaces/${workspace.id}/tour/ready${candidateId === null ? '' : `?candidateId=${candidateId}`}`}
-            className="button button--secondary button--lg button--block"
+            className="button button--outline button--lg button--block"
           >
             집보기 준비하기
           </Link>
@@ -423,8 +433,9 @@ export default function Conditions() {
 
 const areaDisplay = new Intl.NumberFormat('ko-KR', { useGrouping: false, maximumFractionDigits: 2 });
 
-function AreaField({ label, input, unit, onChange }: {
+function AreaField({ label, name, input, unit, onChange }: {
   label: string;
+  name: string;
   input: AreaInput;
   unit: AreaUnit;
   onChange: (value: AreaInput) => void;
@@ -433,7 +444,8 @@ function AreaField({ label, input, unit, onChange }: {
 
   return (
     <NumberField
-      label={`${label} (${unit})`}
+      label={label}
+      name={`${name} (${unit})`}
       value={input.unit === unit ? input.text : displayed === null ? '' : areaDisplay.format(displayed)}
       onChange={(text) => onChange({ text, unit })}
       decimal
@@ -441,25 +453,33 @@ function AreaField({ label, input, unit, onChange }: {
   );
 }
 
+// 화면에는 보조 라벨(최소·최대)만 보이고, 화면 낭독기에는 name(예: 보증금 최소 (만 원))을 읽어 준다.
+// 입력 중에는 원본 값을, 칸을 벗어나면 쉼표(금액)·소수 둘째 자리(면적)로 정리한 값을 보여 준다. 저장 값은 바꾸지 않는다.
 function NumberField({
   label,
+  name,
   value,
   onChange,
   decimal = false,
 }: {
   label: string;
+  name: string;
   value: string;
   onChange: (value: string) => void;
   decimal?: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
   return (
     <label className="field">
-      <span className="field__label">{label}</span>
+      <span className="field__sublabel" aria-hidden="true">{label}</span>
       <input
         className="field__input"
+        aria-label={name}
         inputMode={decimal ? 'decimal' : 'numeric'}
         placeholder="미입력"
-        value={value}
+        value={editing ? value : formatInputNumber(value, decimal ? 2 : 0)}
+        onFocus={() => setEditing(true)}
+        onBlur={() => setEditing(false)}
         onChange={(event) => {
           const next = event.target.value.replace(decimal ? /[^\d.]/g : /\D/g, '');
           if (decimal && !/^\d*(\.\d*)?$/.test(next)) return;
