@@ -48,7 +48,7 @@
 | 4. 후보지·비교 | `CAND`, `CMP` | 후보지 추가/제외/이름 수정, 경사도·진입성 비교표 |
 | 5. 투표 | `VOTE` | 후보지별 👍/👎, 멤버당 1표(변경 가능), "의견 갈림" 하이라이트 |
 | 6. 조건 확정·매물 검색 | `COND`, `LINK` | LLM 추출 조건을 초기값으로 검토·확정, 백엔드가 생성한 네이버부동산/다방 검색결과 딥링크로 이동 |
-| 7. 실시간 투어 | `TOUR`, `SIG` | 볼 후보지를 골라 그룹 멤버 누구나 시작(집보기 준비·확인 목록), 호스트 넘기기, WebRTC(P2P 우선, TURN 전환)로 집 영상과 참여자 모두의 목소리, 집보기 대화. 최대 6인, 끊김 시 자동 재연결. 투어 시작부터 끝까지 자동 녹화(녹화 중 참여는 동의 필요, 참여자 목소리 포함)·구간 이어 다시 보기와 그때 나눈 대화(30일 보관). 미니게임(`GAME`)은 2026-12-07부터 쓰지 않음 |
+| 7. 실시간 투어 | `TOUR`, `SIG` | 볼 후보지를 골라 그룹 멤버 누구나 시작(집보기 준비·확인 목록), 호스트 넘기기, WebRTC(P2P 우선, TURN 전환)로 집 영상과 참여자 모두의 목소리, 집보기 대화. 최대 6인, 끊김 시 자동 재연결. 투어 시작부터 끝까지 자동 녹화(녹화 중 참여는 동의 필요, 참여자 목소리 포함)·구간 이어 다시 보기와 그때 나눈 대화(30일 보관). |
 | 공통. 알림 | `NOTI` | 새 멤버 입장·새 메시지·AI 분석 완료·투표·투어 시작 앱 내 알림 + 알림함(P1). 웹 푸시(P2)는 구독 UI 미구현 |
 
 ---
@@ -152,7 +152,7 @@ src/
     ConditionChips/       # 조건 칩·최소~최대 범위 슬라이더 (COND)
     Map/                  # 카카오맵, 후보지 마커, 로드뷰 PiP 창 (REC, LOC)
     Vote/                 # 후보지 투표 팝업·상태 동기화 (VOTE)
-    Tour/, PlayerList/    # 투어·미니게임 참가자 표시 (TOUR, GAME)
+    Tour/, PlayerList/    # 투어 참가자 표시 (TOUR)
     Notification/         # 알림 배지·알림함 (NOTI)
     Header/, HeaderSearch/, PlaceSearch/, WorkspaceHeader/, WorkspaceLayout/
     ProfileMenu/, ProfileCropDialog/, Avatar/, Dialog/, Toast/, LoadState/, ConnectionBanner/, PolicyFooter/
@@ -160,14 +160,14 @@ src/
   lib/
     api.ts                # axios 인스턴스 (토큰 첨부·재발급)
     *Api.ts               # 도메인별 API 함수 (auth, user, workspace, workspaceSettings, chat, recommendation,
-                          #   candidate, comparison, vote, condition, listing, minigame, tour, recording, notification)
+                          #   candidate, comparison, vote, condition, listing, tour, recording, notification)
     websocket.ts          # Workspace 소켓
     notificationSocket.ts # 알림 소켓
     webrtc.ts             # RTCPeerConnection·시그널링 소켓
     tourRecorder.ts       # 투어 녹화 (1분 구간, MediaRecorder 4초 조각 업로드)
     kakaoMap.ts, roadview.ts  # 카카오맵 SDK 로드, 로드뷰 유무로 차량 진입 1차 판단
     push.ts               # 웹 푸시 구독 (UI 미연결)
-  pages/                  # 라우트 단위 페이지 (search/, candidates/, minigame/, tour/, policy/ 하위 폴더)
+  pages/                  # 라우트 단위 페이지 (search/, candidates/, tour/, policy/ 하위 폴더)
   types/                  # 백엔드 API 응답/DTO 타입
 public/push-sw.js         # 웹 푸시 수신 서비스 워커
 tests/                    # 단위 테스트 (npm test)
@@ -191,7 +191,6 @@ scripts/test-integration.mjs  # 실제 백엔드 연동 테스트
 | `CAND`, `LOC` 후보지 상세 | `/workspaces/:id/candidates/:cid` | `pages/candidates/CandidateDetail` (경사도, 차량 진입 판정·골목 폭, 일조·소음, 로드뷰) |
 | `CMP` 비교 · `VOTE` 투표 | 그룹 홈 [후보지 비교], [투표하기] | `components/Comparison`, `components/Vote` |
 | `COND`, `REC-03`, `LINK` 조건 확정·매물 검색 | `/workspaces/:id/conditions` | `pages/Conditions` |
-| `GAME` 미니게임 (쓰지 않음) | `/workspaces/:id/minigame`은 집보기 준비로 넘김, `/minigame/:gameId`(이전 결과)만 남음 | `pages/minigame/GameResult` |
 | `TOUR`, `SIG` 실시간 투어 | `/workspaces/:id/tour/ready` (집보기 준비), `/workspaces/:id/tour/broadcast` (호스트), `/workspaces/:id/tour` (시청자), `/workspaces/:id/tour/recordings` (녹화 목록) | `pages/tour/TourReady`, `TourChecklist`, `TourVisitor`, `BroadcastChat`, `TourViewer`, `TourChatCard`, `TourRecordings`, `RecordingReplay`, `RecordingPlayer`, `RecordingChat`, `lib/webrtc.ts`, `lib/tourRecorder.ts` |
 | `NOTI` 알림 | 상단바 | `components/Notification` |
 

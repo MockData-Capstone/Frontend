@@ -86,16 +86,16 @@ test('a host change in the workspace reloads the tour so the banner follows the 
   for (const onMessage of socket.messages) onMessage({ type: 'CANDIDATE_ADDED', data: {} });
   await flush(); assert.equal(requested.length, before);
 });
-test('a missed tour end updates history, while a failed resync preserves the last known status', async () => {
+test('a missed tour end clears the tour, while a failed resync preserves the last known status', async () => {
   currentTour = { tourId: 42 };
   useTourStatus(7); await flush();
   failed = true; for (const reconnect of socket.reconnect) reconnect();
   await flush(); assert.equal(react.states[0].tour.tourId, 42);
-  failed = false; currentTour = null; history = [{ startedAt: '2026-11-11T01:00:00Z' }];
+  failed = false; currentTour = null;
   for (const reconnect of socket.reconnect) reconnect();
-  await flush(); assert.deepEqual(react.states[0], { tour: null, lastEndedTourStartedAt: history[0].startedAt });
+  await flush(); assert.deepEqual(react.states[0], { tour: null });
 });
-test('the tour banner follows only the in-progress tour after reconnect, without minigame history (TOUR-10)', async () => {
+test('the tour banner follows only the in-progress tour after reconnect (TOUR-10)', async () => {
   TourBanner({ workspaceId: 7, meId: 2 }); await flush();
   assert.equal(react.states[0].tour, null);
   currentTour = { tourId: 42, visitor: { userId: 3, nickname: '서연' }, host: { userId: 3, nickname: '서연' } };

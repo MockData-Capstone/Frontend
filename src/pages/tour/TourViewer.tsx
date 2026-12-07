@@ -448,7 +448,7 @@ export default function TourViewerPage() {
   return (
     <div className="tour">
       <div className="tour__heading">
-        {/* 후보지 없이 시작한 투어(미니게임으로 시작한 옛 투어)는 이 줄을 숨긴다 */}
+        {/* 후보지 없이 시작한 투어는 이 줄을 숨긴다 */}
         {tour.candidate && (
           <p className="tour__candidate">
             {found && <span className="letter-badge">{found.number}</span>}

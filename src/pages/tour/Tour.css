@@ -978,8 +978,7 @@
   }
 }
 
-/* TOUR-10 집보기 준비 (시안 1안_집보기준비_시안.html). 레이아웃 값은 미니게임 설정(.minigame)과 같다.
-   미니게임 CSS는 나중에 지우므로 따로 둔다. */
+/* TOUR-10 집보기 준비 (시안 1안_집보기준비_시안.html). */
 .tour-ready {
   max-width: 1240px;
   margin: 0 auto;
