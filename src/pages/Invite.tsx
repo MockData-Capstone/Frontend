@@ -5,7 +5,14 @@ import Avatar from '../components/Avatar';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { getErrorCode, getErrorMessage, getKakaoAuthorizeUrl } from '../lib/authApi';
-import { clearPendingInvite, pendingInvite, rememberInvite } from '../lib/invite';
+import {
+  cancelInviteJoin,
+  clearPendingInvite,
+  inviteJoinRequested,
+  pendingInvite,
+  rememberInvite,
+  requestInviteJoin,
+} from '../lib/invite';
 import { acceptInvitation, getInvitationPreview } from '../lib/workspaceApi';
 import type { InvitationPreview } from '../types';
 import './Group.css';
@@ -38,8 +45,8 @@ export default function InvitePage() {
   return <Invite key={token} token={token} />;
 }
 
-// 04 초대 링크 진입 (MEM-02, UI v0.4 §6). 초대 정보는 로그인 없이 보여주고, 로그인·가입을 마치고 돌아오면
-// 바로 참여시켜 그 그룹으로 들어간다(UI명세 Q4). 이미 멤버면 그대로 들어간다.
+// 04 초대 링크 진입 (MEM-02, UI v0.4 §6). 초대 정보는 로그인 없이 보여주고, [로그인하고 참여하기]를 눌러
+// 로그인·가입을 마치고 돌아오면 바로 참여시켜 그 그룹으로 들어간다(UI명세 Q4). 이미 멤버면 그대로 들어간다.
 function Invite({ token }: { token: string }) {
   const { accessToken } = useAuth();
   const navigate = useNavigate();
@@ -49,8 +56,8 @@ function Invite({ token }: { token: string }) {
   const [joining, setJoining] = useState(false);
   // 07-09 이미 참여한 그룹: 다시 가입하지 않고 그룹으로 보낸다
   const [alreadyIn, setAlreadyIn] = useState<number | null>(null);
-  // 로그인하러 가기 전에 기억해 둔 링크로 돌아왔으면(메인 → 여기) 버튼 없이 바로 참여한다.
-  const [resumeJoin] = useState(() => pendingInvite() === token);
+  // [로그인하고 참여하기]를 누르고 돌아왔으면(메인 → 여기) 버튼 없이 바로 참여한다.
+  const [resumeJoin] = useState(() => inviteJoinRequested(token));
 
   useEffect(() => {
     let cancelled = false;
@@ -66,10 +73,15 @@ function Invite({ token }: { token: string }) {
     };
   }, [token]);
 
-  // 로그인 전이면 이 링크를 기억해 둔다. 상단바의 로그인·회원가입으로 가도 로그인 뒤 참여가 이어진다.
+  // 로그인 전이면 이 링크를 기억해 둔다. 상단바의 로그인·회원가입으로 가도 로그인 뒤 이 화면으로 돌아온다.
   useEffect(() => {
     if (preview && !loggedIn) rememberInvite(token);
   }, [preview, loggedIn, token]);
+
+  // 보기만 하고 로그인해 돌아온 경우는 한 번만 보여 준다. 남겨 두면 메인에 갈 때마다 다시 끌려온다.
+  useEffect(() => {
+    if (loggedIn && !resumeJoin && pendingInvite() === token) clearPendingInvite();
+  }, [loggedIn, resumeJoin, token]);
 
   const join = async () => {
     setJoining(true);
@@ -103,16 +115,17 @@ function Invite({ token }: { token: string }) {
   }, [loggedIn, resumeJoin]);
 
   const loginWithKakao = async () => {
-    rememberInvite(token);
+    requestInviteJoin(token);
     try {
       window.location.href = await getKakaoAuthorizeUrl();
     } catch (err) {
+      cancelInviteJoin();
       setError(inviteError(err, '카카오 로그인을 시작하지 못했어요.'));
     }
   };
 
   const loginWithEmail = () => {
-    rememberInvite(token);
+    requestInviteJoin(token);
     navigate('/login');
   };
 
