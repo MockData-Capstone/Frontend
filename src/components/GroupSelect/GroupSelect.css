@@ -1,0 +1,68 @@
+.group-select__button {
+  flex: none;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.group-select__button:hover {
+  background: var(--bg-muted);
+}
+
+.group-select__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.group-select__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.group-select__item input {
+  accent-color: var(--success);
+}
+
+.group-select__item:has(input:checked) {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+}
+
+.group-select__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-select__now {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.group-select__hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
