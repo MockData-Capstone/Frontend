@@ -6,6 +6,7 @@ import { WorkspaceProvider } from '../../app/providers/WorkspaceProvider';
 import { WorkspaceSocketProvider } from '../../app/providers/WorkspaceSocketProvider';
 import { useWorkspaceMessages, useWorkspaceSocket } from '../../app/providers/useWorkspaceSocket';
 import { getErrorMessage } from '../../lib/authApi';
+import { rememberLastWorkspace } from '../../lib/lastWorkspace';
 import { getWorkspace } from '../../lib/workspaceApi';
 import type { WorkspaceDetail } from '../../types';
 import type {
@@ -40,7 +41,10 @@ function WorkspaceShell({ workspaceId }: { workspaceId: number }) {
     let cancelled = false;
     getWorkspace(workspaceId)
       .then((data) => {
-        if (!cancelled) setWorkspace(data);
+        if (cancelled) return;
+        setWorkspace(data);
+        // 들어갈 수 있는 그룹만 기억한다 (로고를 누르면 이 그룹으로 돌아온다)
+        rememberLastWorkspace(data.id);
       })
       .catch((err) => {
         if (!cancelled) setError(getErrorMessage(err, '그룹 정보를 불러오지 못했어요.'));
