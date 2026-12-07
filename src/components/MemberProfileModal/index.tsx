@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
+import { getErrorCode } from '../../lib/authApi';
 import { getMemberProfile } from '../../lib/workspaceApi';
 import { parseInstant } from '../../lib/time';
 import type { MemberProfile, MemberProfileDetail } from '../../types';
@@ -35,7 +35,7 @@ export default function MemberProfileModal({
 }) {
   if (!member) return null;
   return createPortal(
-    <ProfilePanel key={member.userId} workspaceId={workspaceId} member={member} onClose={onClose} />,
+    <ProfilePanel key={`${workspaceId}:${member.userId}`} workspaceId={workspaceId} member={member} onClose={onClose} />,
     document.body,
   );
 }
@@ -68,7 +68,7 @@ function ProfilePanel({
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        const gone = axios.isAxiosError(error) && error.response?.status === 404;
+        const gone = getErrorCode(error) === 'MEMBER_NOT_FOUND';
         setState({
           status: 'error',
           message: gone ? '이 그룹을 나간 멤버예요.' : '프로필을 불러오지 못했어요.',
