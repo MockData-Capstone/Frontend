@@ -1034,3 +1034,22 @@
   }
 
 }
+
+/* 769~900px: 왼쪽 패널은 옆에 있고 카드만 지도 아래로 내려가는 폭. 카드가 칸 밖으로 밀리지 않게
+   지도가 남는 높이를 쓰고(최소 240px), 카드를 펼쳐 모자라면 오른쪽 칸만 스크롤한다. */
+@media (min-width: 769px) and (max-width: 900px) {
+  .search-layout__map {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .search-layout__map .map-view {
+    flex: 1 0 240px;
+    height: auto;
+  }
+
+  .saved-card {
+    flex: none;
+  }
+}
