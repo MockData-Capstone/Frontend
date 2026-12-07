@@ -8,6 +8,7 @@ import type { WorkspaceSummary } from '../types';
 import './WorkspaceList.css';
 
 // 08 내 그룹 목록 (UI v0.4 §6). 그룹이 여러 개일 때 모양은 미결(Q13)이라 참여한 그룹을 모두 카드로 나열한다.
+// [그룹 들어가기]는 그 그룹의 설정(그룹 정보·멤버)으로 보낸다. 그룹 상단바에는 그룹 이름·멤버 수를 두지 않는다.
 export default function WorkspaceList() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export default function WorkspaceList() {
               <h2 className="workspace-card__name">{ws.name}</h2>
               <p className="workspace-card__meta">멤버 {ws.memberCount}명</p>
               <Link
-                to={`/workspaces/${ws.id}`}
+                to={`/workspaces/${ws.id}/settings`}
                 className="button button--primary workspace-card__button"
               >
                 그룹 들어가기

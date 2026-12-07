@@ -12,37 +12,8 @@
   gap: 12px;
 }
 
-.workspace-header__divider {
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-}
-
-.workspace-header__name {
-  max-width: 220px;
-  font-size: 15px;
-  color: var(--text-h);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.workspace-header__name:hover {
-  text-decoration: underline;
-}
-
-.workspace-header__count {
-  font-size: 15px;
-  color: var(--text);
-  white-space: nowrap;
-}
-
 @media (max-width: 640px) {
-  .workspace-header__links,
-  .workspace-header__divider,
-  .workspace-header__count,
-  .workspace-header__name {
+  .workspace-header__links {
     display: none;
   }
 }
