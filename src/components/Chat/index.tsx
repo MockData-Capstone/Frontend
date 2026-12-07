@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/useChat';
 import { bundleTitle, groupTourMessages, type ChatEntry } from '../../lib/tourChat';
-import { formatChatTime } from '../../lib/time';
+import { chatDayKey, formatChatClock, formatChatDay, formatChatTime } from '../../lib/time';
 import type { MemberProfile } from '../../types';
 import type { ChatMessage } from '../../types/search';
 import Avatar from '../Avatar';
@@ -12,6 +12,7 @@ import './Chat.css';
 // "함께 정한 조건"·추천 위치·[대화 분석하기]가 들어간다. 상태는 hooks/useChat이 들고 있다.
 // 그룹 대화에서는 집보기 화면에서 보낸 메시지를 "지민 님의 집보기 · 후보지 · 대화 n개" 묶음으로 접고, 누르면 펼친다 (집보기 설계 B5).
 // 집보기 화면은 묶지 않고 맨 위에 "집보기 시작" 줄을 둔다 (startLabel).
+// 그룹 대화는 날이 바뀔 때 "2026년 11월 30일" 구분선을 넣고, 말풍선 옆에는 시각만 둔다 (2026-12-06 Figma 개선안).
 
 const DEFAULT_EMPTY_TEXT = '아직 대화가 없어요. 원하는 동네와 조건을 이야기해 보세요.';
 
@@ -27,6 +28,7 @@ export function ChatMessageList({
   bundleTours = true,
   startLabel,
   emptyText = DEFAULT_EMPTY_TEXT,
+  dayDividers = bundleTours,
 }: {
   chat: Chat;
   meId: number | null;
@@ -36,6 +38,8 @@ export function ChatMessageList({
   // 목록 맨 위 구분 줄 (집보기 화면: "집보기 시작 · 오후 3:05")
   startLabel?: string;
   emptyText?: string;
+  // 날짜 구분선을 넣고 말풍선 시각에서 날짜를 뺀다. 기본은 그룹 대화(bundleTours)일 때만
+  dayDividers?: boolean;
 }) {
   // 상대 프로필을 누르면 프로필 팝업을 연다 (MEM-07).
   const [profileTarget, setProfileTarget] = useState<MemberProfile | null>(null);
@@ -105,6 +109,7 @@ export function ChatMessageList({
           message={message}
           mine={isMine(message)}
           showSender={showSender}
+          clockOnly={dayDividers}
           onOpenProfile={setProfileTarget}
         />
       );
@@ -136,20 +141,42 @@ export function ChatMessageList({
       <ol className="chat-messages__list">
         {entries.map((entry, i) => {
           const before = entries[i - 1];
+          const at = entryTime(entry);
+          // 날이 바뀌면 구분선을 넣고, 다음 메시지에는 보낸 사람을 다시 붙인다
+          const newDay = dayDividers && chatDayKey(at) !== (before ? chatDayKey(entryTime(before)) : null);
+          const divider = newDay ? (
+            <li key={`day-${at}`} className="chat-day" aria-label={formatChatDay(at)}>
+              <span>{formatChatDay(at)}</span>
+            </li>
+          ) : null;
           if (entry.kind === 'bundle') {
-            return (
+            return [
+              divider,
               <TourBundle
                 key={entry.key}
                 entry={entry}
+                clockOnly={dayDividers}
                 open={openBundles.has(entry.key)}
                 onToggle={() => toggleBundle(entry.key)}
               >
                 {renderMessages(entry.messages, undefined)}
-              </TourBundle>
-            );
+              </TourBundle>,
+            ];
           }
-          return renderMessages([entry.message], before?.kind === 'message' ? before.message : undefined)[0];
+          const previous = !newDay && before?.kind === 'message' ? before.message : undefined;
+          return [divider, renderMessages([entry.message], previous)[0]];
         })}
+        {dayDividers && chat.pending.length > 0 && (() => {
+          // 보내는 중인 메시지는 오늘 날짜다. 마지막 메시지가 다른 날이면 오늘 구분선을 먼저 넣는다
+          const today = new Date().toISOString();
+          const last = entries.at(-1);
+          if (last && chatDayKey(entryTime(last)) === chatDayKey(today)) return null;
+          return (
+            <li className="chat-day" aria-label={formatChatDay(today)}>
+              <span>{formatChatDay(today)}</span>
+            </li>
+          );
+        })()}
         {chat.pending.map((item) => (
           <PendingItem key={item.clientMessageId} item={item} onRetry={chat.retry} onDiscard={chat.discard} />
         ))}
@@ -159,15 +186,22 @@ export function ChatMessageList({
   );
 }
 
+// 묶음은 첫 메시지 날짜에 구분선을 붙인다
+function entryTime(entry: ChatEntry): string {
+  return entry.kind === 'bundle' ? entry.messages[0].createdAt : entry.message.createdAt;
+}
+
 function MessageItem({
   message,
   mine,
   showSender,
+  clockOnly,
   onOpenProfile,
 }: {
   message: ChatMessage;
   mine: boolean;
   showSender: boolean;
+  clockOnly: boolean;
   onOpenProfile: (member: MemberProfile) => void;
 }) {
   return (
@@ -189,7 +223,7 @@ function MessageItem({
           {message.deleted ? '탈퇴한 사용자의 메시지입니다' : message.content}
         </p>
         <time className="chat-message__meta" dateTime={message.createdAt}>
-          {formatChatTime(message.createdAt)}
+          {clockOnly ? formatChatClock(message.createdAt) : formatChatTime(message.createdAt)}
         </time>
       </div>
     </li>
@@ -199,11 +233,13 @@ function MessageItem({
 // 집보기 대화 묶음 (B5). 접힌 채로 "누가 · 어느 후보지 · 대화 몇 개"와 마지막 메시지 시각을 보여 준다.
 function TourBundle({
   entry,
+  clockOnly,
   open,
   onToggle,
   children,
 }: {
   entry: Extract<ChatEntry, { kind: 'bundle' }>;
+  clockOnly: boolean;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -214,7 +250,10 @@ function TourBundle({
       <button type="button" className="chat-bundle__head" aria-expanded={open} onClick={onToggle}>
         <span className="chat-bundle__title">{bundleTitle(entry.tour, entry.messages.length)}</span>
         <time className="chat-message__meta" dateTime={last.createdAt}>
-          {formatChatTime(last.createdAt)}
+          {/* 묶음이 자정을 넘기면 마지막 시각에 날짜를 붙인다 */}
+          {clockOnly && chatDayKey(last.createdAt) === chatDayKey(entry.messages[0].createdAt)
+            ? formatChatClock(last.createdAt)
+            : formatChatTime(last.createdAt)}
         </time>
         <ChevronIcon />
       </button>

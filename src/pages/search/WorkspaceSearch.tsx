@@ -433,20 +433,21 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                             onFocus={() => hover(c.candidateId, true)}
                             onBlur={() => hover(c.candidateId, false)}
                           >
-                            <span className={`letter-badge${activeMarker === c.candidateId ? ' letter-badge--outline' : ''}`}>
-                              {badgeNumber(i)}
-                            </span>
-                            <span className="candidate-card__body">
-                              <span className="candidate-card__name">{c.name}</span>
-                              {c.placeName !== c.name && <span className="candidate-card__place">{c.placeName}</span>}
-                              <span className="candidate-card__slope">{slopeSummary(slope)}</span>
-                              <span className="candidate-card__vehicle">{vehicleText(c)}</span>
-                              <span className="candidate-card__footer">
-                                <span>
-                                  찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
-                                </span>
-                                {estimated && <span>추정치</span>}
+                            {/* 2026-12-06 Figma 개선안: 번호·이름 한 줄, 경사(+추정치) / 차량 진입 / 찬반 순으로 줄인 카드 */}
+                            <span className="candidate-card__head">
+                              <span className={`letter-badge${activeMarker === c.candidateId ? ' letter-badge--outline' : ''}`}>
+                                {badgeNumber(i)}
                               </span>
+                              <span className="candidate-card__name">{c.name}</span>
+                            </span>
+                            {c.placeName !== c.name && <span className="candidate-card__place">{c.placeName}</span>}
+                            <span className="candidate-card__slope">
+                              {slopeSummary(slope)}
+                              {estimated && <span className="candidate-card__estimated">추정치</span>}
+                            </span>
+                            <span className="candidate-card__vehicle">{vehicleText(c)}</span>
+                            <span className="candidate-card__votes">
+                              찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
                             </span>
                           </Link>
                           {removeButton(c, 'candidate-card__remove')}
@@ -541,8 +542,9 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                     onClick={() => setSavedCardOpen(!savedOpen)}
                   >
                     <span id="saved-card-title">{count === undefined ? '저장한 후보지' : `저장한 후보지 ${count}곳`}</span>
+                    {/* 접기·펼치기는 꺾쇠 아이콘만 보인다 (열림 ∧ / 닫힘 ∨). 글자는 화면 낭독기용 */}
                     <span className="saved-card__toggle">
-                      {savedOpen ? '접기' : '펼치기'}
+                      <span className="saved-card__sr">{savedOpen ? '접기' : '펼치기'}</span>
                       <span className="saved-card__chevron" aria-hidden="true" />
                     </span>
                   </button>

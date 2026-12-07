@@ -10,17 +10,35 @@
   margin-bottom: 24px;
 }
 
+/* PC: 프로필 | 계정 정보 두 열. 900px 이하에서는 한 열 */
+.account-page__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 20px;
+}
+
 .account-card {
   width: 100%;
-  max-width: 640px;
-  margin: 0 auto 24px;
+  min-width: 0;
+}
+
+.account-card__title {
+  margin-bottom: 18px;
 }
 
 .account-card__photo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.account-card__photo .button,
+.account-policy__link {
+  white-space: nowrap;
 }
 
 .account-card__avatar .avatar {
@@ -34,25 +52,14 @@
 }
 
 .account-card__save {
-  margin-top: 12px;
-}
-
-.account-card__methods {
-  margin: 0 0 4px;
-  padding: 0;
-  list-style: none;
-  font-size: 16px;
-  color: var(--text-h);
+  display: flex;
+  margin: 12px 0 0 auto;
 }
 
 .account-card__desc {
   margin: 0 0 14px;
   font-size: 14px;
   color: var(--text);
-}
-
-.account-card__row {
-  margin-top: 10px;
 }
 
 .account-card__subform {
@@ -77,9 +84,141 @@
   color: var(--danger);
 }
 
-.account-card__version {
-  margin: 10px 0 0;
+/* 계정 정보: 왼쪽 라벨, 오른쪽 값·버튼 */
+.account-info__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.account-info__row--stack {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.account-info__label {
+  flex: 1 1 auto;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.account-info__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.account-info__value--plain {
+  font-weight: 400;
+  word-break: break-all;
+}
+
+.account-info__kakao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #3a1d1d;
+  background: #fee500;
+  border-radius: 50%;
+}
+
+.account-info__note {
+  margin: 0;
+}
+
+.account-info__logout {
+  margin-top: 4px;
+}
+
+.account-password {
+  display: grid;
+  gap: 12px;
+}
+
+.account-password__hint {
+  margin: 0;
+}
+
+/* 약관 및 정책: 제목·버전 + 두 버튼 한 줄 */
+.account-policy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px 20px;
+  padding-top: 18px;
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+}
+
+.account-policy__title {
+  margin: 0;
+}
+
+.account-policy__version {
+  margin: 4px 0 0;
   font-size: 13px;
+  color: var(--text);
+}
+
+/* 회원 탈퇴: 카드 없이 구분선 아래, 버튼은 오른쪽 */
+.account-withdraw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.account-withdraw__title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.account-withdraw__desc {
+  max-width: 560px;
+  margin: 0;
+}
+
+.account-withdraw__button {
+  flex: none;
+}
+
+@media (max-width: 900px) {
+  .account-page__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-policy {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .account-policy__head {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .account-policy {
+    grid-template-columns: 1fr;
+  }
+
+  .account-withdraw {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* 탈퇴 팝업: 지워지는 정보·남는 정보와 확인 체크 */

@@ -22,12 +22,38 @@
   color: var(--text-h);
 }
 
+.conditions-form__group,
 .conditions-form__rooms {
   display: grid;
   gap: 8px;
-  margin: 16px 0;
+  min-width: 0;
+  margin: 0 0 18px;
   padding: 0;
   border: none;
+}
+
+/* 항목 제목(보증금·월세·방 구조·면적)과 입력칸 위 보조 라벨(최소·최대) */
+.conditions-form__legend {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.conditions-page .field__sublabel {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* 방 구조: 고르지 않은 버튼은 흰 바탕 + 테두리 */
+.conditions-form__rooms .segmented__item {
+  background: #fff;
+  border-color: var(--border);
+}
+
+.conditions-form__rooms .segmented__item[aria-pressed='true'] {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
 }
 
 .conditions-form__area-heading {
@@ -40,22 +66,20 @@
 
 .conditions-form__area-units {
   display: inline-flex;
-  padding: 2px;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  gap: 6px;
 }
 
+/* ㎡ / 평: 둘로 나뉜 버튼 */
 .conditions-form__area-unit {
-  min-width: 44px;
+  min-width: 50px;
   min-height: 44px;
   padding: 0 12px;
-  color: var(--text);
+  color: var(--text-h);
   font: inherit;
   font-size: 14px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -174,20 +198,37 @@
 }
 
 .conditions-links__summary {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 14px;
+}
+
+.conditions-links__line {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.conditions-links__line--strong {
+  font-weight: 600;
+}
+
+.conditions-links__line--sub {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.conditions-links__hint {
   margin: 0 0 12px;
   font-size: 13px;
   color: var(--text);
 }
 
+/* 네이버·다방: 흰 버튼 가로 두 칸 */
 .conditions-links {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-}
-
-.conditions-links__disabled:disabled {
-  opacity: 1;
-  color: #fff;
-  background: #a9a9a9;
 }
 
 .conditions-links__excluded {
@@ -200,6 +241,12 @@
 
 @media (max-width: 900px) {
   .conditions-page__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .conditions-links {
     grid-template-columns: 1fr;
   }
 }
