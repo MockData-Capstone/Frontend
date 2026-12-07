@@ -14,7 +14,7 @@ import TourChecklist from './TourChecklist';
 import '../Conditions.css';
 import './Tour.css';
 
-// TOUR-10 집보기 준비 (미니게임 대신). 볼 후보지를 고르고 현장에서 확인할 것을 본 뒤, 현장에 가는 멤버가 호스트로 시작한다.
+// TOUR-10 집보기 준비. 볼 후보지를 고르고 현장에서 확인할 것을 본 뒤, 현장에 가는 멤버가 호스트로 시작한다.
 // 시작하면 송출 화면(24)으로 가서 카메라 권한을 받고, 시작 전 확인 창(C2)에서 캠·마이크와 녹화 안내를 본 뒤 시작 API를 부른다.
 // 진행 중인 집보기가 있으면 시작할 수 없다.
 export default function TourReady() {

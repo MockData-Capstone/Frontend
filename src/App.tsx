@@ -16,12 +16,11 @@ import RequireAuth from './components/RequireAuth';
 import WorkspaceLayout, { WorkspaceIndexRedirect } from './components/WorkspaceLayout';
 import './App.css';
 
-// 자주 쓰지 않거나 무거운 화면(내 정보·설정·조건 확정·미니게임·집보기 등)은 들어갈 때 불러온다 (첫 화면 번들 크기 줄이기)
+// 자주 쓰지 않거나 무거운 화면(내 정보·설정·조건 확정·집보기 등)은 들어갈 때 불러온다 (첫 화면 번들 크기 줄이기)
 const Account = lazy(() => import('./pages/Account'));
 const Conditions = lazy(() => import('./pages/Conditions'));
 const WorkspaceSettings = lazy(() => import('./pages/WorkspaceSettings'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
-const GameResultPage = lazy(() => import('./pages/minigame/GameResult'));
 const TourReadyPage = lazy(() => import('./pages/tour/TourReady'));
 const TourViewerPage = lazy(() => import('./pages/tour/TourViewer'));
 const TourVisitorPage = lazy(() => import('./pages/tour/TourVisitor'));
@@ -113,11 +112,10 @@ function App() {
         {/* 11 그룹 설정 · 멤버 */}
         <Route path="settings" element={<WorkspaceSettings />} />
         <Route path="candidates/:candidateId" element={<CandidateDetail />} />
-        {/* TOUR-10 미니게임 대신 집보기 준비로 간다. 옛 알림·즐겨찾기 주소도 같은 곳으로 보낸다 */}
+        {/* 없앤 미니게임의 옛 알림·즐겨찾기 주소는 집보기 준비로 보낸다 */}
         <Route path="minigame" element={<Navigate to="../tour/ready" replace />} />
-        {/* 22 방문자 선정 결과 (지난 게임 결과·알림 링크) */}
-        <Route path="minigame/:gameId" element={<GameResultPage />} />
-        {/* TOUR-10 집보기 준비: 볼 후보지·확인 목록을 보고 호스트로 시작 (미니게임 대신) */}
+        <Route path="minigame/:gameId" element={<Navigate to="../tour/ready" replace />} />
+        {/* TOUR-10 집보기 준비: 볼 후보지·확인 목록을 보고 호스트로 시작 */}
         <Route path="tour/ready" element={<TourReadyPage />} />
         {/* 23 실시간 집보기 시청 */}
         <Route path="tour" element={<TourViewerPage />} />

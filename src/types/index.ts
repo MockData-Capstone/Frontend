@@ -1,4 +1,4 @@
-// 백엔드 DTO 소스(feature/candidate·feature/minigame·feature/signaling 브랜치) 기준 — 노션 API명세서와 다른 곳이 있다.
+// 백엔드 DTO 소스(feature/candidate·feature/signaling 브랜치) 기준 — 노션 API명세서와 다른 곳이 있다.
 
 export interface MemberProfile {
   userId: number;
@@ -67,7 +67,7 @@ export interface WorkspaceMember {
   profileImageUrl: string | null;
   role: WorkspaceRole;
   joinedAt: string;
-  // 지금 그룹 연결(Workspace 소켓)에 접속 중인지. 미니게임은 접속 중인 멤버만 참여할 수 있다(GAME-01).
+  // 지금 그룹 연결(Workspace 소켓)에 접속 중인지.
   // 백엔드 feature/notification부터 온다 — 값이 없는 서버에서는 접속 중으로 본다.
   // 바뀌면 그룹 연결의 MEMBER_ONLINE·MEMBER_OFFLINE(MemberOnlineChangedData)으로 알려준다.
   online?: boolean;
@@ -195,92 +195,6 @@ export interface Candidate {
   votes: VoteSummary;
 }
 
-// GAME — Backend minigame/entity/GameEnums
-export type GameType = 'ROULETTE' | 'ROCK_PAPER_SCISSORS';
-// 가위바위보에서 다음 라운드에 남는 쪽. 마지막 1명이 방문자다.
-export type VisitorRule = 'WINNER' | 'LOSER';
-export type GameStatus = 'IN_PROGRESS' | 'FINISHED' | 'ABORTED';
-export type AbortReason = 'STOPPED_BY_STARTER' | 'NOT_ENOUGH_PLAYERS' | 'WORKSPACE_DELETED';
-// 진행 중 / 라운드에서 탈락 / 나감·연결 끊김으로 제외
-export type PlayerStatus = 'PLAYING' | 'ELIMINATED' | 'LEFT';
-export type Hand = 'ROCK' | 'PAPER' | 'SCISSORS';
-
-export interface GamePlayer {
-  // 탈퇴한 회원이면 null (이력은 닉네임으로 남는다)
-  userId: number | null;
-  nickname: string;
-}
-
-export interface GameParticipant {
-  // 탈퇴한 회원이면 null (이력은 닉네임으로 남는다)
-  userId: number | null;
-  nickname: string;
-  status: PlayerStatus;
-  // 탈락하거나 빠진 라운드
-  outRound: number | null;
-}
-
-export interface GameChoice {
-  // 탈퇴한 회원이면 userId·nickname이 null
-  userId: number | null;
-  nickname: string | null;
-  choice: Hand;
-  // 제한 시간 안에 내지 않아 서버가 무작위로 골랐다
-  auto: boolean;
-}
-
-export interface GameRound {
-  roundNo: number;
-  // 세 가지가 모두 나오거나 전원이 같으면 무승부로 같은 멤버가 다시 한다
-  draw: boolean;
-  choices: GameChoice[];
-  // 탈퇴한 회원은 null
-  eliminatedUserIds: (number | null)[];
-}
-
-// GAME-03·05 — GameResponse. Workspace 소켓 GAME_STARTED의 data도 같다.
-export interface MiniGame {
-  gameId: number;
-  workspaceId: number;
-  type: GameType;
-  visitorRule: VisitorRule | null;
-  status: GameStatus;
-  startedBy: GamePlayer;
-  participants: GameParticipant[];
-  // 가위바위보의 현재 라운드. 룰렛은 0
-  currentRound: number;
-  // 현재 라운드 제출 마감. 지나면 서버가 대신 고른다
-  roundDeadline: string | null;
-  // 현재 라운드에 낸 참가자. 무엇을 냈는지는 라운드가 끝나야 공개된다
-  submittedUserIds: number[];
-  // 끝난 라운드
-  rounds: GameRound[];
-  // 결과가 확정되기 전에는 null
-  visitor: GamePlayer | null;
-  abortReason: AbortReason | null;
-  startedAt: string;
-  finishedAt: string | null;
-}
-
-// SIG-06 미니게임 진행 통지의 data — Backend minigame/dto/GameEvents.
-// ROUND_OPENED·ROUND_RESULT·GAME_PLAYER_LEFT는 화면이 게임을 다시 조회하므로 gameId만 쓴다.
-export interface GameEventData {
-  gameId: number;
-}
-
-export interface GamePlayerLeftData extends GameEventData {
-  userId: number;
-  nickname: string;
-}
-
-export interface GameFinishedData extends GameEventData {
-  visitor: GamePlayer;
-}
-
-export interface GameAbortedData extends GameEventData {
-  reason: AbortReason;
-}
-
 // TOUR — Backend tour/entity/TourEnums
 export type TourStatus = 'IN_PROGRESS' | 'ENDED';
 // 방문자가 종료 / 방문자가 대기 시간(3분) 안에 돌아오지 않음 / 방문자가 그룹을 나감 / 그룹 삭제
@@ -345,8 +259,6 @@ export interface TourCandidate {
 export interface Tour {
   tourId: number;
   workspaceId: number;
-  // 미니게임 결과로 시작한 옛 투어만 값이 있다 (TOUR-10부터 미니게임 없이 시작)
-  gameId: number | null;
   // 후보지 없이 시작한 투어는 null
   candidate: TourCandidate | null;
   status: TourStatus;

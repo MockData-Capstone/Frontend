@@ -298,7 +298,7 @@ export default function Account() {
           <ul>
             <li>내가 보낸 대화: 내용이 지워지고 '탈퇴한 사용자의 메시지'로 표시돼요</li>
             <li>내가 추가한 후보지: 추가한 사람 표시 없이 남아요</li>
-            <li>미니게임·집보기 기록과 조건을 마지막으로 고친 사람의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
+            <li>집보기 기록과 조건을 마지막으로 고친 사람의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
           </ul>
           <label className="withdraw-info__check">
             <input
