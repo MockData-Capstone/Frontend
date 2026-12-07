@@ -8,6 +8,7 @@ import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
+import GroupSwitcher from '../../components/GroupSwitcher';
 import MapView, { type MapArea, type MapDot, type MapLabel, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
@@ -288,6 +289,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       <div className="search-layout__body">
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
+            {/* 여러 그룹에 속해 있을 때 어느 그룹의 대화인지 보이고, 여기서 다른 그룹으로 바꿀 수 있다 */}
+            <GroupSwitcher workspace={workspace} tab={tab} />
             <div className="search-panel__title-row">
               <h1 className="candidate-panel__title">{title}</h1>
               <Link to={`${base}/settings`} className="search-panel__settings">

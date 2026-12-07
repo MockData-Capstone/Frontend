@@ -24,3 +24,18 @@ export function lastWorkspaceId(): number | null {
 export function pickEntryWorkspace<T extends { id: number }>(items: T[], lastId: number | null): T | null {
   return items.find((item) => item.id === lastId) ?? items[0] ?? null;
 }
+
+// 그룹 홈 왼쪽 패널 위 그룹 선택 상자(GroupSwitcher)에 넣을 그룹. 내 그룹 목록(최근 활동순)을 그대로 쓰되,
+// 목록을 아직 못 받았거나 지금 그룹이 빠져 있으면 지금 그룹을 맨 앞에 넣어 선택 상자가 비지 않게 한다.
+export function switcherGroups<T extends { id: number; name: string }>(items: T[] | null, current: T): T[] {
+  if (!items) return [current];
+  return items.some((item) => item.id === current.id) ? items : [current, ...items];
+}
+
+// 다른 그룹을 고르면 지금 보던 탭(대화·후보지·ZIPFIT AI)을 그대로 연다.
+export function groupTabPath(workspaceId: number, tab: 'chat' | 'candidates' | 'ai'): string {
+  const base = `/workspaces/${workspaceId}`;
+  if (tab === 'candidates') return `${base}/candidates`;
+  if (tab === 'ai') return `${base}/search?tab=ai`;
+  return `${base}/search`;
+}
