@@ -7,10 +7,11 @@ import ProfileMenu from '../ProfileMenu';
 import './Header.css';
 
 // 공개 상단바 (UI v0.4.3 01·04·12): 동네 찾기 탭 / zipfit 로고 / 로그인 · 회원가입
-// 로그인 후에는 [내 그룹] · 알림 종 · 내 아이콘(프로필 메뉴: 내 정보 / 로그아웃).
+// 로그인 후에는 [내 그룹] · [내 정보] · 알림 종 · 내 아이콘(프로필 메뉴: 내 정보 / 로그아웃).
+// [내 그룹]은 늘 그룹 선택 화면(/workspaces)으로 간다. 그룹 안 상단바(WorkspaceHeader)도 같은 링크를 쓴다.
 // 상단바 바로 아래에 실시간 끊김 안내 띠(알림 연결이 3초 넘게 끊겼을 때)를 둔다.
 // search: 탭 오른쪽에 둘 장소 검색 (지도가 있는 동네 찾기만 넘긴다)
-export default function Header({ tab = 'explore', search }: { tab?: 'explore' | 'groups'; search?: ReactNode }) {
+export default function Header({ search }: { search?: ReactNode }) {
   const { accessToken } = useAuth();
 
   return (
@@ -18,23 +19,13 @@ export default function Header({ tab = 'explore', search }: { tab?: 'explore' | 
       <header className="site-header">
         <div className="site-header__start">
           <nav className="site-header__nav">
-            {tab === 'groups' ? (
-              <NavLink
-                to="/workspaces"
-                end
-                className={({ isActive }) => `site-header__nav-link${isActive ? ' is-active' : ''}`}
-              >
-                내 그룹
-              </NavLink>
-            ) : (
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) => `site-header__nav-link${isActive ? ' is-active' : ''}`}
-              >
-                동네 찾기
-              </NavLink>
-            )}
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `site-header__nav-link${isActive ? ' is-active' : ''}`}
+            >
+              동네 찾기
+            </NavLink>
           </nav>
           {search && <div className="site-header__search">{search}</div>}
         </div>
@@ -47,21 +38,7 @@ export default function Header({ tab = 'explore', search }: { tab?: 'explore' | 
 
         {accessToken ? (
           <div className="site-header__member">
-            {tab === 'groups' ? (
-              <NavLink
-                to="/account"
-                className={({ isActive }) => `site-header__member-link${isActive ? ' is-active' : ''}`}
-              >
-                내 정보
-              </NavLink>
-            ) : (
-              <NavLink
-                to="/workspaces"
-                className={({ isActive }) => `site-header__member-link${isActive ? ' is-active' : ''}`}
-              >
-                내 그룹
-              </NavLink>
-            )}
+            <MemberLinks />
             <NotificationBell />
             <ProfileMenu />
           </div>
@@ -86,6 +63,22 @@ export default function Header({ tab = 'explore', search }: { tab?: 'explore' | 
         )}
       </header>
       <ConnectionBanner />
+    </>
+  );
+}
+
+// 로그인 후 상단바 오른쪽 [내 그룹] · [내 정보]. 내 그룹은 그룹이 있어도 그룹 선택 화면으로 보낸다.
+export function MemberLinks() {
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    `site-header__member-link${isActive ? ' is-active' : ''}`;
+  return (
+    <>
+      <NavLink to="/workspaces" end className={linkClass}>
+        내 그룹
+      </NavLink>
+      <NavLink to="/account" className={linkClass}>
+        내 정보
+      </NavLink>
     </>
   );
 }
