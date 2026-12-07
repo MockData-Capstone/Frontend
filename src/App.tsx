@@ -12,6 +12,7 @@ import WorkspaceInvitePage from './pages/WorkspaceInvite';
 import InvitePage from './pages/Invite';
 import WorkspaceSearch from './pages/search/WorkspaceSearch';
 import CandidateDetail from './pages/candidates/CandidateDetail';
+import NotFound, { WorkspaceNotFound } from './pages/NotFound';
 import RequireAuth from './components/RequireAuth';
 import WorkspaceLayout, { WorkspaceIndexRedirect } from './components/WorkspaceLayout';
 import './App.css';
@@ -123,7 +124,9 @@ function App() {
         <Route path="tour" element={<TourViewerPage />} />
         {/* TOUR-08 녹화된 집보기 (다시 보기·삭제) */}
         <Route path="tour/recordings" element={<TourRecordingsPage />} />
+        <Route path="*" element={<WorkspaceNotFound />} />
       </Route>
+      <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
   );
