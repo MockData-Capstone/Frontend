@@ -1,9 +1,21 @@
 .workspace-header__meta {
-  justify-self: end;
+  justify-self: stretch;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
   min-width: 0;
+}
+
+/* 좁은 창에서도 왼쪽 탭·검색 자리와 오른쪽 버튼 자리를 지킨다. 자리가 모자라면 로고가 가운데에서 비켜난다. */
+@media (min-width: 641px) {
+  .site-header:has(> .workspace-header__meta) {
+    grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+  }
+}
+
+.workspace-header__meta > * {
+  flex: none;
 }
 
 .workspace-header__links {
@@ -15,5 +27,29 @@
 @media (max-width: 640px) {
   .workspace-header__links {
     display: none;
+  }
+}
+
+/* 좁은 창에서 장소 검색을 펼친 동안은 [내 그룹]·[내 정보] 자리를 검색창에 내준다 (프로필 메뉴에서 갈 수 있다) */
+@media (min-width: 641px) and (max-width: 700px) {
+  .site-header:has(.header-search.is-open) .workspace-header__links {
+    display: none;
+  }
+}
+
+/* 휴대폰 폭: 탭·검색·로고·알림·프로필이 겹치지 않게 간격을 줄인다 */
+@media (max-width: 480px) {
+  .site-header:has(> .workspace-header__meta) {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 340px) {
+  .site-header:has(> .workspace-header__meta) {
+    padding: 0 12px;
+  }
+
+  .site-header:has(> .workspace-header__meta) :is(.site-header__start, .site-header__nav) {
+    gap: 10px;
   }
 }

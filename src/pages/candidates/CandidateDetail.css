@@ -71,10 +71,15 @@
 
 /* 화면 높이에 맞춰 상단바·제목·지도 버튼을 뺀 만큼 채운다 */
 .candidate-detail__map {
-  height: clamp(480px, calc(100vh - 280px), 880px);
+  height: clamp(300px, calc(100vh - 280px), 880px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
+}
+
+/* 로드뷰 창이 좁아지지 않게, 열려 있는 동안은 높이를 더 준다 (좁은 화면 값은 아래 900px 규칙) */
+.candidate-detail__map:has(.has-roadview) {
+  height: clamp(480px, calc(100vh - 280px), 880px);
 }
 
 .candidate-detail__map-actions {
