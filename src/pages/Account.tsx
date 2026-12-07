@@ -146,7 +146,7 @@ export default function Account() {
 
   return (
     <div className="page account-page">
-      <Header tab="groups" />
+      <Header />
       <main className="account-page__main">
         <div className="page-head account-page__head">
           <h1 className="page-head__title">내 정보</h1>

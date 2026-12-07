@@ -28,7 +28,7 @@ export default function WorkspaceList() {
 
   return (
     <div className="page page--workspace-list">
-      <Header tab="groups" />
+      <Header />
       <main className="workspace-list">
         <h1 className="workspace-list__title">함께 집을 찾을 그룹을 선택하세요</h1>
         <p className="workspace-list__subtitle">
