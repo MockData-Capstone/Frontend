@@ -62,6 +62,31 @@ test('condition summary keeps the agreed order and skips empty or switched-off i
   assert.deepEqual(format.conditionSummary(empty), []);
 });
 
+test('condition summary lines split money, layout and options, leaving empty lines null', () => {
+  assert.deepEqual(
+    format.conditionSummaryLines({
+      ...empty, depositMin: 1000, depositMax: 7000, monthlyRentMin: 10, monthlyRentMax: 300,
+      roomType: 'THREE_ROOM_OR_MORE', areaMin: 33.05785, areaMax: 79.33884, avoidSlope: true, needVehicleAccess: true,
+    }),
+    {
+      money: '보증금 1,000~7,000만원 · 월세 10~300만원',
+      layout: '쓰리룸 이상 · 33.1~79.3㎡',
+      options: '오르막 피하기 · 차량 진입 필요',
+    },
+  );
+  assert.deepEqual(format.conditionSummaryLines({ ...empty, monthlyRentMax: 70 }), { money: '월세 ~70만원', layout: null, options: null });
+  assert.deepEqual(format.conditionSummaryLines(empty), { money: null, layout: null, options: null });
+});
+
+test('input numbers show thousands separators and round decimals only for display', () => {
+  assert.equal(format.formatInputNumber('1000'), '1,000');
+  assert.equal(format.formatInputNumber('10'), '10');
+  assert.equal(format.formatInputNumber(''), '');
+  assert.equal(format.formatInputNumber('33.05785', 2), '33.06');
+  assert.equal(format.formatInputNumber('79.33884', 2), '79.34');
+  assert.equal(format.formatInputNumber('12.', 2), '12');
+});
+
 test('extracted extras list region, destinations and facilities only when present', () => {
   assert.deepEqual(
     format.extractedExtras({ ...empty, region: '성수동', destinations: ['강남역'], facilities: ['지하철역', '마트'] }),
