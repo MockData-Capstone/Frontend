@@ -1,5 +1,7 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useAuth } from './app/providers/useAuth';
+import { cancelInviteJoin, isInviteJoinFlow } from './lib/invite';
 import LoadState from './components/LoadState';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -30,6 +32,14 @@ const KakaoSignup = lazy(() => import('./pages/KakaoSignup'));
 const PolicyPage = lazy(() => import('./pages/policy/PolicyPage'));
 
 function App() {
+  const { accessToken } = useAuth();
+  const { pathname } = useLocation();
+
+  // [로그인하고 참여하기]를 눌렀다가 로그인하지 않고 다른 화면으로 가면, 나중에 로그인해도 자동 참여시키지 않는다 (MEM-02)
+  useEffect(() => {
+    if (!accessToken && !isInviteJoinFlow(pathname)) cancelInviteJoin();
+  }, [accessToken, pathname]);
+
   return (
     <Suspense fallback={<LoadState status="loading" />}>
     <Routes>
