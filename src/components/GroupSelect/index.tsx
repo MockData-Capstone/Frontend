@@ -72,7 +72,7 @@ export default function GroupSelect({
             <label key={g.id} className="group-select__item">
               <input type="radio" name="group-select" value={g.id} checked={selected === g.id} onChange={() => setSelected(g.id)} />
               <span className="group-select__name">{g.name}</span>
-              {g.id === current.id && <span className="group-select__now">지금 그룹</span>}
+              {g.id === current.id && <span className="group-select__now">현재 그룹</span>}
             </label>
           ))}
         </div>
