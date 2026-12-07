@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { getErrorMessage } from '../lib/authApi';
+import { lastWorkspaceId, pickEntryWorkspace } from '../lib/lastWorkspace';
 import { getMembers, getMyWorkspaces } from '../lib/workspaceApi';
 import type { WorkspaceMember, WorkspaceSummary } from '../types';
 import './WorkspaceList.css';
@@ -30,7 +31,7 @@ export default function WorkspaceList() {
 
   return (
     <div className="page page--workspace-list">
-      <Header />
+      <Header groupNavigation={{ workspaceId: pickEntryWorkspace(workspaces ?? [], lastWorkspaceId())?.id ?? null }} />
       <main className="workspace-list">
         <div className="workspace-list__heading">
           <h1 className="workspace-list__title">내 그룹</h1>
