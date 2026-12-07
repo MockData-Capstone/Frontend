@@ -217,7 +217,7 @@ export default function MiniGamePage() {
     game,
     meId,
     notice,
-    profileImageOf: (userId: number) =>
+    profileImageOf: (userId: number | null) =>
       members.find((m) => m.userId === userId)?.profileImageUrl ?? null,
     onAbort: async () => {
       await abortGame(game.gameId);

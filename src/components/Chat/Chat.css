@@ -275,6 +275,25 @@
   background: var(--border);
 }
 
+/* 날짜 구분선: 가운데 날짜, 양옆 선 (그룹 대화) */
+.chat-day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 6px;
+  font-size: 12px;
+  color: var(--text-sub);
+  list-style: none;
+}
+
+.chat-day::before,
+.chat-day::after {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--border);
+}
+
 .chat-composer__input:disabled {
   cursor: not-allowed;
   background: var(--bg-muted);

@@ -2,7 +2,8 @@ import Avatar from '../Avatar';
 import './PlayerList.css';
 
 export interface PlayerRow {
-  userId: number;
+  // 탈퇴한 회원이면 null
+  userId: number | null;
   nickname: string;
   profileImageUrl: string | null;
   // 이름 아래 상태 (선택 완료, 참여 중, 연결됨 등)
@@ -15,8 +16,8 @@ export interface PlayerRow {
 export default function PlayerList({ rows }: { rows: PlayerRow[] }) {
   return (
     <ul className="player-list">
-      {rows.map((row) => (
-        <li key={row.userId} className="player-list__item">
+      {rows.map((row, i) => (
+        <li key={row.userId ?? `withdrawn-${i}`} className="player-list__item">
           <Avatar nickname={row.nickname} profileImageUrl={row.profileImageUrl} />
           <span className="player-list__text">
             <span className="player-list__name">{row.nickname}</span>

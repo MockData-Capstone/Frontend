@@ -16,6 +16,7 @@ const format = await server.ssrLoadModule('/src/lib/conditionFormat.ts');
 const { convertArea } = await server.ssrLoadModule('/src/lib/area.ts');
 const time = await server.ssrLoadModule('/src/lib/time.ts');
 const rentDeal = await server.ssrLoadModule('/src/lib/rentDealApi.ts');
+const recommendation = await server.ssrLoadModule('/src/lib/recommendationApi.ts');
 
 const empty = {
   depositMin: null, depositMax: null, monthlyRentMin: null, monthlyRentMax: null,
@@ -62,6 +63,31 @@ test('condition summary keeps the agreed order and skips empty or switched-off i
   assert.deepEqual(format.conditionSummary(empty), []);
 });
 
+test('condition summary lines split money, layout and options, leaving empty lines null', () => {
+  assert.deepEqual(
+    format.conditionSummaryLines({
+      ...empty, depositMin: 1000, depositMax: 7000, monthlyRentMin: 10, monthlyRentMax: 300,
+      roomType: 'THREE_ROOM_OR_MORE', areaMin: 33.05785, areaMax: 79.33884, avoidSlope: true, needVehicleAccess: true,
+    }),
+    {
+      money: '보증금 1,000~7,000만원 · 월세 10~300만원',
+      layout: '쓰리룸 이상 · 33.1~79.3㎡',
+      options: '오르막 피하기 · 차량 진입 필요',
+    },
+  );
+  assert.deepEqual(format.conditionSummaryLines({ ...empty, monthlyRentMax: 70 }), { money: '월세 ~70만원', layout: null, options: null });
+  assert.deepEqual(format.conditionSummaryLines(empty), { money: null, layout: null, options: null });
+});
+
+test('input numbers show thousands separators and round decimals only for display', () => {
+  assert.equal(format.formatInputNumber('1000'), '1,000');
+  assert.equal(format.formatInputNumber('10'), '10');
+  assert.equal(format.formatInputNumber(''), '');
+  assert.equal(format.formatInputNumber('33.05785', 2), '33.06');
+  assert.equal(format.formatInputNumber('79.33884', 2), '79.34');
+  assert.equal(format.formatInputNumber('12.', 2), '12');
+});
+
 test('extracted extras list region, destinations and facilities only when present', () => {
   assert.deepEqual(
     format.extractedExtras({ ...empty, region: '성수동', destinations: ['강남역'], facilities: ['지하철역', '마트'] }),
@@ -75,6 +101,29 @@ test('chat time shows only the time today and adds the date on other days', () =
   assert.equal(time.formatChatTime('2026-11-16T06:20:00.123456Z', now), '오후 3:20');
   assert.equal(time.formatChatTime('2026-11-15T01:05:00Z', now), '11월 15일 오전 10:05');
   assert.equal(time.formatChatTime('invalid', now), '');
+});
+
+test('recommendation notes repeated on every card are shown once above the list', () => {
+  const rec = (reason, radiusMeters = 500, latitude = 35.8) => ({ reason, radiusMeters, latitude });
+  const same = '대화에서 나온 지역(계명대 동문)의 역세권이에요.';
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same), rec(same), rec(same)]), { reason: same, radiusMeters: 500 });
+  // 이유가 다르면 카드마다, 지도에 없는 추천은 반경 비교에서 뺀다
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same), rec('다른 이유'), rec(same, null, null)]), { reason: null, radiusMeters: 500 });
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same, 500), rec(same, 300)]), { reason: same, radiusMeters: null });
+  // 한 곳뿐이면 카드에 그대로 둔다
+  assert.deepEqual(recommendation.sharedRecommendationNotes([rec(same)]), { reason: null, radiusMeters: null });
+  assert.deepEqual(recommendation.sharedRecommendationNotes([]), { reason: null, radiusMeters: null });
+});
+
+test('chat day dividers use the local date and bubbles show only the clock', () => {
+  // UTC 15:30은 한국 시간으로 다음 날 0시 30분
+  assert.equal(time.formatChatDay('2026-11-30T15:30:00Z'), '2026년 12월 1일');
+  assert.equal(time.formatChatDay('2026-11-30T12:02:00Z'), '2026년 11월 30일');
+  assert.notEqual(time.chatDayKey('2026-11-30T14:59:00Z'), time.chatDayKey('2026-11-30T15:00:00Z'));
+  assert.equal(time.chatDayKey('2026-11-30T00:00:00Z'), time.chatDayKey('2026-11-30T14:59:00Z'));
+  assert.equal(time.chatDayKey('invalid'), null);
+  assert.equal(time.formatChatClock('2026-11-30T12:02:00.123456Z'), '오후 9:02');
+  assert.equal(time.formatChatDay('invalid'), '');
 });
 
 test('candidates are numbered 1, 2, 3 and unsaved AI picks continue after them', async () => {

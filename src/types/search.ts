@@ -58,7 +58,11 @@ export interface RentDeals {
   // 예전 서버는 보내지 않는다
   dongStats?: RentDongStat[];
 }
-export interface SavedCondition extends HouseCondition { lastModifiedBy: MemberProfile; updatedAt: string }
+// lastModifiedBy: 마지막으로 고친 멤버가 탈퇴하면 userId가 null이고 그때의 닉네임은 남는다
+export interface SavedCondition extends HouseCondition {
+  lastModifiedBy: Omit<MemberProfile, 'userId'> & { userId: number | null };
+  updatedAt: string;
+}
 export interface ConditionView { condition: SavedCondition | null; draft: HouseCondition | null }
 export interface Suggestion {
   type: 'SLOPE' | 'VEHICLE_ACCESS'; message: string; accepted: boolean;

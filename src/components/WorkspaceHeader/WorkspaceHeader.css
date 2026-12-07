@@ -18,6 +18,18 @@
   flex: none;
 }
 
+.workspace-header__links {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-header__divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+
 .workspace-header__name {
   min-width: 0;
   max-width: 420px;
@@ -39,6 +51,14 @@
   white-space: nowrap;
 }
 
+/* 창이 좁으면 [내 그룹]·[내 정보] 글자를 빼 그룹 이름 자리를 남긴다 (프로필 메뉴에서 갈 수 있다) */
+@media (max-width: 900px) {
+  .workspace-header__links,
+  .workspace-header__divider {
+    display: none;
+  }
+}
+
 /* 좁은 창에서 장소 검색을 펼친 동안은 그룹 이름·멤버 수 자리를 검색창에 내준다 */
 @media (min-width: 641px) and (max-width: 800px) {
   .site-header:has(.header-search.is-open) :is(.workspace-header__name, .workspace-header__count) {
@@ -47,6 +67,7 @@
 }
 
 @media (max-width: 640px) {
+  .workspace-header__count,
   .workspace-header__name {
     display: none;
   }
