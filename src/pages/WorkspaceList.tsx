@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import groupIcon from '../assets/workspace-group.png';
+import Avatar from '../components/Avatar';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { getErrorMessage } from '../lib/authApi';
-import { getMyWorkspaces } from '../lib/workspaceApi';
-import type { WorkspaceSummary } from '../types';
+import { getMembers, getMyWorkspaces } from '../lib/workspaceApi';
+import type { WorkspaceMember, WorkspaceSummary } from '../types';
 import './WorkspaceList.css';
 
-// 08 내 그룹 목록 (UI v0.4 §6). 그룹이 여러 개일 때 모양은 미결(Q13)이라 참여한 그룹을 모두 카드로 나열한다.
 // [그룹 들어가기]는 그 그룹의 설정(그룹 정보·멤버)으로 보낸다. 그룹 상단바에는 그룹 이름·멤버 수를 두지 않는다.
 export default function WorkspaceList() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null);
@@ -31,10 +32,13 @@ export default function WorkspaceList() {
     <div className="page page--workspace-list">
       <Header />
       <main className="workspace-list">
-        <h1 className="workspace-list__title">함께 집을 찾을 그룹을 선택하세요</h1>
-        <p className="workspace-list__subtitle">
-          그룹에 들어가면 멤버들과 지도와 후보지를 함께 볼 수 있어요.
-        </p>
+        <div className="workspace-list__heading">
+          <h1 className="workspace-list__title">내 그룹</h1>
+          <p className="workspace-list__subtitle">함께 집을 찾을 그룹을 선택하세요.</p>
+          <Link to="/workspaces/new" className="button button--outline workspace-list__create">
+            + 새 그룹 만들기
+          </Link>
+        </div>
 
         {error && <p className="workspace-list__error">{error}</p>}
         {!error && !workspaces && <p className="workspace-list__hint">불러오는 중...</p>}
@@ -44,26 +48,8 @@ export default function WorkspaceList() {
 
         <div className="workspace-list__grid">
           {workspaces?.map((ws) => (
-            <section key={ws.id} className="workspace-card">
-              <p className="workspace-card__eyebrow">내가 참여한 그룹</p>
-              <h2 className="workspace-card__name">{ws.name}</h2>
-              <p className="workspace-card__meta">멤버 {ws.memberCount}명</p>
-              <Link
-                to={`/workspaces/${ws.id}/settings`}
-                className="button button--primary workspace-card__button"
-              >
-                그룹 들어가기
-              </Link>
-            </section>
+            <WorkspaceCard key={ws.id} workspace={ws} />
           ))}
-          <section className="workspace-card">
-            <p className="workspace-card__eyebrow">새로운 시작</p>
-            <h2 className="workspace-card__name">새 그룹 만들기</h2>
-            <p className="workspace-card__meta">함께 집을 찾을 멤버들과 그룹을 시작하세요.</p>
-            <Link to="/workspaces/new" className="button button--outline workspace-card__button">
-              새 그룹 만들기
-            </Link>
-          </section>
         </div>
 
         <p className="workspace-list__browse">그룹 선택 전에도 동네 지도를 둘러볼 수 있어요.</p>
@@ -72,6 +58,51 @@ export default function WorkspaceList() {
         </Link>
       </main>
       <PolicyFooter />
+    </div>
+  );
+}
+
+function WorkspaceCard({ workspace }: { workspace: WorkspaceSummary }) {
+  return (
+    <section className="workspace-card">
+      <img className="workspace-card__icon" src={groupIcon} alt="" width={44} height={44} />
+      <h2 className="workspace-card__name" title={workspace.name}>{workspace.name}</h2>
+      <p className="workspace-card__meta">멤버 {workspace.memberCount}명</p>
+      <WorkspaceProfiles workspaceId={workspace.id} memberCount={workspace.memberCount} />
+      <Link
+        to={`/workspaces/${workspace.id}/settings`}
+        className="button button--primary workspace-card__button"
+        aria-label={`${workspace.name} 그룹 들어가기`}
+      >
+        그룹 들어가기
+      </Link>
+    </section>
+  );
+}
+
+function WorkspaceProfiles({ workspaceId, memberCount }: { workspaceId: number; memberCount: number }) {
+  const [profiles, setProfiles] = useState<WorkspaceMember[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMembers(workspaceId)
+      .then((members) => {
+        if (!cancelled) setProfiles(members.slice(0, 3));
+      })
+      .catch(() => {
+        // 프로필 미리보기는 그룹 목록이나 입장을 막지 않는다.
+      });
+    return () => { cancelled = true; };
+  }, [workspaceId]);
+
+  const remaining = profiles.length > 0 ? Math.max(0, memberCount - profiles.length) : 0;
+
+  return (
+    <div className="workspace-profiles">
+      {profiles.map((member) => (
+        <Avatar key={member.userId} nickname={member.nickname} profileImageUrl={member.profileImageUrl} />
+      ))}
+      {remaining > 0 && <span className="workspace-profiles__more" aria-label={`외 ${remaining}명`}>+{remaining}</span>}
     </div>
   );
 }
