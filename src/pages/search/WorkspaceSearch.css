@@ -268,6 +268,7 @@
 
 .recommendation-card {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px;
   background: var(--bg);
@@ -335,23 +336,40 @@
   color: var(--text);
 }
 
-.recommendation-card__add {
-  margin-top: 8px;
-  padding: 6px 10px;
-  font-size: 12px;
+/* 모든 카드에 같은 설명은 목록 위에 한 번만 */
+.recommendations__shared {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* [이 범위 집 정보 가져오기] [후보지로 추가] 가로 한 줄 */
+.recommendation-card__actions {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+/* 공통 .button 크기보다 앞서도록 카드 안에서 지정한다 */
+.recommendation-card .recommendation-card__add,
+.recommendation-card .recommendation-card__deals {
+  flex: 2 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.recommendation-card .recommendation-card__deals {
+  flex-grow: 3;
 }
 
 .recommendation-card__added {
-  margin-top: 8px;
+  align-self: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--success);
-}
-
-.recommendation-card__deals {
-  margin-top: 6px;
-  padding: 6px 10px;
-  font-size: 12px;
 }
 
 .recommendation-card__deals[aria-pressed='true'] {
@@ -694,7 +712,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   margin-left: auto;
   font-size: 12px;
   font-weight: 600;
@@ -705,16 +725,26 @@
   color: var(--text-h);
 }
 
-/* 카드가 지도 오른쪽 아래에 붙어 위로 펼쳐지므로 접힘: ^, 펼침: v */
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글자 */
+.saved-card__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 2026-12-06 Figma 개선안: 펼침 ∧ / 접힘 ∨ 으로 통일 (PC·모바일 같음) */
 .saved-card__chevron {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-top: 1.5px solid currentColor;
   border-left: 1.5px solid currentColor;
   transform: translateY(2px) rotate(45deg);
 }
 
-.saved-card:not(.is-collapsed) .saved-card__chevron {
+.saved-card.is-collapsed .saved-card__chevron {
   transform: translateY(-2px) rotate(225deg);
 }
 
@@ -755,10 +785,10 @@
 
 .saved-card__select {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 12px;
+  padding: 8px 12px;
   font: inherit;
   text-align: left;
   background: transparent;
@@ -767,13 +797,13 @@
 }
 
 .saved-card__select .letter-badge {
-  margin-top: 20px;
+  margin-top: 0;
 }
 
 .saved-card__text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 
@@ -851,12 +881,6 @@
   color: var(--text-h);
 }
 
-.ai-feed__row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
 .ai-feed__bubble {
   margin: 0;
   padding: 10px 12px;
@@ -871,12 +895,6 @@
   background: var(--selected-bg);
 }
 
-.ai-feed__time {
-  flex: none;
-  font-size: 11px;
-  color: var(--text);
-}
-
 .ai-feed__choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -884,30 +902,16 @@
   margin-top: 8px;
 }
 
-.ai-feed__shared {
-  margin: 14px 0;
-  font-size: 12px;
-  color: var(--text);
-}
-
+/* 다음 단계 버튼은 목록을 내려도 패널 아래에 붙어 있다 */
 .ai-feed__next {
+  position: sticky;
+  bottom: -16px;
   display: grid;
   gap: 8px;
-  padding-top: 14px;
+  margin-top: 14px;
+  padding: 12px 0 16px;
+  background: var(--bg-muted);
   border-top: 1px solid var(--border);
-}
-
-.ai-feed__next-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-h);
-}
-
-.ai-feed__next-desc {
-  margin: 0 0 4px;
-  font-size: 13px;
-  color: var(--text);
 }
 
 .ai-state {
@@ -1045,12 +1049,4 @@
     box-shadow: none;
   }
 
-  /* 지도 아래에서는 아래로 펼쳐지므로 화살표를 반대로 (접힘: v, 펼침: ^) */
-  .saved-card.is-collapsed .saved-card__chevron {
-    transform: translateY(-2px) rotate(225deg);
-  }
-
-  .saved-card:not(.is-collapsed) .saved-card__chevron {
-    transform: translateY(2px) rotate(45deg);
-  }
 }

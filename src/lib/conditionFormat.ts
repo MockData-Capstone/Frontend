@@ -59,6 +59,38 @@ export function conditionSummary(condition: HouseCondition, areaUnit: AreaUnit =
   ].filter((item): item is string => typeof item === 'string');
 }
 
+// 18 조건 확정 오른쪽 요약을 줄별로 나눈다: 금액 / 방·면적 / 경사·차량 옵션. 빈 줄은 null.
+export function conditionSummaryLines(
+  condition: HouseCondition,
+  areaUnit: AreaUnit = '㎡',
+): { money: string | null; layout: string | null; options: string | null } {
+  const deposit = formatManwonRange(condition.depositMin, condition.depositMax);
+  const rent = formatManwonRange(condition.monthlyRentMin, condition.monthlyRentMax);
+  const join = (items: (string | null | false)[]) => {
+    const kept = items.filter((item): item is string => typeof item === 'string');
+    return kept.length > 0 ? kept.join(' · ') : null;
+  };
+  return {
+    money: join([deposit && `보증금 ${deposit}원`, rent && `월세 ${rent}원`]),
+    layout: join([
+      condition.roomType && roomTypeLabel(condition.roomType),
+      formatAreaRange(condition.areaMin, condition.areaMax, areaUnit),
+    ]),
+    options: join([
+      condition.avoidSlope === true && '오르막 피하기',
+      condition.needVehicleAccess === true && '차량 진입 필요',
+    ]),
+  };
+}
+
+// 입력칸 표시용: 숫자 문자열에 천 단위 쉼표(1000 → "1,000"). 소수는 maximumFractionDigits 자리까지 반올림.
+export function formatInputNumber(text: string, maximumFractionDigits = 0): string {
+  if (text.trim() === '') return '';
+  const value = Number(text);
+  if (!Number.isFinite(value)) return text;
+  return value.toLocaleString('ko-KR', { maximumFractionDigits });
+}
+
 // AI가 대화에서 뽑은 조건 중 확정 조건에는 없는 항목 (지역·목적지·편의시설)
 export function extractedExtras(conditions: ExtractedConditions): string[] {
   const destinations = conditions.destinations ?? [];
