@@ -2,14 +2,15 @@ import { Link, NavLink, useMatch } from 'react-router-dom';
 import { useWorkspaceSocket } from '../../app/providers/useWorkspaceSocket';
 import type { WorkspaceDetail } from '../../types';
 import ConnectionBanner from '../ConnectionBanner';
-import { HomeIcon } from '../Header';
+import { HomeIcon, MemberLinks } from '../Header';
 import NotificationBell from '../Notification/NotificationBell';
 import ProfileMenu from '../ProfileMenu';
 import '../Header/Header.css';
 import './WorkspaceHeader.css';
 
 // 그룹 상단바 (UI v0.4.3 06~17). 함께 찾기는 그룹 홈(06)으로 간다. 집보기는 집보기 준비(TOUR-10)로 가고,
-// 실시간 집보기 시청(17)에서도 켜져 보인다. 오른쪽: 그룹 이름(누르면 그룹 설정) · 멤버 수 · 알림 · 프로필 메뉴.
+// 실시간 집보기 시청(17)에서도 켜져 보인다. 오른쪽: [내 그룹](그룹 선택 화면) · [내 정보] · 그룹 이름(누르면 그룹 설정)
+// · 멤버 수 · 알림 · 프로필 메뉴.
 // 그룹 연결(WorkspaceSocketProvider) 안에서 그려져야 한다 — 끊김 안내 띠가 그룹 연결 상태를 받는다.
 export default function WorkspaceHeader({
   workspace,
@@ -62,6 +63,10 @@ export default function WorkspaceHeader({
         </Link>
 
         <div className="workspace-header__meta">
+          <span className="workspace-header__links">
+            <MemberLinks />
+          </span>
+          <span className="workspace-header__divider" aria-hidden="true" />
           <Link
             to={`/workspaces/${workspace.id}/settings`}
             className="workspace-header__name"

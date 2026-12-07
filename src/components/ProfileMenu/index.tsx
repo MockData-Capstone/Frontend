@@ -69,6 +69,10 @@ export default function ProfileMenu() {
       {open && (
         <div className="profile-menu__panel" role="menu" aria-label="내 계정">
           <p className="profile-menu__title">내 계정</p>
+          {/* 좁은 화면의 그룹 상단바는 [내 그룹]·[내 정보] 글자를 숨기므로 메뉴에서도 갈 수 있게 둔다 */}
+          <button type="button" role="menuitem" className="profile-menu__item" onClick={() => navigate('/workspaces')}>
+            내 그룹
+          </button>
           <button type="button" role="menuitem" className="profile-menu__item" onClick={() => navigate('/account')}>
             내 정보
           </button>
