@@ -694,7 +694,9 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   margin-left: auto;
   font-size: 12px;
   font-weight: 600;
@@ -705,16 +707,26 @@
   color: var(--text-h);
 }
 
-/* 카드가 지도 오른쪽 아래에 붙어 위로 펼쳐지므로 접힘: ^, 펼침: v */
+/* 화면에는 안 보이고 화면 낭독기만 읽는 글자 */
+.saved-card__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 2026-12-06 Figma 개선안: 펼침 ∧ / 접힘 ∨ 으로 통일 (PC·모바일 같음) */
 .saved-card__chevron {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-top: 1.5px solid currentColor;
   border-left: 1.5px solid currentColor;
   transform: translateY(2px) rotate(45deg);
 }
 
-.saved-card:not(.is-collapsed) .saved-card__chevron {
+.saved-card.is-collapsed .saved-card__chevron {
   transform: translateY(-2px) rotate(225deg);
 }
 
@@ -755,10 +767,10 @@
 
 .saved-card__select {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 12px;
+  padding: 8px 12px;
   font: inherit;
   text-align: left;
   background: transparent;
@@ -767,13 +779,13 @@
 }
 
 .saved-card__select .letter-badge {
-  margin-top: 20px;
+  margin-top: 0;
 }
 
 .saved-card__text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
 }
 
@@ -1045,12 +1057,4 @@
     box-shadow: none;
   }
 
-  /* 지도 아래에서는 아래로 펼쳐지므로 화살표를 반대로 (접힘: v, 펼침: ^) */
-  .saved-card.is-collapsed .saved-card__chevron {
-    transform: translateY(-2px) rotate(225deg);
-  }
-
-  .saved-card:not(.is-collapsed) .saved-card__chevron {
-    transform: translateY(2px) rotate(45deg);
-  }
 }
