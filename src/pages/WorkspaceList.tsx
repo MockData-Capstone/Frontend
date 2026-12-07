@@ -5,17 +5,9 @@ import Avatar from '../components/Avatar';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { getErrorMessage } from '../lib/authApi';
-import { lastWorkspaceId, pickEntryWorkspace } from '../lib/lastWorkspace';
 import { getMembers, getMyWorkspaces } from '../lib/workspaceApi';
 import type { WorkspaceMember, WorkspaceSummary } from '../types';
 import './WorkspaceList.css';
-
-// 카드의 바로가기. 상단바 그룹 탭(GroupTabs)과 같은 화면으로 간다.
-const SHORTCUTS = [
-  { path: 'search', label: '함께 찾기' },
-  { path: 'candidates', label: '후보지' },
-  { path: 'tour/ready', label: '집보기' },
-];
 
 // [그룹 들어가기]는 그 그룹의 설정(그룹 정보·멤버)으로 보낸다. 그룹 상단바에는 그룹 이름·멤버 수를 두지 않는다.
 export default function WorkspaceList() {
@@ -36,16 +28,9 @@ export default function WorkspaceList() {
     };
   }, []);
 
-  // 상단바 탭은 마지막으로 있던 그룹을 연다. 목록을 못 받았거나 그룹이 없으면 동네 찾기를 그대로 둔다.
-  const headerGroupId = error
-    ? undefined
-    : workspaces
-      ? pickEntryWorkspace(workspaces, lastWorkspaceId())?.id
-      : null;
-
   return (
     <div className="page page--workspace-list">
-      <Header groupId={headerGroupId} />
+      <Header />
       <main className="workspace-list">
         <div className="workspace-list__heading">
           <h1 className="workspace-list__title">내 그룹</h1>
@@ -84,18 +69,6 @@ function WorkspaceCard({ workspace }: { workspace: WorkspaceSummary }) {
       <h2 className="workspace-card__name" title={workspace.name}>{workspace.name}</h2>
       <p className="workspace-card__meta">멤버 {workspace.memberCount}명</p>
       <WorkspaceProfiles workspaceId={workspace.id} memberCount={workspace.memberCount} />
-      <div className="workspace-card__shortcuts">
-        {SHORTCUTS.map(({ path, label }) => (
-          <Link
-            key={path}
-            to={`/workspaces/${workspace.id}/${path}`}
-            className="button button--outline workspace-card__shortcut"
-            aria-label={`${workspace.name} ${label}`}
-          >
-            {label}
-          </Link>
-        ))}
-      </div>
       <Link
         to={`/workspaces/${workspace.id}/settings`}
         className="button button--primary workspace-card__button"
