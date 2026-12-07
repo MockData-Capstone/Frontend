@@ -36,12 +36,12 @@
 }
 
 .group-select__item input {
-  accent-color: var(--success);
+  accent-color: var(--accent);
 }
 
 .group-select__item:has(input:checked) {
-  background: var(--selected-bg);
-  border-color: var(--selected-border);
+  background: var(--bg-muted);
+  border-color: var(--accent);
 }
 
 .group-select__name {
