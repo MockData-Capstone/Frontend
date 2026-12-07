@@ -1,5 +1,17 @@
 # 기존 UI를 유지하는 API 연동 현황
 
+## 2026-12-07 현황 (집보기, PR #68·#69·#73~#78)
+
+미니게임 대신 집보기 준비 화면으로 투어를 시작하고, 호스트 넘기기·참여자 음성·집보기 대화를 붙였다. 백엔드 API 계약은 Backend README "API 개요"와 맞췄다. 집보기 대화는 Backend PR #52(merge 전)가 있어야 동작한다.
+
+| 화면 | 변경 | 관련 API |
+|---|---|---|
+| 집보기 준비 (TOUR-10) | 볼 후보지 선택, 후보지 입지 값으로 만든 확인 목록 5개(경사·차량 진입·촬영 동의·일조·소음). 미니게임 진입점(`/workspaces/:id/minigame`)은 집보기 준비로 넘김 | `startTour(workspaceId, candidateId)` → `POST /api/workspaces/{id}/tours` `{ candidateId }` |
+| 송출·시청 (TOUR-02, SIG-02·07) | 참여자 모두 목소리 연결, 시청자 마이크, 참가자 칸 캠·마이크 표시, 받는 기기별 화질(PC 1080p, 휴대폰 720p), 약한 연결은 소리만 | 시그널링 `MEDIA_STATE` |
+| 호스트 넘기기 (TOUR-11) | 호스트가 연결된 참여자를 골라 요청, 받은 사람이 수락·거절. 수락하면 새 호스트 기기가 송출·녹화 | `requestHostHandoff`·`acceptHostHandoff`·`rejectHostHandoff` → `POST /api/tours/{id}/host-handoff`, `/accept`, `/reject`, 시그널링 `HOST_HANDOFF_REQUESTED`·`HOST_HANDOFF_REJECTED`·`HOST_CHANGED` |
+| 녹화 (TOUR-07·08) | 투어 시작 때 자동 녹화, 1분 구간·4초 조각 업로드, 참여자 목소리 섞어 녹화, 구간 이어 재생. 목록에 본 후보지 | `openRecordingSegment`, `uploadSegmentChunk`, `issueRecordingTicket`, `getRecordings`(`candidate`) |
+| 집보기 대화 (CHAT-01, TOUR-08) | 송출 화면 [대화]·최근 메시지 2개·대화 시트, 시청 화면 대화 칸(실시간 메모 칸 대신), 그룹 대화 묶음 접기, 다시보기 때 영상 옆 대화 | `CHAT_SEND`에 `tourId`, 메시지 `tour`, `getRecordingMessages` → `GET /api/recordings/{id}/messages` |
+
 ## 2026-11-30 현황 (`main`, PR #45까지)
 
 11-17 이후 화면에 추가·변경한 것. 백엔드 API 계약은 Backend `main`(PR #18)과 맞췄다.
@@ -125,7 +137,7 @@ AI는 별도 AI 서버(학습한 Kanana LLM + 카카오 로컬 + 고도 + VLM �
 
 ## 격리 통합 검증 재현 (PowerShell)
 
-Node.js 22 이상, JDK 21, 설치된 프론트 의존성이 필요하다. 계정·그룹 생성/삭제를 포함하므로 **팀 개발 DB(Neon)나 배포 DB(RDS)에 연결된 서버에서는 실행하지 않는다.** 전용 터미널의 환경 변수로만 설정하고 `.env`는 수정하지 않는다.
+Node.js 22 이상, JDK 21, 설치된 프론트 의존성이 필요하다. 계정·그룹 생성/삭제를 포함하므로 **배포 DB(RDS)나 데이터가 있는 로컬 개발 DB(`zipfit`)에 연결된 서버에서는 실행하지 않는다.** 전용 터미널의 환경 변수로만 설정하고 `.env`는 수정하지 않는다.
 
 Backend 디렉터리의 첫 번째 터미널:
 
@@ -164,4 +176,4 @@ npm run test:integration
 - 현재 `FakeAiClient` 추천·입지 결과는 예시 값이다.
 - `LoggingWebPushSender`는 기록용 구현이므로 실제 웹 푸시 발송은 별도 구현이 필요하다.
 - OAuth/메일/지도/TURN은 각 서비스의 환경 설정과 실기기 검증이 필요하다.
-- 투어 메모는 대응 API가 없다. (로드뷰 직접 보기·차량 진입·일조·소음은 11-30 현황 참고)
+- 투어 메모 칸은 집보기 대화(CHAT-01)로 바꿨다(12-07 현황). (로드뷰 직접 보기·차량 진입·일조·소음은 11-30 현황 참고)

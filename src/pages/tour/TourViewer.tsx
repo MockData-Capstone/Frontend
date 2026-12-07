@@ -6,26 +6,38 @@ import PlayerList, { type PlayerRow } from '../../components/PlayerList';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
-import { respondRecording, stopRecording } from '../../lib/recordingApi';
 import { parseInstant } from '../../lib/time';
-import { getCurrentTour, joinTour, leaveTour } from '../../lib/tourApi';
-import { TourConnection } from '../../lib/webrtc';
+import { acceptHostHandoff, getCurrentTour, joinTour, leaveTour, rejectHostHandoff } from '../../lib/tourApi';
+import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
 import { getMembers } from '../../lib/workspaceApi';
-import type { Tour, TourRecording, WorkspaceMember } from '../../types';
+import type { Tour, TourHostHandoff, TourRecording, WorkspaceMember } from '../../types';
 import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
+import { stopStream } from './camera';
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import { activeRecording, connectionLabel, endNotice, formatElapsed, recordingEndNotice } from './format';
+import HandoffAcceptDialog, { type AcceptedDevice } from './HandoffAcceptDialog';
+import { claimHandover, isParked, parkHandover, peekHandover, type ViewerHandover } from './handover';
+import JoinCheckDialog from './JoinCheckDialog';
+import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
+import RemoteAudio from './RemoteAudio';
+import TourChatCard from './TourChatCard';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { playAllRemoteAudio } from './unlockAudio';
 import { useNow, useTourSnapshot } from './useTour';
+import VoiceTiles, { type VoiceTile } from './VoiceTiles';
 import './Tour.css';
 
 // 23 실시간 집보기 시청 (TOUR-02·03·04, SIG-01~05, UI v0.4 §6).
-// 방문자 영상을 P2P(안 되면 TURN)로 받는다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
+// 오른쪽 대화 칸은 그룹 대화와 같은 대화방이고 집보기 시작 뒤 메시지만 보인다 (집보기 설계 B3).
+// 호스트 영상과 참여자 모두의 목소리를 P2P(안 되면 TURN)로 받는다. 참여 전 확인 창에서 마이크를 켜고 들어올 수 있고,
+// 들어온 뒤에도 [마이크 켜기]로 켠다(집보기 설계 C3·C7). 받는 소리는 [소리 끄기]로 끈다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
 // 끝난 뒤 안내의 버튼은 본 후보지 상세로 간다 (TOUR-10에서 UI명세 Q10의 "후보지 목록"을 바꿈. 후보지가 없으면 목록).
 // 볼 후보지와 현장에서 확인할 것은 그룹 후보지 목록에서 찾고, 그룹 연결 통지로 이름 변경·삭제를 바로 반영한다.
+// 호스트가 나에게 넘기려 하면 넘겨받기 확인 창을 띄우고, 수락하면 연결을 끊지 않고 송출 화면으로 옮긴다 (TOUR-11).
+// 내가 호스트를 넘기고 송출 화면에서 왔으면 그 연결과 켜 둔 마이크를 그대로 쓴다.
 export default function TourViewerPage() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -34,17 +46,30 @@ export default function TourViewerPage() {
   const listPath = `/workspaces/${workspace.id}/candidates`;
   const homePath = `/workspaces/${workspace.id}/search`;
   const recordingsPath = `/workspaces/${workspace.id}/tour/recordings`;
+  const broadcastPath = `/workspaces/${workspace.id}/tour/broadcast`;
 
+  // TOUR-11 송출 화면에서 호스트를 넘기고 왔다. 첫 렌더부터 그 연결로 그린다(꺼내는 것은 아래 effect).
+  const [adopted, setAdopted] = useState<ViewerHandover | null>(() => peekHandover(workspace.id, 'viewer'));
   // undefined: 불러오는 중, null: 진행 중인 집보기 없음
-  const [tour, setTour] = useState<Tour | null | undefined>(undefined);
+  const [tour, setTour] = useState<Tour | null | undefined>(adopted?.tour);
   const [members, setMembers] = useState<WorkspaceMember[]>([]);
-  const [connection, setConnection] = useState<TourConnection | null>(null);
+  const [connection, setConnection] = useState<TourConnection | null>(adopted?.connection ?? null);
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   // TOUR-07 녹화 중인 투어에 들어가려면 먼저 동의한다. joinConsent는 동의하고 다시 참여할 때 true
   const [joinPrompt, setJoinPrompt] = useState<TourRecording | null>(null);
   const [joinConsent, setJoinConsent] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
+  // 참여 전 확인 창에서 [참여하기]를 눌렀다. 그 전에는 참여하지 않는다 (C3). 호스트를 넘기고 왔으면 이미 참여 중이다.
+  const [entered, setEntered] = useState(Boolean(adopted));
+  // 내 마이크. 끄면 트랙을 멈춰 브라우저의 마이크 사용 표시도 꺼진다.
+  const [mic, setMic] = useState<MediaStreamTrack | null>(adopted?.mic ?? null);
+  const [micBusy, setMicBusy] = useState(false);
+  const micRef = useRef<MediaStreamTrack | null>(null);
+  const leftRef = useRef(false);
+  // TOUR-11 호스트가 나에게 넘기려 한다 / 수락해서 송출 화면으로 옮기는 중
+  const [handoffRequest, setHandoffRequest] = useState<TourHostHandoff | null>(null);
+  const acceptingRef = useRef(false);
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   const { candidates, error: candidatesError } = useWorkspaceCandidates(workspace.id, meId);
@@ -70,28 +95,84 @@ export default function TourViewerPage() {
     };
   }, [workspace.id]);
 
-  // 참여자 입·퇴장·연결 상태가 바뀌면 목록을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
-  const refreshTour = useEffectEvent(() => {
+  // 참여자 입·퇴장·연결 상태·호스트가 바뀌면 목록을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
+  // 넘겨받는 중에는 받지 않는다. 내가 호스트인 투어를 받으면 송출 화면으로 먼저 넘어가 연결을 맡기기 전에 닫는다.
+  const refreshTour = () => {
     getCurrentTour(workspace.id)
       .then((current) => {
-        if (current) setTour(current);
+        if (current && !acceptingRef.current) setTour(current);
       })
       .catch(() => {});
-  });
+  };
 
-  // TOUR-07 녹화 요청·동의·종료를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
+  // TOUR-07 녹화 상태(동의하고 들어온 참여자, 녹화 종료)를 투어 상태에 반영한다. 끝난 녹화는 지우고 이유를 알린다.
   const updateRecording = (next: TourRecording) => {
     const active = activeRecording(next);
     setTour((current) => (current ? { ...current, recording: active } : current));
     if (!active && tour?.recording?.recordingId === next.recordingId) showToast(recordingEndNotice(next.endReason));
   };
-  const applyRecording = useEffectEvent((next: TourRecording) => updateRecording(next));
+
+  const onConnectionEvent = useEffectEvent((event: TourConnectionEvent) => {
+    switch (event.type) {
+      case 'room':
+        refreshTour();
+        return;
+      case 'hostChanged':
+        // 내가 넘겨받았으면 수락 처리가 송출 화면으로 옮긴다.
+        if (event.change.hostUserId === meId) return;
+        // 다른 참여자가 넘겨받았다. 나에게 온 요청은 무효다.
+        setHandoffRequest(null);
+        refreshTour();
+        return;
+      case 'handoffRequested':
+        setHandoffRequest(event.request);
+        return;
+      case 'recording':
+        updateRecording(event.recording);
+        return;
+    }
+  });
+  useEffect(() => connection?.listen((event) => onConnectionEvent(event)), [connection]);
 
   const tourId = tour?.tourId ?? null;
-  const isVisitor = Boolean(tour && tour.visitor.userId === meId);
+  const isHost = Boolean(tour && tour.host.userId === meId);
+
+  // 화면을 떠나면 마이크를 끈다.
+  useEffect(() => {
+    const owned = micRef;
+    const left = leftRef;
+    left.current = false;
+    return () => {
+      left.current = true;
+      owned.current?.stop();
+    };
+  }, []);
+
+  // TOUR-11 송출 화면이 맡긴 연결·마이크를 이 화면 것으로 삼는다. StrictMode가 effect를 두 번 돌려도 한 번만 꺼내도록 한 틱 미룬다.
+  // 그사이 버려졌으면 처음처럼 참여 전 확인부터 한다.
+  useEffect(() => {
+    if (!adopted) return;
+    let claimed: ViewerHandover | null = null;
+    const timer = setTimeout(() => {
+      claimed = claimHandover(workspace.id, 'viewer');
+      if (claimed) {
+        micRef.current = claimed.mic;
+        return;
+      }
+      setAdopted(null);
+      setConnection(null);
+      setMic(null);
+      setEntered(false);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      // 다시 넘겨받아 송출 화면에 맡겼으면 닫지 않는다.
+      if (claimed && !isParked(claimed.connection)) claimed.connection.close();
+    };
+  }, [adopted, workspace.id]);
 
   useEffect(() => {
-    if (tourId === null || meId === null || isVisitor) return;
+    if (tourId === null || meId === null || isHost || !entered || adopted) return;
     let cancelled = false;
     let created: TourConnection | null = null;
     // StrictMode가 effect를 두 번 돌려도 참여·연결이 한 번만 되도록 한 틱 미룬다.
@@ -101,13 +182,12 @@ export default function TourViewerPage() {
           if (cancelled) return;
           created = new TourConnection({
             tourId,
-            role: 'VIEWER',
             signalingPath: join.signalingPath,
             ice: join.ice,
+            // 참여 전 확인 창에서 켠 마이크
+            localStream: micRef.current ? new MediaStream([micRef.current]) : undefined,
             forceRelay: devFlags.relay,
             collectStats: devFlags.debug,
-            onRoomChange: () => refreshTour(),
-            onRecordingChange: (next) => applyRecording(next),
           });
           setConnection(created);
           setTour(join.tour);
@@ -131,28 +211,26 @@ export default function TourViewerPage() {
     return () => {
       cancelled = true;
       clearTimeout(timer);
-      created?.close();
+      // 호스트를 넘겨받아 송출 화면에 맡겼으면 닫지 않는다 (TOUR-11).
+      if (created && !isParked(created)) created.close();
     };
-  }, [tourId, meId, isVisitor, joinConsent, workspace.id]);
+  }, [tourId, meId, isHost, entered, adopted, joinConsent, workspace.id]);
 
-  const stream = snapshot?.remoteStream ?? null;
+  // 영상은 소리 없이 재생하고, 목소리는 사람마다 RemoteAudio로 재생한다.
+  const stream = snapshot?.hostVideo ?? null;
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.srcObject = stream;
-    if (!stream) return;
-    // 소리가 있는 자동 재생이 막히면(주로 모바일) 음소거로 재생하고 [음소거 해제]로 소리를 켜게 한다.
-    video.play().catch(() => {
-      video.muted = true;
-      setMuted(true);
-      video.play().catch(() => {});
-    });
+    if (stream) video.play().catch(() => {});
   }, [stream]);
 
+  // 집보기가 끝났거나 이 화면의 연결이 끊기면 마이크를 끈다.
+  const disconnected = Boolean(snapshot?.ended || snapshot?.closed);
   useEffect(() => {
-    if (videoRef.current) videoRef.current.muted = muted;
-  }, [muted]);
+    if (disconnected) micRef.current?.stop();
+  }, [disconnected]);
 
   const live = Boolean(tour) && !snapshot?.ended;
   const now = useNow(live);
@@ -192,8 +270,8 @@ export default function TourViewerPage() {
     );
   }
 
-  // 방문자는 송출 화면(24)에서 참여한다.
-  if (isVisitor) {
+  // 지금 호스트는 송출 화면(24)에서 참여한다.
+  if (isHost) {
     return <Navigate to={`/workspaces/${workspace.id}/tour/broadcast`} replace />;
   }
 
@@ -202,51 +280,103 @@ export default function TourViewerPage() {
   const found = candidates && tour.candidate ? findTourCandidate(candidates, tour.candidate.candidateId) : null;
   const checklist = found ? buildChecklist(found.candidate.location) : null;
   const detailPath = found ? `/workspaces/${workspace.id}/candidates/${found.candidate.candidateId}` : null;
-  const myConsent = recording?.consents.find((c) => c.userId === meId)?.decision;
-
-  // 녹화 요청에 답한다. 녹화 중 동의 철회도 거절로 보낸다.
-  const answerRecording = async (agreed: boolean) => {
-    if (!recording) return;
-    setConsentBusy(true);
-    try {
-      updateRecording(await respondRecording(recording.recordingId, agreed));
-    } catch (err) {
-      showToast(getErrorMessage(err, '녹화 동의를 보내지 못했어요.'));
-    } finally {
-      setConsentBusy(false);
-    }
-  };
-
-  const handleStopRecording = async () => {
-    if (!recording) return;
-    try {
-      updateRecording(await stopRecording(recording.recordingId));
-    } catch (err) {
-      showToast(getErrorMessage(err, '녹화를 멈추지 못했어요.'));
-    }
-  };
 
   const nicknameOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.nickname ??
     tour.participants.find((p) => p.userId === userId)?.nickname ??
     String(userId);
 
-  // 방문자가 나가면 서버는 퇴장(PEER_LEFT)을 먼저 알리고 연결 끊김은 그 뒤에 저장한다 —
+  // 호스트가 나가면 서버는 퇴장(PEER_LEFT)을 먼저 알리고 연결 끊김은 그 뒤에 저장한다 —
   // 다시 조회한 투어 상태가 늦을 수 있어 실제 연결도 같이 본다.
-  const visitorPeer = snapshot?.peers.find((peer) => peer.userId === tour.visitor.userId);
-  const visitorLive =
-    tour.visitorConnected && visitorPeer?.state !== 'closed' && visitorPeer?.state !== 'failed';
+  const hostPeer = snapshot?.peers.find((peer) => peer.userId === tour.host.userId);
+  const hostLive = tour.hostConnected && hostPeer?.state !== 'closed' && hostPeer?.state !== 'failed';
+  // C4 호스트가 [캠]을 껐다 (MEDIA_STATE). 검은 화면 대신 안내를 보인다. 상태를 아직 못 받았으면 켠 것으로 본다.
+  const hostMedia = snapshot?.mediaStates.find((state) => state.userId === tour.host.userId);
+  const hostCamOff = hostMedia?.camera === false;
+  // 53번 호스트 영상이 멈췄다: 호스트가 약한 연결로 이 연결의 영상을 껐거나 받는 쪽 연결이 나쁘다. 목소리는 계속 나온다.
+  const weakVideo = Boolean(snapshot?.hostVideoStalled) && hostLive && !hostCamOff;
 
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
   else if (snapshot?.closed === 'replaced')
     placeholder = '다른 탭에서 집보기를 열어 이 화면의 연결을 끊었어요.';
   else if (error) placeholder = '집보기에 참여하지 못했어요.';
+  else if (!entered) placeholder = '참여 전에 마이크를 확인하는 중이에요.';
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
-  else if (!stream && snapshot?.signaling === 'joined' && !visitorLive)
+  else if (!stream && snapshot?.signaling === 'joined' && !hostLive)
     placeholder = '호스트 연결이 끊겼어요. 다시 연결되기를 기다리는 중이에요.';
+  else if (hostCamOff && hostLive) placeholder = `${tour.host.nickname} 님이 캠을 껐어요.`;
+  else if (weakVideo) placeholder = '연결이 약해 소리만 나와요.';
   else if (!stream) placeholder = '영상 연결 중';
+
+  const micOn = Boolean(mic) && !disconnected;
+  const toggleMic = async () => {
+    if (!connection) return;
+    if (mic) {
+      mic.stop();
+      micRef.current = null;
+      setMic(null);
+      await connection.setMic(null);
+      return;
+    }
+    setMicBusy(true);
+    try {
+      const track = await openMic();
+      if (leftRef.current) {
+        track.stop();
+        return;
+      }
+      micRef.current = track;
+      setMic(track);
+      await connection.setMic(track);
+    } catch (err) {
+      showToast(micErrorMessage(err));
+    } finally {
+      setMicBusy(false);
+    }
+  };
+
+  // TOUR-11 넘겨받기 [수락]. 카메라를 연결에 먼저 넣어 두어 HOST_CHANGED가 수락 응답보다 먼저 와도 바로 싣는다(호스트가 되는 순간 실림).
+  // 넘겨받으면 확인 창의 마이크로 바꾸고, 연결·카메라·마이크를 송출 화면에 맡겨 옮긴다. 녹화는 송출 화면이 새 구간으로 잇는다.
+  const acceptHandoff = async (device: AcceptedDevice) => {
+    const current = connection;
+    if (!current) {
+      stopStream(device.stream);
+      setHandoffRequest(null);
+      return;
+    }
+    acceptingRef.current = true;
+    await current.replaceVideoTrack(device.stream.getVideoTracks()[0] ?? null);
+    try {
+      const accepted = await acceptHostHandoff(tour.tourId);
+      await current.setMic(device.stream.getAudioTracks()[0] ?? null);
+      micRef.current?.stop();
+      micRef.current = null;
+      parkHandover({ role: 'host', workspaceId: workspace.id, tour: accepted, connection: current, ...device });
+      navigate(broadcastPath, { replace: true });
+    } catch (err) {
+      acceptingRef.current = false;
+      await current.replaceVideoTrack(null);
+      stopStream(device.stream);
+      setHandoffRequest(null);
+      showToast(
+        getErrorCode(err) === 'NO_HOST_HANDOFF_REQUEST'
+          ? '호스트를 넘겨받지 못했어요. 요청 시간이 지났거나 다른 참여자에게 다시 요청했어요.'
+          : getErrorMessage(err, '호스트를 넘겨받지 못했어요.'),
+      );
+    }
+  };
+
+  const rejectHandoff = () => {
+    setHandoffRequest(null);
+    rejectHostHandoff(tour.tourId).catch(() => {});
+  };
+
+  const expireHandoff = () => {
+    if (handoffRequest) showToast(`${handoffRequest.from.nickname} 님의 호스트 넘기기 요청 시간이 지났어요.`);
+    setHandoffRequest(null);
+  };
 
   const handleLeave = async () => {
     if (!ended) await leaveTour(tour.tourId).catch(() => {});
@@ -264,8 +394,15 @@ export default function TourViewerPage() {
   const participantIds = new Set(tour.participants.map((p) => p.userId));
   const profileImageOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.profileImageUrl ?? null;
-  // 내가 보고한 상태는 서버가 다른 참여자에게만 알려서, 내 줄은 방문자와의 실제 연결로 바로 보여준다.
-  const myStatus = visitorPeer?.state === 'connected' ? '연결됨' : '연결 중';
+  // 내가 보고한 상태는 서버가 다른 참여자에게만 알려서, 내 줄은 호스트와의 실제 연결로 바로 보여준다.
+  const myStatus = hostPeer?.state === 'connected' ? '연결됨' : '연결 중';
+  // 다른 참여자의 마이크는 MEDIA_STATE로 받는다 (SIG-07). 시청자는 켰을 때, 호스트는 껐을 때만 덧붙인다.
+  const micOf = (userId: number) => snapshot?.mediaStates.find((state) => state.userId === userId)?.mic;
+  const withMic = (status: string, on: boolean) => (on ? `${status} · 마이크 켬` : status);
+  // 호스트는 끈 것만 덧붙인다: "송출 중 · 캠 끔 · 마이크 끔"
+  const hostStatus = ['송출 중', hostCamOff && '캠 끔', hostMedia?.mic === false && '마이크 끔']
+    .filter(Boolean)
+    .join(' · ');
   const rows: PlayerRow[] = [
     ...[...tour.participants]
       .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
@@ -276,12 +413,12 @@ export default function TourViewerPage() {
         status: ended
           ? '집보기 종료'
           : p.role === 'VISITOR'
-            ? visitorLive
-              ? '송출 중'
+            ? hostLive
+              ? hostStatus
               : '연결 끊김'
             : p.userId === meId
-              ? myStatus
-              : connectionLabel(p.connectionState),
+              ? withMic(myStatus, micOn)
+              : withMic(connectionLabel(p.connectionState), Boolean(micOf(p.userId))),
         tag: p.role === 'VISITOR' ? '호스트' : p.userId === meId ? '나' : '시청자',
       })),
     ...members
@@ -295,6 +432,19 @@ export default function TourViewerPage() {
       })),
   ];
 
+  // 참가자 칸: 마이크를 켠 시청자 (C7)
+  const tiles: VoiceTile[] =
+    !entered || ended
+      ? []
+      : tour.participants
+          .filter((p) => p.userId !== tour.host.userId)
+          .filter((p) => (p.userId === meId ? micOn : Boolean(micOf(p.userId))))
+          .map((p) => ({
+            userId: p.userId,
+            nickname: nicknameOf(p.userId),
+            label: p.userId === meId ? '나' : nicknameOf(p.userId),
+          }));
+
   return (
     <div className="tour">
       <div className="tour__heading">
@@ -307,13 +457,15 @@ export default function TourViewerPage() {
         )}
         <h1 className="tour__title">실시간 집보기</h1>
         <p className="tour__subtitle">
-          {workspace.name} · {tour.visitor.nickname} 님이 현장에서 영상을 보내고 있어요.
+          {workspace.name} · {tour.host.nickname} 님이 현장에서 영상을 보내고 있어요.
         </p>
-        {/* 이용약관 제9조: 참여자 모두가 동의한 녹화만 저장하고, 개인 화면 녹화·캡처 공유는 금지 */}
+        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
         <p className="tour__subtitle">
-          {recording?.status === 'RECORDING'
-            ? `참여자 모두 동의해 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요.`
-            : '참여자 모두가 동의해 녹화할 때만 영상이 저장돼요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+          {recording
+            ? `집보기가 끝날 때까지 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.`
+            : tour.recordingSkipped
+              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
+              : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
         </p>
       </div>
 
@@ -321,7 +473,7 @@ export default function TourViewerPage() {
         <section className="tour-stage">
           <div className="tour-stage__bar">
             <span>
-              {tour.visitor.nickname}의 카메라 <RecordingIndicator recording={recording} />
+              {tour.host.nickname}의 카메라 <RecordingIndicator recording={recording} />
             </span>
             {live && (
               <span>
@@ -337,13 +489,14 @@ export default function TourViewerPage() {
               className="tour-stage__video"
               autoPlay
               playsInline
-              hidden={!stream || Boolean(ended)}
+              muted
+              hidden={!stream || Boolean(ended) || hostCamOff || weakVideo}
             />
             {ended ? (
               <div className="tour-stage__ended">
                 <p className="tour-stage__ended-title">집보기가 끝났어요</p>
                 <p className="tour-stage__ended-text">
-                  {endNotice(ended, tour.visitor.nickname, false)}
+                  {endNotice(ended, tour.host.nickname, false)}
                 </p>
                 <div className="rec-item__actions">
                   <Link to={detailPath ?? listPath} className="button button--secondary">
@@ -357,34 +510,47 @@ export default function TourViewerPage() {
             ) : (
               placeholder && <p className="tour-stage__placeholder">{placeholder}</p>
             )}
+            <VoiceTiles tiles={tiles} />
             {devFlags.debug && snapshot && (
               <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />
             )}
           </div>
+          {/* 소리가 있는 자동 재생이 막히면(주로 모바일) 소리를 끈 상태로 두고 [소리 켜기]로 켜게 한다. */}
+          {snapshot && !ended && (
+            <RemoteAudio streams={snapshot.remoteAudio} muted={muted} onBlocked={() => setMuted(true)} />
+          )}
 
           <div className="tour-stage__actions">
             <button
               type="button"
               className="tour-stage__button"
-              onClick={() => setMuted((value) => !value)}
-              disabled={!stream || Boolean(ended)}
+              onClick={() => {
+                // 소리 켜기는 누른 순간에 재생해야 막힌 소리가 풀린다.
+                if (muted) playAllRemoteAudio();
+                setMuted(!muted);
+              }}
+              disabled={!connection || Boolean(ended)}
               aria-pressed={muted}
             >
-              {muted ? '음소거 해제' : '음소거'}
+              {muted ? '소리 켜기' : '소리 끄기'}
+            </button>
+            <button
+              type="button"
+              className="tour-stage__button"
+              onClick={toggleMic}
+              disabled={!connection || disconnected || micBusy}
+              aria-pressed={micOn}
+            >
+              {micOn ? '마이크 끄기' : '마이크 켜기'}
             </button>
             <button
               type="button"
               className="tour-stage__button"
               onClick={enterFullscreen}
-              disabled={!stream || Boolean(ended)}
+              disabled={!stream || Boolean(ended) || hostCamOff}
             >
               전체 화면
             </button>
-            {recording && (
-              <button type="button" className="tour-stage__button" onClick={handleStopRecording}>
-                {recording.status === 'RECORDING' ? '녹화 멈추기' : '녹화 취소'}
-              </button>
-            )}
             <button type="button" className="tour-stage__button" onClick={handleLeave}>
               나가기
             </button>
@@ -413,45 +579,46 @@ export default function TourViewerPage() {
             </section>
           )}
 
-          {/* 시청자 → 방문자 요청 수단은 미결(PRD Q7)이고 백엔드 기능이 없어 시안대로 두되 비활성 */}
-          <section className="tour-card tour-card--memo">
-            <h2 className="tour-card__title">실시간 메모</h2>
-            <p className="tour-card__hint">준비 중인 기능이에요.</p>
-            <form className="tour-memo" onSubmit={(e) => e.preventDefault()}>
-              <input
-                className="tour-memo__input"
-                placeholder="메모를 입력하세요"
-                disabled
-                title="준비 중인 기능이에요."
-              />
-              <button type="submit" className="tour-memo__send" disabled aria-label="메모 보내기">
-                →
-              </button>
-            </form>
-          </section>
+          {/* 집보기 설계 B3: "실시간 메모" 칸을 그룹 대화와 같은 대화 칸으로 바꿈. 참여한 동안만 보낼 수 있다 */}
+          <TourChatCard
+            workspaceId={workspace.id}
+            meId={meId}
+            tour={tour}
+            canSend={entered && connection !== null && !ended && !disconnected}
+            ended={Boolean(ended)}
+          />
         </aside>
       </div>
 
+      {!entered && (
+        <JoinCheckDialog
+          hostNickname={tour.host.nickname}
+          onJoin={(track) => {
+            micRef.current = track;
+            setMic(track);
+            setEntered(true);
+          }}
+          onCancel={() => navigate(homePath)}
+        />
+      )}
+      {handoffRequest && !ended && !disconnected && (
+        <HandoffAcceptDialog
+          request={handoffRequest}
+          nickname={me?.nickname ?? ''}
+          onAccept={(device) => void acceptHandoff(device)}
+          onReject={rejectHandoff}
+          onExpire={expireHandoff}
+        />
+      )}
       {joinPrompt && (
         <RecordingConsentDialog
           recording={joinPrompt}
-          mode="join"
           busy={consentBusy}
           onAgree={() => {
             setConsentBusy(true);
             setJoinConsent(true);
           }}
           onRefuse={() => navigate(homePath)}
-        />
-      )}
-      {/* 녹화 요청을 받았거나, 동의 기록 없이 녹화 중인 방에 다시 연결된 경우(끊겼다가 같은 화면에서 재연결) */}
-      {!joinPrompt && connection && recording && myConsent !== 'AGREED' && (
-        <RecordingConsentDialog
-          recording={recording}
-          mode={recording.status === 'PENDING_CONSENT' ? 'request' : 'recording'}
-          busy={consentBusy}
-          onAgree={() => void answerRecording(true)}
-          onRefuse={() => void answerRecording(false)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
 import type { PeerRoute, TourEndState } from '../../lib/webrtc';
+import { parseInstant } from '../../lib/time';
 import type { RecordingEndReason, TourConnectionState, TourRecording } from '../../types';
 
 // 진행 시간 "03:05", 1시간이 넘으면 "1:02:03"
@@ -23,10 +24,11 @@ export function connectionLabel(state: TourConnectionState): string {
 }
 
 // 집보기가 끝난 이유 (SIG-05)
-export function endNotice(ended: TourEndState, visitorNickname: string, meIsVisitor: boolean): string {
+// 끝낸 사람은 그 시점의 호스트다 (TOUR-11). 종료 사유 이름의 VISITOR는 지금 호스트를 뜻한다.
+export function endNotice(ended: TourEndState, hostNickname: string, meIsHost: boolean): string {
   switch (ended) {
     case 'VISITOR_ENDED':
-      return meIsVisitor ? '집보기를 끝냈어요.' : `${visitorNickname} 님이 집보기를 끝냈어요.`;
+      return meIsHost ? '집보기를 끝냈어요.' : `${hostNickname} 님이 집보기를 끝냈어요.`;
     case 'VISITOR_TIMEOUT':
       return '호스트 연결이 3분 넘게 끊겨 집보기가 끝났어요.';
     case 'VISITOR_LEFT_WORKSPACE':
@@ -52,29 +54,19 @@ export function routeLabel(route: PeerRoute | null): string {
   }
 }
 
-// TOUR-07 진행 중인 녹화만 남긴다(끝났거나 취소된 녹화는 화면에서 지운다).
+// TOUR-07 진행 중인 녹화만 남긴다(끝난 녹화는 화면에서 지운다).
 export function activeRecording(recording: TourRecording | null | undefined): TourRecording | null {
-  return recording && (recording.status === 'PENDING_CONSENT' || recording.status === 'RECORDING')
-    ? recording
-    : null;
+  return recording?.status === 'RECORDING' ? recording : null;
 }
 
-// 녹화가 끝나거나 취소된 이유 (토스트·안내)
+// 녹화가 끝난 이유 (토스트·안내). 2026-12-06부터 녹화는 투어가 끝나거나 최대 크기에 닿을 때만 끝난다.
 export function recordingEndNotice(reason: RecordingEndReason | null): string {
-  switch (reason) {
-    case 'REFUSED':
-      return '녹화에 동의하지 않은 참여자가 있어 녹화하지 않았어요.';
-    case 'CONSENT_TIMEOUT':
-      return '1분 안에 모두 동의하지 않아 녹화하지 않았어요.';
-    case 'CONSENT_WITHDRAWN':
-      return '참여자가 동의를 철회해 녹화를 멈췄어요.';
-    case 'SIZE_LIMIT':
-      return '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요.';
-    case 'VISITOR_RECONNECTED':
-      return '호스트가 화면을 새로 열어 녹화를 멈췄어요.';
-    case 'TOUR_ENDED':
-    case 'STOPPED':
-    case null:
-      return '녹화를 멈췄어요.';
-  }
+  return reason === 'SIZE_LIMIT'
+    ? '녹화 영상이 최대 크기에 닿아 녹화를 멈췄어요. 집보기는 계속돼요.'
+    : '녹화를 멈췄어요.';
+}
+
+// TOUR-11 호스트 넘기기 요청이 무효가 되기까지 남은 초 (올림, 0 아래로 내려가지 않음). now는 서버 시각
+export function secondsLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.ceil((parseInstant(expiresAt) - now) / 1000));
 }

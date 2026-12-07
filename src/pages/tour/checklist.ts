@@ -62,7 +62,7 @@ const CONSENT: ChecklistItem = {
   kind: 'CONSENT',
   label: '촬영 동의',
   title: '들어가기 전 중개사·임대인에게 촬영 동의 받기',
-  ...only('녹화하지 않으면 영상은 저장되지 않아요.'),
+  ...only('집보기는 시작부터 끝날 때까지 녹화돼요.'),
   rule: true,
 };
 

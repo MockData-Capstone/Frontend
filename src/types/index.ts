@@ -289,6 +289,15 @@ export type TourEndReason =
 export type TourRole = 'VISITOR' | 'VIEWER';
 // 참여자가 보고하는 WebRTC 연결 상태 (SIG-04)
 export type TourConnectionState = 'CONNECTING' | 'CONNECTED' | 'DISCONNECTED';
+// 받는 기기 종류. 손가락으로 누르는 화면이면 MOBILE (SIG-07)
+export type TourDevice = 'PC' | 'MOBILE';
+// 시그널링 MEDIA_STATE — 참여자마다 마지막 캠·마이크 상태 (Backend SignalingSocketHandler.MediaState, SIG-07)
+export interface TourMediaState {
+  userId: number;
+  camera: boolean;
+  mic: boolean;
+  device: TourDevice;
+}
 
 export interface TourParticipant {
   userId: number;
@@ -296,6 +305,30 @@ export interface TourParticipant {
   role: TourRole;
   connectionState: TourConnectionState;
   joinedAt: string;
+}
+
+// 회원 ID와 그때의 닉네임 — TourResponse.Visitor. 시작한 멤버, 지금 호스트에 쓴다.
+export interface TourMember {
+  userId: number;
+  nickname: string;
+}
+
+// TOUR-11 대기 중인 호스트 넘기기 요청 — HostHandoffResponse. 요청 API 응답이자
+// 시그널링 HOST_HANDOFF_REQUESTED(대상에게)·HOST_HANDOFF_REJECTED(요청한 호스트에게)의 data다.
+export interface TourHostHandoff {
+  tourId: number;
+  from: TourMember;
+  target: TourMember;
+  // 이 시각까지 수락하지 않으면 무효다 (요청 뒤 60초)
+  expiresAt: string;
+}
+
+// TOUR-11 시그널링 HOST_CHANGED의 data — 호스트가 바뀌었다 (참여자 모두에게)
+export interface TourHostChange {
+  tourId: number;
+  previousHostUserId: number;
+  hostUserId: number;
+  hostNickname: string;
 }
 
 // TOUR-03 — TourResponse. Workspace 소켓 TOUR_STARTED의 data도 같다.
@@ -313,22 +346,30 @@ export interface Tour {
   // 후보지 없이 시작한 투어는 null
   candidate: TourCandidate | null;
   status: TourStatus;
-  visitor: { userId: number; nickname: string };
-  // false면 "방문자 연결 끊김"을 표시한다
+  // 시작한 멤버. 호스트를 넘겨도 바뀌지 않는다 (TOUR-11)
+  visitor: TourMember;
+  // hostConnected와 같다. 호스트 넘기기 전 서버와 맞추려고 남긴다
   visitorConnected: boolean;
-  // 지금 참여 중인 사람 (방문자 포함)
+  // 지금 호스트(송출·녹화). 시작할 때는 visitor와 같고, 넘기면 넘겨받은 참여자다 (TOUR-11)
+  host: TourMember;
+  // false면 "호스트 연결 끊김"을 표시한다
+  hostConnected: boolean;
+  // 지금 참여 중인 사람 (호스트 포함)
   participants: TourParticipant[];
   participantCount: number;
   maxParticipants: number;
   startedAt: string;
   endedAt: string | null;
   endReason: TourEndReason | null;
-  // 동의를 받는 중이거나 녹화 중인 녹화 (TOUR-07). 없으면 null
+  // 녹화 중인 녹화 (TOUR-07). 투어를 시작하면 서버가 만든다. 없으면 null
   recording: TourRecording | null;
+  // 저장 공간(녹화 합계 상한)이 모자라 녹화 없이 진행 중인 투어 (TOUR-07)
+  recordingSkipped: boolean;
 }
 
 // TOUR-07~09 투어 녹화 — RecordingResponse. 시그널링 소켓 RECORDING_UPDATED의 data도 같다.
-// PENDING_CONSENT: 참여자 동의를 받는 중 / RECORDING: 모두 동의해 녹화 중 / COMPLETED: 다시 볼 수 있음 / CANCELLED: 녹화 안 함
+// RECORDING: 녹화 중 / COMPLETED: 다시 볼 수 있음.
+// PENDING_CONSENT(동의를 받는 중)·CANCELLED(녹화 안 함)와 STOPPED 등 종료 사유는 2026-12-06 전에 만든 녹화에만 있다.
 export type RecordingStatus = 'PENDING_CONSENT' | 'RECORDING' | 'COMPLETED' | 'CANCELLED';
 export type RecordingEndReason =
   | 'STOPPED'
@@ -344,13 +385,17 @@ export interface TourRecording {
   recordingId: number;
   tourId: number;
   workspaceId: number;
+  // 녹화한 집보기에서 본 후보지. 후보지 없이 시작했으면 null (집보기 설계 A7)
+  candidate?: TourCandidate | null;
   status: RecordingStatus;
-  // 녹화하는 방문자 (방문자 기기의 카메라·마이크만 녹화한다)
+  // 투어를 시작한 사람 (첫 구간 녹화자)
   recorder: { userId: number; nickname: string };
   // 동의 팝업에 그대로 보여 주는 목적·보관 기간
   purpose: string;
   retentionDays: number;
-  mimeType: string;
+  // 첫 구간의 녹화 형식. 첫 구간을 열기 전에는 null
+  mimeType: string | null;
+  // 모든 구간의 합
   chunkCount: number;
   sizeBytes: number;
   requestedAt: string;
@@ -360,6 +405,38 @@ export interface TourRecording {
   // 이 시각이 지나면 영상과 동의 기록이 자동으로 지워진다
   expiresAt: string;
   consents: { userId: number; nickname: string; decision: ConsentDecision; respondedAt: string | null }[];
+  // 구간 목록 (번호 순). 디스크에 저장한 옛 녹화는 0번 구간 하나다
+  segments: RecordingSegment[];
+}
+
+// TOUR-07 녹화 구간. 송출 기기가 녹화를 새로 시작할 때마다(화면 새로 열기, 카메라 전환, 업로드 실패) 생기는 영상 파일 하나
+export interface RecordingSegment {
+  segmentNo: number;
+  recorder: { userId: number; nickname: string };
+  mimeType: string;
+  chunkCount: number;
+  sizeBytes: number;
+  startedAt: string;
+  // 다음 구간이 열리거나 녹화가 끝난 시각. 열려 있으면 null
+  endedAt: string | null;
+}
+
+// TOUR-08 다시보기 대화 (집보기 설계 D8). 녹화한 집보기에서 보낸 메시지 1개.
+// offsetMs는 녹화 시작부터 보낸 시각까지(음수면 녹화 전)이고 구간 사이 빈틈도 들어 있다.
+export interface RecordingMessage {
+  messageId: number;
+  // 작성자가 탈퇴했으면 sender·content가 null이고 deleted가 true다
+  sender: MemberProfile | null;
+  content: string | null;
+  deleted: boolean;
+  createdAt: string;
+  offsetMs: number;
+}
+
+// TOUR-08 재생 티켓. <video>는 인증 헤더를 보낼 수 없어 영상 주소에 ?ticket=으로 붙인다
+export interface RecordingTicket {
+  ticket: string;
+  expiresAt: string;
 }
 
 // TOUR-02 보조 — STUN·TURN 서버. TURN 자격증명은 expiresAt까지만 쓸 수 있다.

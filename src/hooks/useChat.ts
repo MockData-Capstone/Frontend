@@ -49,7 +49,8 @@ function newClientMessageId(): string {
 // CHAT-01·02 그룹 대화. 기록은 HTTP로 불러오고, 보내기·받기는 그룹 연결(Workspace 소켓)을 쓴다.
 // - 처음엔 최신 50개, 위로 올리면 그 이전 50개씩(before 커서) 불러온다.
 // - 다시 연결되면 마지막 메시지 뒤로 놓친 것을 받고(after 커서), 확인 못 받은 메시지는 같은 ID로 다시 보낸다.
-export function useChat(workspaceId: number, meId: number | null): Chat {
+// - tourId를 주면 집보기 화면에서 보낸 메시지(집보기 대화)로 보낸다. 서버는 그 집보기 참여자인지 확인한다.
+export function useChat(workspaceId: number, meId: number | null, tourId: number | null = null): Chat {
   const { send: sendMessage } = useWorkspaceSocket();
   const [status, setStatus] = useState<Chat['status']>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +114,8 @@ export function useChat(workspaceId: number, meId: number | null): Chat {
   const transmit = useCallback(
     (clientMessageId: string, content: string) => {
       settle(clientMessageId);
-      const sent = sendMessage({ type: 'CHAT_SEND', data: { clientMessageId, content } });
+      const data = tourId === null ? { clientMessageId, content } : { clientMessageId, content, tourId };
+      const sent = sendMessage({ type: 'CHAT_SEND', data });
       timers.current.set(
         clientMessageId,
         setTimeout(
@@ -122,7 +124,7 @@ export function useChat(workspaceId: number, meId: number | null): Chat {
         ),
       );
     },
-    [sendMessage, settle, fail],
+    [sendMessage, settle, fail, tourId],
   );
 
   const send = useCallback(

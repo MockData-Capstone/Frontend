@@ -15,7 +15,8 @@ import '../Conditions.css';
 import './Tour.css';
 
 // TOUR-10 집보기 준비 (미니게임 대신). 볼 후보지를 고르고 현장에서 확인할 것을 본 뒤, 현장에 가는 멤버가 호스트로 시작한다.
-// 시작하면 송출 화면(24)으로 가서 카메라 권한을 받은 뒤 시작 API를 부른다. 진행 중인 집보기가 있으면 시작할 수 없다.
+// 시작하면 송출 화면(24)으로 가서 카메라 권한을 받고, 시작 전 확인 창(C2)에서 캠·마이크와 녹화 안내를 본 뒤 시작 API를 부른다.
+// 진행 중인 집보기가 있으면 시작할 수 없다.
 export default function TourReady() {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
@@ -165,7 +166,7 @@ function TourReadyGuide() {
         <li>다른 멤버는 알림을 받고 영상과 확인 목록을 함께 봐요.</li>
         <li>끝나면 본 후보지 상세로 돌아와요.</li>
       </ol>
-      <p className="tour-ready__info">혼자여도 시작할 수 있어요. 녹화는 참여자 모두가 동의할 때만 돼요.</p>
+      <p className="tour-ready__info">혼자여도 시작할 수 있어요. 집보기는 시작부터 끝까지 녹화돼요.</p>
     </aside>
   );
 }
