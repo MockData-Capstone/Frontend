@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import PolicyFooter from '../components/PolicyFooter';
 import { useAuth } from '../app/providers/useAuth';
-import { login, getErrorCode, getFieldErrors, type FieldError } from '../lib/authApi';
+import { login, getErrorCode, getFieldErrors, loginErrorMessage, type FieldError } from '../lib/authApi';
 import { beginOAuth } from '../lib/oauth';
 import './Auth.css';
 
@@ -40,12 +40,10 @@ export default function Login() {
       signIn(tokens);
       navigate('/');
     } catch (err) {
-      const code = getErrorCode(err);
-      if (code === 'INVALID_INPUT') {
+      if (getErrorCode(err) === 'INVALID_INPUT') {
         setFieldErrors(getFieldErrors(err));
       } else {
-        // AUTH-03 예외 규칙: 어느 쪽이 틀렸는지 밝히지 않는다.
-        setError('이메일 또는 비밀번호가 올바르지 않습니다.');
+        setError(loginErrorMessage(err));
       }
     } finally {
       setIsSubmitting(false);
