@@ -38,8 +38,6 @@ export default function ProfileMenu() {
     };
   }, [open]);
 
-  if (!me) return null;
-
   async function handleSignOut() {
     setSigningOut(true);
     // 흐름도 07 "프로필 메뉴 → 로그아웃 → 공개 지도": 로그인이 필요한 화면에서 먼저 나와야
@@ -64,7 +62,8 @@ export default function ProfileMenu() {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <Avatar nickname={me.nickname} profileImageUrl={me.profileImageUrl} />
+        {/* 내 정보를 못 받아도 메뉴(로그아웃)는 남긴다 */}
+        <Avatar nickname={me?.nickname ?? '나'} profileImageUrl={me?.profileImageUrl ?? null} />
       </button>
       {open && (
         <div className="profile-menu__panel" role="menu" aria-label="내 계정">

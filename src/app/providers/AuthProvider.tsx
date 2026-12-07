@@ -11,6 +11,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => getTokens()?.accessToken ?? null,
   );
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [meFailed, setMeFailed] = useState(false);
+  const [meAttempt, setMeAttempt] = useState(0);
   const [sessionStatus, setSessionStatus] = useState<'loading' | 'ready' | 'error'>(
     () => getTokens() ? 'ready' : 'loading',
   );
@@ -22,7 +24,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       subscribeTokens((tokens) => {
         setAccessTokenState(tokens?.accessToken ?? null);
-        if (!tokens) setMe(null);
+        if (!tokens) {
+          setMe(null);
+          setMeFailed(false);
+        }
       }),
     [],
   );
@@ -48,14 +53,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     getMe()
       .then((data) => {
-        if (!cancelled) setMe(data);
+        if (cancelled) return;
+        setMe(data);
+        setMeFailed(false);
       })
-      // 실패해도 헤더 아바타만 안 보일 뿐이라 이전 값을 그대로 둔다.
-      .catch(() => {});
+      // 이미 받은 값이 있으면 그대로 두고, 없을 때만 화면이 실패로 알린다.
+      .catch(() => {
+        if (!cancelled) setMeFailed(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [accessToken]);
+  }, [accessToken, meAttempt]);
+
+  const reloadMe = useCallback(() => {
+    setMeFailed(false);
+    setMeAttempt((attempt) => attempt + 1);
+  }, []);
 
   const signIn = useCallback((tokens: AuthTokens) => {
     setTokens(tokens);
@@ -67,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateMe = useCallback((next: MeResponse) => setMe(next), []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ accessToken, me, signIn, signOut, updateMe }),
-    [accessToken, me, signIn, signOut, updateMe],
+    () => ({ accessToken, me, meFailed, reloadMe, signIn, signOut, updateMe }),
+    [accessToken, me, meFailed, reloadMe, signIn, signOut, updateMe],
   );
 
   return (

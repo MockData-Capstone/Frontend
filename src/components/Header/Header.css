@@ -26,6 +26,14 @@
   min-width: 0;
 }
 
+/* 펼친 검색창은 남는 폭만 쓴다. 원래 폭(340px)을 지키려고 로고나 오른쪽 메뉴를 밀지 않게 한다 */
+@media (min-width: 641px) {
+  .site-header__search:has(.header-search.is-open) {
+    min-width: 120px;
+    contain: inline-size;
+  }
+}
+
 .site-header__search:empty {
   display: none;
 }

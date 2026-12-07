@@ -55,9 +55,12 @@ export async function getMe(): Promise<MeResponse> {
   return data;
 }
 
+const LOGIN_TIMEOUT_MS = 10_000;
+
 // AUTH-03 로그인 — POST /api/auth/login
 export async function login(payload: LoginRequest): Promise<AuthResponse> {
-  const { data } = await api.post<AuthResponse>('/api/auth/login', payload);
+  // 서버가 답을 주지 않아도 버튼이 '로그인 중'에 멈추지 않게 로그인에만 제한 시간을 둔다.
+  const { data } = await api.post<AuthResponse>('/api/auth/login', payload, { timeout: LOGIN_TIMEOUT_MS });
   return data;
 }
 
@@ -144,6 +147,17 @@ export function getErrorMessage(err: unknown, fallback: string): string {
 export interface FieldError {
   field: string;
   message: string;
+}
+
+// 로그인 실패 안내 (AUTH-03). 비밀번호 문제일 때만 그렇게 말한다 — 어느 쪽이 틀렸는지는 밝히지 않는다.
+// 입력 형식 오류(INVALID_INPUT)는 화면이 칸별로 따로 보여 준다.
+export function loginErrorMessage(err: unknown): string {
+  if (getErrorCode(err) === 'INVALID_CREDENTIALS') return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  // 응답 자체가 없다: 인터넷 끊김, 서버 꺼짐, 제한 시간 초과
+  if (!(err as { response?: unknown } | null)?.response) {
+    return '서버에 연결할 수 없어요. 인터넷 연결을 확인한 뒤 다시 시도해주세요.';
+  }
+  return '지금은 로그인할 수 없어요. 잠시 후 다시 시도해주세요.';
 }
 
 // code가 INVALID_INPUT일 때만 내려오는 필드별 검증 에러. 그 외엔 빈 배열.

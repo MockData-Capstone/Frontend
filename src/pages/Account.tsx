@@ -4,6 +4,7 @@ import { useAuth } from '../app/providers/useAuth';
 import Avatar from '../components/Avatar';
 import Dialog from '../components/Dialog';
 import Header from '../components/Header';
+import LoadState from '../components/LoadState';
 import NicknameHint from '../components/NicknameHint';
 import ProfileCropDialog from '../components/ProfileCropDialog';
 import { useToast } from '../components/Toast/useToast';
@@ -21,18 +22,33 @@ import {
   updateProfileImage,
   withdraw,
 } from '../lib/userApi';
+import type { MeResponse } from '../types';
 import './Account.css';
 
 // 12 내 정보 · 탈퇴 (UI v0.4.3, AUTH-04·05·06·08)
 // 2026-12-06 Figma 개선안: PC에서 프로필 | 계정 정보(연동, 이메일, 비밀번호 변경 팝업, 로그아웃) 두 열,
 // 아래에 약관 및 정책 한 줄, 맨 아래 회원 탈퇴. 900px 이하에서는 한 열로 쌓는다.
 export default function Account() {
-  const { me, updateMe, signOut } = useAuth();
+  const { me, meFailed, reloadMe } = useAuth();
+  if (!me) {
+    return (
+      <div className="page account-page">
+        <Header />
+        <LoadState status={meFailed ? 'error' : 'loading'} onRetry={reloadMe} />
+      </div>
+    );
+  }
+  // 입력칸 초기값(닉네임)이 받은 정보로 정해지도록, 본문은 내 정보가 온 뒤에 그린다
+  return <AccountContent key={me.id} me={me} />;
+}
+
+function AccountContent({ me }: { me: MeResponse }) {
+  const { updateMe, signOut } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [nickname, setNickname] = useState(me?.nickname ?? '');
+  const [nickname, setNickname] = useState(me.nickname);
   const [savingProfile, setSavingProfile] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -46,10 +62,8 @@ export default function Account() {
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   const trimmed = nickname.trim();
-  const nicknameChanged = !!me && trimmed !== me.nickname;
+  const nicknameChanged = trimmed !== me.nickname;
   const availability = useNicknameAvailability(nicknameChanged ? nickname : '');
-
-  if (!me) return null;
 
   const saveProfile = async (event: FormEvent) => {
     event.preventDefault();
@@ -298,7 +312,7 @@ export default function Account() {
           <ul>
             <li>내가 보낸 대화: 내용이 지워지고 '탈퇴한 사용자의 메시지'로 표시돼요</li>
             <li>내가 추가한 후보지: 추가한 사람 표시 없이 남아요</li>
-            <li>미니게임·집보기 기록과 조건을 마지막으로 고친 사람의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
+            <li>집보기 기록과 조건을 마지막으로 고친 사람의 닉네임: 그룹이 삭제될 때 함께 지워져요</li>
           </ul>
           <label className="withdraw-info__check">
             <input
