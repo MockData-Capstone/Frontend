@@ -39,7 +39,8 @@ export default function Header({ tab = 'explore', search }: { tab?: 'explore' | 
           {search && <div className="site-header__search">{search}</div>}
         </div>
 
-        <Link to="/" className="site-header__logo">
+        {/* 로그인했으면 로고는 마지막으로 있던 그룹으로 보낸다 (메인이 state를 보고 그룹으로 넘긴다) */}
+        <Link to="/" state={accessToken ? { toRecentGroup: true } : undefined} className="site-header__logo">
           <HomeIcon />
           <span>zipfit</span>
         </Link>
