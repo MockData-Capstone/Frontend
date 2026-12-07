@@ -53,8 +53,8 @@ function vehicleItem(vehicle: VehicleInfo | null): ChecklistItem {
   // 팀 사진 VLM 판정이어도 주차 차량은 시점마다 달라 항목은 남긴다. VLM 단계는 로드뷰 결과와 무관하다.
   const stage = vehicle ? vehicleVerdict(vehicle, 'unavailable').stage : 'NONE';
   if (stage === 'VLM') return { ...item, ...only('VLM 확인') };
-  if (stage === 'PARCEL') {
-    const compact = '토지 정보 기준 · 주정차·볼라드·계단 미반영';
+  if (stage === 'AERIAL' || stage === 'PARCEL') {
+    const compact = `${stage === 'AERIAL' ? 'VLM 추정' : '토지 정보 기준'} · 주정차·볼라드·계단 미반영`;
     return { ...item, basis: [vehicle?.reason ?? compact], compactBasis: compact };
   }
   const width = vehicle?.widthMeters ?? null;

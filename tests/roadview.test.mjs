@@ -49,6 +49,14 @@ test('a verdict from land records (road side + floors) is labelled as land-recor
   assert.equal(rv.vehicleVerdictSummary(verdict, 'found'), '차량 진입 불가 · 토지 정보 기준');
 });
 
+test('an aerial-photo VLM verdict is labelled as an estimate, not as a team-photo check', () => {
+  const aerial = { access: 'POSSIBLE', reason: 'VLM이 항공사진과 토지 자료(도로접면 소로한면, 지상 2층)를 보고 판정했어요.', source: '항공사진 VLM·토지 정보', estimated: true, widthMeters: null };
+  const verdict = rv.vehicleVerdict(aerial, 'none');
+  assert.equal(verdict.stage, 'AERIAL');
+  assert.equal(rv.vehicleVerdictSummary(verdict, 'none'), '차량 진입 가능 · VLM 추정 (항공사진·토지 정보)');
+  assert.equal(rv.vehicleVerdict({ ...aerial, source: '팀 촬영 이미지 VLM' }, 'none').stage, 'VLM');
+});
+
 test('card summary names the basis and shows checking while roadview loads', () => {
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'found'), 'found'), '차량 진입 가능 · 로드뷰 기준');
   assert.equal(rv.vehicleVerdictSummary(rv.vehicleVerdict(unknown, 'none'), 'none'), '차량 진입 불가 · 로드뷰 기준');
