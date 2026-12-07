@@ -30,13 +30,6 @@
   }
 }
 
-/* 좁은 창에서 장소 검색을 펼친 동안은 [내 그룹]·[내 정보] 자리를 검색창에 내준다 (프로필 메뉴에서 갈 수 있다) */
-@media (min-width: 641px) and (max-width: 700px) {
-  .site-header:has(.header-search.is-open) .workspace-header__links {
-    display: none;
-  }
-}
-
 /* 휴대폰 폭: 탭·검색·로고·알림·프로필이 겹치지 않게 간격을 줄인다 */
 @media (max-width: 480px) {
   .site-header:has(> .workspace-header__meta) {
