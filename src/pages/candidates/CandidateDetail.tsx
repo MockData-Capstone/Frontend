@@ -347,7 +347,9 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
                     ? '큰길에서 가장 좁은 곳'
                     : verdict.stage === 'PARCEL'
                       ? '토지 정보로 판정해 폭은 계산하지 않음'
-                      : '건물 자료 밖이라 계산 못 함'}
+                      : verdict.stage === 'AERIAL'
+                        ? 'VLM이 판정해 폭은 계산하지 않음'
+                        : '건물 자료 밖이라 계산 못 함'}
                 </p>
               </div>
             </div>
