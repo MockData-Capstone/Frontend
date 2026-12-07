@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const base = 'http://127.0.0.1:8081';
-if (process.env.ZIPFIT_TEST_ALLOW_WRITES !== 'isolated-h2') throw new Error('Set ZIPFIT_TEST_ALLOW_WRITES=isolated-h2 after starting the disposable H2 server. Never use the Neon server.');
+if (process.env.ZIPFIT_TEST_ALLOW_WRITES !== 'isolated-h2') throw new Error('Set ZIPFIT_TEST_ALLOW_WRITES=isolated-h2 after starting the disposable H2 server. Never use a server connected to the production RDS or the local zipfit database.');
 process.env.VITE_API_BASE_URL = base;
 globalThis.window = { location: { origin: 'http://127.0.0.1:5175', pathname: '/', href: '/' } };
 const receivedMail = [];
