@@ -102,6 +102,17 @@ test('chat time shows only the time today and adds the date on other days', () =
   assert.equal(time.formatChatTime('invalid', now), '');
 });
 
+test('chat day dividers use the local date and bubbles show only the clock', () => {
+  // UTC 15:30은 한국 시간으로 다음 날 0시 30분
+  assert.equal(time.formatChatDay('2026-11-30T15:30:00Z'), '2026년 12월 1일');
+  assert.equal(time.formatChatDay('2026-11-30T12:02:00Z'), '2026년 11월 30일');
+  assert.notEqual(time.chatDayKey('2026-11-30T14:59:00Z'), time.chatDayKey('2026-11-30T15:00:00Z'));
+  assert.equal(time.chatDayKey('2026-11-30T00:00:00Z'), time.chatDayKey('2026-11-30T14:59:00Z'));
+  assert.equal(time.chatDayKey('invalid'), null);
+  assert.equal(time.formatChatClock('2026-11-30T12:02:00.123456Z'), '오후 9:02');
+  assert.equal(time.formatChatDay('invalid'), '');
+});
+
 test('candidates are numbered 1, 2, 3 and unsaved AI picks continue after them', async () => {
   const { badgeNumber, recommendationNumbers, toMarkers } = await server.ssrLoadModule('/src/pages/candidates/format.ts');
   const candidates = [
