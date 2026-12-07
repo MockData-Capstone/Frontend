@@ -636,7 +636,13 @@
 
   .search-layout__main {
     order: -1;
-    grid-template-rows: auto 45svh;
+    grid-template-rows: auto auto;
+  }
+
+  /* 저장한 후보지 카드가 지도 아래에 붙으므로 지도만 45svh로 두고 카드 높이만큼 늘어나게 한다
+     (지도 칸 높이를 고정하면 카드가 아래 대화 패널을 덮는다) */
+  .search-layout__map .map-view {
+    height: 45svh;
   }
 
   .search-candidates {
