@@ -117,6 +117,12 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // 영상 재생 티켓 만료는 로그인 세션 만료와 별개다. 플레이어가 복구를 처리한다.
+    if (code === 'RECORDING_TICKET_INVALID' &&
+        /^\/api\/recordings\/\d+\/segments\/\d+\/video$/.test(original.url ?? '')) {
+      return Promise.reject(error);
+    }
+
     const isExpired = code === 'AUTH_TOKEN_EXPIRED';
 
     if (isExpired && tokens && !original._retried) {

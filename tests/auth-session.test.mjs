@@ -145,6 +145,16 @@ test('a public login rejection remains available to the login form', async () =>
   assert.equal(window.location.href, '/workspaces');
 });
 
+test('an invalid recording ticket leaves the login session active', async () => {
+  session.setTokens({ accessToken: 'active' });
+  session.api.defaults.adapter = async (config) => {
+    throw unauthorized(config, 'RECORDING_TICKET_INVALID');
+  };
+  await assert.rejects(session.api.get('/api/recordings/2/segments/0/video'));
+  assert.equal(session.getTokens()?.accessToken, 'active');
+  assert.equal(window.location.href, '/workspaces');
+});
+
 test('a stale refresh response cannot overwrite a newer login', async () => {
   const gate = deferred();
   axios.defaults.adapter = async (config) => {
