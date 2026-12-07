@@ -51,3 +51,24 @@
     display: none;
   }
 }
+
+/* 휴대폰 폭: 탭·검색·로고·알림·프로필이 겹치지 않게 멤버 수를 빼고 간격을 줄인다 (멤버 수는 그룹 설정에서 본다) */
+@media (max-width: 480px) {
+  .site-header:has(> .workspace-header__meta) {
+    gap: 8px;
+  }
+
+  .workspace-header__count {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .site-header:has(> .workspace-header__meta) {
+    padding: 0 12px;
+  }
+
+  .site-header:has(> .workspace-header__meta) :is(.site-header__start, .site-header__nav) {
+    gap: 10px;
+  }
+}
