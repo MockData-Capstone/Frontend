@@ -36,8 +36,7 @@
   margin-bottom: 18px;
 }
 
-.account-card__photo .button,
-.account-policy__link {
+.account-card__photo .button {
   white-space: nowrap;
 }
 
@@ -149,12 +148,13 @@
   margin: 0;
 }
 
-/* 약관 및 정책: 제목·버전 + 두 버튼 한 줄 */
+/* 약관 및 정책: 왼쪽 제목·버전, 오른쪽 끝에 글자 링크 두 개 */
 .account-policy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
+  justify-content: space-between;
+  gap: 12px 24px;
   padding-top: 18px;
   padding-bottom: 18px;
   margin-bottom: 18px;
@@ -168,6 +168,36 @@
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--text);
+}
+
+.account-policy__links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 폭은 글자 길이만큼, 누르는 높이는 44px */
+.account-policy__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+
+.account-policy__link:hover {
+  background: var(--bg-muted);
+}
+
+.account-policy__divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
 }
 
 /* 회원 탈퇴: 카드 없이 구분선 아래, 버튼은 오른쪽 */
@@ -200,19 +230,22 @@
   .account-page__grid {
     grid-template-columns: 1fr;
   }
-
-  .account-policy {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .account-policy__head {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 560px) {
+  /* 휴대폰: 제목 아래 왼쪽에 한 줄. 링크 안쪽 여백만큼 당겨 글자를 제목과 맞춘다 */
   .account-policy {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .account-policy__links {
+    gap: 4px;
+    margin-left: -8px;
+  }
+
+  .account-policy__link {
+    padding: 0 8px;
   }
 
   .account-withdraw {

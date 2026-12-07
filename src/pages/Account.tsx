@@ -163,7 +163,7 @@ function AccountContent({ me }: { me: MeResponse }) {
       <Header />
       <main className="account-page__main">
         <div className="page-head account-page__head">
-          <h1 className="page-head__title">내 정보</h1>
+          <h1 className="page-head__title">마이페이지</h1>
           <p className="page-head__desc">프로필과 계정 정보를 확인하고 관리하세요.</p>
         </div>
 
@@ -240,12 +240,15 @@ function AccountContent({ me }: { me: MeResponse }) {
               버전 {POLICY_INFO.version} · 시행일 {POLICY_INFO.effectiveDate}
             </p>
           </div>
-          <Link to={POLICY_DOCS.terms.path} className="button button--outline account-policy__link">
-            {POLICY_DOCS.terms.title}
-          </Link>
-          <Link to={POLICY_DOCS.privacy.path} className="button button--outline account-policy__link">
-            {POLICY_DOCS.privacy.title}
-          </Link>
+          <div className="account-policy__links">
+            <Link to={POLICY_DOCS.terms.path} className="account-policy__link">
+              {POLICY_DOCS.terms.title}
+            </Link>
+            <span className="account-policy__divider" aria-hidden="true" />
+            <Link to={POLICY_DOCS.privacy.path} className="account-policy__link">
+              {POLICY_DOCS.privacy.title}
+            </Link>
+          </div>
         </section>
 
         <section className="account-withdraw" aria-labelledby="withdraw-title">

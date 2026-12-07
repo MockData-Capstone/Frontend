@@ -5,7 +5,7 @@ import Avatar from '../Avatar';
 import { useToast } from '../Toast/useToast';
 import './ProfileMenu.css';
 
-// 07-01 프로필 메뉴: 상단 오른쪽 내 아이콘 → [내 정보] / [로그아웃] (UI v0.4.3, AUTH-04)
+// 07-01 프로필 메뉴: 상단 오른쪽 내 아이콘 → [마이페이지] / [로그아웃] (AUTH-04)
 export default function ProfileMenu() {
   const { me, signOut } = useAuth();
   const { showToast } = useToast();
@@ -67,14 +67,10 @@ export default function ProfileMenu() {
       </button>
       {open && (
         <div className="profile-menu__panel" role="menu" aria-label="내 계정">
-          <p className="profile-menu__title">내 계정</p>
-          {/* 좁은 화면의 그룹 상단바는 [내 그룹]·[내 정보] 글자를 숨기므로 메뉴에서도 갈 수 있게 둔다 */}
-          <button type="button" role="menuitem" className="profile-menu__item" onClick={() => navigate('/workspaces')}>
-            내 그룹
-          </button>
           <button type="button" role="menuitem" className="profile-menu__item" onClick={() => navigate('/account')}>
-            내 정보
+            마이페이지
           </button>
+          <div className="profile-menu__divider" role="separator" />
           <button
             type="button"
             role="menuitem"
