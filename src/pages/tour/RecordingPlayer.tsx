@@ -1,4 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type RefObject, type SyntheticEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+  type SyntheticEvent,
+} from 'react';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { checkSegmentVideo, issueRecordingTicket, recordingSegmentVideoUrl } from '../../lib/recordingApi';
 import type { RecordingTicket, TourRecording } from '../../types';
@@ -12,6 +22,12 @@ const MAX_RECOVERIES = 2;
 
 type Slot = 0 | 1;
 type Status = 'loading' | 'ready' | 'missing' | 'failed';
+
+// 밖에서 재생 위치를 옮기는 손잡이 (다시보기 대화 줄을 누르면 그 시각으로 간다, 집보기 설계 D8)
+export interface RecordingPlayerControls {
+  // 재생 막대 위치(초)로 가서 재생한다
+  seek: (position: number) => void;
+}
 
 // 영상을 불러온 뒤 갈 위치(구간 안 초)와 재생 여부
 interface Pending {
@@ -31,7 +47,16 @@ function applyPending(video: HTMLVideoElement, pendingRef: RefObject<Pending | n
 // TOUR-08 녹화 구간을 이어 재생한다(집보기 설계 0.6절 19번). 구간마다 별도 webm 파일이라 영상 요소 2개를 번갈아 쓴다.
 // 하나가 지금 구간을 재생하는 동안 다른 하나가 다음 구간을 미리 받아 두고, 지금 구간이 끝나면 바로 넘어간다.
 // 재생 막대는 녹화 전체 길이(구간 사이 빈틈 제외)다. 영상 주소에는 재생 티켓을 붙이고, 만료되면 새로 받아 같은 자리에서 잇는다.
-export default function RecordingPlayer({ recording }: { recording: TourRecording }) {
+// controls로 밖에서 위치를 옮기고, onPosition으로 지금 재생 막대 위치(초)를 알린다.
+export default function RecordingPlayer({
+  recording,
+  controls,
+  onPosition,
+}: {
+  recording: TourRecording;
+  controls?: Ref<RecordingPlayerControls>;
+  onPosition?: (position: number) => void;
+}) {
   const { recordingId } = recording;
   const timeline = useMemo(() => buildTimeline(recording.segments), [recording.segments]);
   const { parts, total } = timeline;
@@ -96,16 +121,20 @@ export default function RecordingPlayer({ recording }: { recording: TourRecordin
   }, []);
 
   // 재생 막대를 놓을 때(change) 그 자리로 간다. 끄는 동안(input)은 막대만 움직인다.
-  const seekTo = (target: number) => {
+  // playNow면 멈춰 있어도 그 자리부터 재생한다 (다시보기 대화 줄을 눌렀을 때).
+  const seekTo = (target: number, playNow = false) => {
     draggingRef.current = false;
     if (parts.length === 0) return;
     const { index: next, offset } = locate(timeline, target);
     const current = videoOf(active);
-    const play = playing || Boolean(pendingRef.current?.play);
+    const play = playNow || playing || Boolean(pendingRef.current?.play);
     setPosition(positionOf(timeline, next, offset));
     if (next === index) {
-      if (pendingRef.current) pendingRef.current = { ...pendingRef.current, offset };
-      if (current) current.currentTime = offset;
+      if (pendingRef.current) pendingRef.current = { ...pendingRef.current, offset, play };
+      if (current) {
+        current.currentTime = offset;
+        if (playNow && current.paused && !pendingRef.current) void current.play().catch(() => {});
+      }
       return;
     }
     current?.pause();
@@ -118,6 +147,11 @@ export default function RecordingPlayer({ recording }: { recording: TourRecordin
   useEffect(() => {
     seekToRef.current = seekTo;
   });
+  useImperativeHandle(controls, () => ({ seek: (target) => seekToRef.current(target, true) }), []);
+  const reportPosition = useEffectEvent((value: number) => onPosition?.(value));
+  useEffect(() => {
+    reportPosition(position);
+  }, [position]);
   useEffect(() => {
     const input = seekRef.current;
     if (!input) return;

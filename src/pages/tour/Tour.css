@@ -139,7 +139,7 @@
   cursor: not-allowed;
 }
 
-/* 오른쪽 참여자·메모 */
+/* 오른쪽 참여자·확인 목록·대화 */
 .tour__side {
   display: flex;
   flex-direction: column;
@@ -151,11 +151,6 @@
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
-}
-
-.tour-card--memo {
-  padding: 20px 16px 16px;
-  background: var(--info-bg);
 }
 
 .tour-card__title {
@@ -171,33 +166,32 @@
   color: var(--text);
 }
 
-.tour-memo {
+/* 시청 화면 대화 칸 (집보기 설계 B3). 그룹 대화 목록·입력창을 그대로 쓰고 높이만 정한다 */
+.tour-card--chat {
   display: flex;
-  align-items: center;
-  background: var(--bg);
-  border-radius: 4px;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
 }
 
-.tour-memo__input {
-  flex: 1;
-  min-width: 0;
-  padding: 11px 12px;
-  font: inherit;
-  font-size: 13px;
-  background: transparent;
-  border: none;
+.tour-chat__head {
+  padding: 16px 16px 4px;
 }
 
-.tour-memo__input:disabled {
-  cursor: not-allowed;
+.tour-chat__head .tour-card__hint {
+  margin-bottom: 8px;
 }
 
-.tour-memo__send {
-  padding: 0 12px;
-  font-size: 16px;
-  color: var(--text);
-  background: none;
-  border: none;
+.tour-card--chat .chat-messages {
+  flex: none;
+  height: 320px;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.tour-card--chat .chat-composer {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
 }
 
 /* 참여 전·시작 전·넘겨받기 확인 창 (집보기 설계 C2·C3, 프로토타입 v0.4) */
@@ -1349,4 +1343,240 @@
   flex: none;
   font-size: 12px;
   color: var(--text-sub);
+}
+
+/* 송출 화면 집보기 대화 (집보기 설계 B4, 프로토타입 v0.4). [대화]의 안 읽은 수, 영상 위 최근 메시지 2개, 대화 시트 */
+.broadcast__pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--danger);
+  border-radius: 999px;
+}
+
+.broadcast__checklist-open[aria-expanded='true'] {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.broadcast__peek {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 140px);
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* 긴 메시지는 두 줄까지만 보인다 */
+.broadcast__peek-item {
+  display: -webkit-box;
+  max-width: 100%;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #fff;
+  overflow-wrap: anywhere;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 10px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.broadcast__peek-item b {
+  margin-right: 6px;
+  color: #cfe3df;
+}
+
+.broadcast__sheet--chat {
+  display: flex;
+  flex-direction: column;
+  height: 72%;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.broadcast__sheet-hint {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-messages {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 0 8px;
+}
+
+.chat--dark .chat-message__nickname {
+  color: #fff;
+}
+
+.chat--dark .chat-message__bubble {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.chat--dark .chat-message--mine .chat-message__bubble {
+  background: var(--success);
+  border-color: transparent;
+}
+
+.chat--dark .chat-message__meta,
+.chat--dark .chat-divider,
+.chat--dark .chat-messages__hint {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-divider::before,
+.chat--dark .chat-divider::after {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.chat--dark .chat-message__failed button {
+  color: #fff;
+}
+
+.chat--dark .chat-composer {
+  padding: 10px 0 12px;
+}
+
+.chat--dark .chat-composer__input {
+  color: #fff;
+  background: var(--video-screen);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.chat--dark .chat-composer__input::placeholder {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.chat--dark .chat-composer__send {
+  background: var(--success);
+}
+
+/* 녹화 목록: 본 후보지 (집보기 설계 A7) */
+.rec-item__candidate {
+  margin: 0;
+}
+
+/* TOUR-08 다시보기 + 그때 대화 (집보기 설계 D8, 8.6절). PC는 영상 오른쪽 280px, 휴대폰은 영상 아래 */
+.rec-replay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 12px;
+}
+
+.rec-replay__chat {
+  position: relative;
+  max-height: 320px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 8px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.rec-replay__title {
+  margin: 0 4px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.rec-replay__hint {
+  margin: 0 4px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.rec-replay__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-replay__line {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 6px;
+  width: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-radius: 4px;
+}
+
+button.rec-replay__line {
+  cursor: pointer;
+}
+
+button.rec-replay__line:hover,
+.rec-replay__item.is-current .rec-replay__line {
+  background: var(--selected-bg);
+}
+
+button.rec-replay__line:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -2px;
+}
+
+.rec-replay__time {
+  font-variant-numeric: tabular-nums;
+  color: var(--success);
+}
+
+.rec-replay__time.is-off {
+  color: var(--text-sub);
+}
+
+.rec-replay__text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rec-replay__who {
+  margin-right: 4px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+@media (max-width: 640px) {
+  .rec-replay {
+    grid-template-columns: 1fr;
+  }
+
+  .rec-replay__chat {
+    max-height: 240px;
+  }
 }

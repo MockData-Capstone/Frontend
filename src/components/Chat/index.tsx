@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/useChat';
+import { bundleTitle, groupTourMessages, type ChatEntry } from '../../lib/tourChat';
 import { formatChatTime } from '../../lib/time';
 import type { MemberProfile } from '../../types';
 import type { ChatMessage } from '../../types/search';
@@ -9,15 +10,37 @@ import './Chat.css';
 
 // 11 그룹 홈의 대화 (CHAT-01·02, UI v0.4 §6). 목록과 입력창을 따로 내보낸다 — 11 왼쪽 패널에서 둘 사이에
 // "함께 정한 조건"·추천 위치·[대화 분석하기]가 들어간다. 상태는 hooks/useChat이 들고 있다.
+// 그룹 대화에서는 집보기 화면에서 보낸 메시지를 "지민 님의 집보기 · 후보지 · 대화 n개" 묶음으로 접고, 누르면 펼친다 (집보기 설계 B5).
+// 집보기 화면은 묶지 않고 맨 위에 "집보기 시작" 줄을 둔다 (startLabel).
+
+const DEFAULT_EMPTY_TEXT = '아직 대화가 없어요. 원하는 동네와 조건을 이야기해 보세요.';
 
 // 맨 아래에서 이만큼 안을 보고 있으면 새 메시지가 올 때 따라 내려간다.
 const STICK_THRESHOLD_PX = 80;
 // 맨 위에서 이만큼 안으로 올라오면 이전 기록을 불러온다.
 const LOAD_OLDER_THRESHOLD_PX = 60;
 
-export function ChatMessageList({ chat, meId, workspaceId }: { chat: Chat; meId: number | null; workspaceId: number }) {
+export function ChatMessageList({
+  chat,
+  meId,
+  workspaceId,
+  bundleTours = true,
+  startLabel,
+  emptyText = DEFAULT_EMPTY_TEXT,
+}: {
+  chat: Chat;
+  meId: number | null;
+  workspaceId: number;
+  // 집보기 대화를 묶음으로 접는다 (그룹 대화). 집보기 화면은 false
+  bundleTours?: boolean;
+  // 목록 맨 위 구분 줄 (집보기 화면: "집보기 시작 · 오후 3:05")
+  startLabel?: string;
+  emptyText?: string;
+}) {
   // 상대 프로필을 누르면 프로필 팝업을 연다 (MEM-07).
   const [profileTarget, setProfileTarget] = useState<MemberProfile | null>(null);
+  // 펼친 집보기 묶음 (ChatEntry key)
+  const [openBundles, setOpenBundles] = useState<ReadonlySet<string>>(() => new Set());
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   // 이전 기록을 위에 붙이기 직전의 스크롤 — 붙인 뒤에도 보던 메시지가 그 자리에 있게 한다.
@@ -64,6 +87,35 @@ export function ChatMessageList({ chat, meId, workspaceId }: { chat: Chat; meId:
   };
 
   const isMine = (message: ChatMessage) => meId !== null && message.sender?.userId === meId;
+  const entries: ChatEntry[] = bundleTours
+    ? groupTourMessages(chat.messages)
+    : chat.messages.map((message) => ({ kind: 'message', message }));
+
+  // 다른 멤버의 메시지는 보낸 사람이 바뀔 때만 이름을 붙인다. 묶음 앞뒤와 묶음 안 첫 메시지에서는 다시 붙인다.
+  const renderMessages = (messages: ChatMessage[], previous: ChatMessage | undefined) =>
+    messages.map((message, i) => {
+      const before = i === 0 ? previous : messages[i - 1];
+      const showSender =
+        !isMine(message) &&
+        message.sender !== null &&
+        (before === undefined || before.sender?.userId !== message.sender.userId);
+      return (
+        <MessageItem
+          key={message.messageId}
+          message={message}
+          mine={isMine(message)}
+          showSender={showSender}
+          onOpenProfile={setProfileTarget}
+        />
+      );
+    });
+
+  const toggleBundle = (key: string) =>
+    setOpenBundles((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   return (
     <div className="chat-messages" ref={listRef} onScroll={handleScroll} role="log" aria-label="대화">
@@ -77,26 +129,26 @@ export function ChatMessageList({ chat, meId, workspaceId }: { chat: Chat; meId:
           </button>
         </div>
       )}
+      {startLabel && chat.status === 'ready' && !chat.hasOlder && <p className="chat-divider">{startLabel}</p>}
       {chat.status === 'ready' && chat.messages.length === 0 && chat.pending.length === 0 && (
-        <p className="chat-messages__hint">아직 대화가 없어요. 원하는 동네와 조건을 이야기해 보세요.</p>
+        <p className="chat-messages__hint">{emptyText}</p>
       )}
       <ol className="chat-messages__list">
-        {chat.messages.map((message, i) => {
-          const previous = chat.messages[i - 1];
-          // 다른 멤버의 메시지는 보낸 사람이 바뀔 때만 이름을 붙인다.
-          const showSender =
-            !isMine(message) &&
-            message.sender !== null &&
-            (previous === undefined || previous.sender?.userId !== message.sender.userId);
-          return (
-            <MessageItem
-              key={message.messageId}
-              message={message}
-              mine={isMine(message)}
-              showSender={showSender}
-              onOpenProfile={setProfileTarget}
-            />
-          );
+        {entries.map((entry, i) => {
+          const before = entries[i - 1];
+          if (entry.kind === 'bundle') {
+            return (
+              <TourBundle
+                key={entry.key}
+                entry={entry}
+                open={openBundles.has(entry.key)}
+                onToggle={() => toggleBundle(entry.key)}
+              >
+                {renderMessages(entry.messages, undefined)}
+              </TourBundle>
+            );
+          }
+          return renderMessages([entry.message], before?.kind === 'message' ? before.message : undefined)[0];
         })}
         {chat.pending.map((item) => (
           <PendingItem key={item.clientMessageId} item={item} onRetry={chat.retry} onDiscard={chat.discard} />
@@ -144,6 +196,33 @@ function MessageItem({
   );
 }
 
+// 집보기 대화 묶음 (B5). 접힌 채로 "누가 · 어느 후보지 · 대화 몇 개"와 마지막 메시지 시각을 보여 준다.
+function TourBundle({
+  entry,
+  open,
+  onToggle,
+  children,
+}: {
+  entry: Extract<ChatEntry, { kind: 'bundle' }>;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const last = entry.messages[entry.messages.length - 1];
+  return (
+    <li className={`chat-bundle${open ? ' is-open' : ''}`}>
+      <button type="button" className="chat-bundle__head" aria-expanded={open} onClick={onToggle}>
+        <span className="chat-bundle__title">{bundleTitle(entry.tour, entry.messages.length)}</span>
+        <time className="chat-message__meta" dateTime={last.createdAt}>
+          {formatChatTime(last.createdAt)}
+        </time>
+        <ChevronIcon />
+      </button>
+      {open && <ol className="chat-messages__list chat-bundle__list">{children}</ol>}
+    </li>
+  );
+}
+
 function PendingItem({
   item,
   onRetry,
@@ -174,11 +253,20 @@ function PendingItem({
   );
 }
 
-export function ChatComposer({ onSend }: { onSend: (content: string) => boolean }) {
+// disabled면 입력할 수 없고 placeholder로 이유를 보여 준다 (집보기가 끝났거나 아직 참여하지 않음).
+export function ChatComposer({
+  onSend,
+  disabled = false,
+  placeholder = '메시지를 입력하세요',
+}: {
+  onSend: (content: string) => boolean;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
   const [text, setText] = useState('');
 
   const submit = () => {
-    if (onSend(text)) setText('');
+    if (!disabled && onSend(text)) setText('');
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -201,15 +289,35 @@ export function ChatComposer({ onSend }: { onSend: (content: string) => boolean 
         rows={1}
         value={text}
         maxLength={CHAT_MAX_LENGTH}
-        placeholder="메시지를 입력하세요"
+        placeholder={placeholder}
         aria-label="메시지 입력"
+        disabled={disabled}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={handleKeyDown}
       />
-      <button type="submit" className="chat-composer__send" disabled={!text.trim()} aria-label="보내기">
+      <button type="submit" className="chat-composer__send" disabled={disabled || !text.trim()} aria-label="보내기">
         <SendIcon />
       </button>
     </form>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg
+      className="chat-bundle__chevron"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
   );
 }
 

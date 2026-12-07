@@ -203,3 +203,85 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* 집보기 대화 묶음 (집보기 설계 B5). 접으면 한 줄, 누르면 그 집보기에서 나눈 대화를 펼친다 */
+.chat-bundle {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.chat-bundle__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  font: inherit;
+  text-align: left;
+  color: var(--text-h);
+  background: var(--selected-bg);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.chat-bundle__head:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 1px;
+}
+
+.chat-bundle__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-bundle__chevron {
+  flex: none;
+  color: var(--text);
+  transition: transform 0.15s;
+}
+
+.chat-bundle.is-open .chat-bundle__chevron {
+  transform: rotate(180deg);
+}
+
+/* 펼친 대화는 왼쪽 선으로 묶음 안임을 보인다 */
+.chat-bundle__list {
+  padding-left: 10px;
+  border-left: 2px solid var(--selected-bg);
+}
+
+/* 집보기 화면 대화 맨 위 "집보기 시작 · 오후 3:05" */
+.chat-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.chat-divider::before,
+.chat-divider::after {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--border);
+}
+
+.chat-composer__input:disabled {
+  cursor: not-allowed;
+  background: var(--bg-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-bundle__chevron {
+    transition: none;
+  }
+}

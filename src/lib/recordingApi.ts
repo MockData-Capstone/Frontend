@@ -1,5 +1,5 @@
 import { api, BASE_URL } from './api';
-import type { RecordingTicket, TourRecording } from '../types';
+import type { RecordingMessage, RecordingTicket, TourRecording } from '../types';
 
 // TOUR-07~09 투어 녹화. 투어를 시작하면 서버가 녹화를 만들고, 호스트 기기가 자기 카메라·마이크를 구간별로 녹화해
 // 조각으로 올린다(lib/tourRecorder.ts). 서버는 암호화해 DB에 저장하고 그룹 멤버에게만 보여 주며, 보관 기간이 지나면 지운다.
@@ -47,6 +47,12 @@ export async function checkSegmentVideo(recordingId: number, segmentNo: number, 
 // TOUR-08 다시 볼 수 있는 녹화 (최신순) — GET /api/workspaces/{workspaceId}/recordings
 export async function getRecordings(workspaceId: number): Promise<TourRecording[]> {
   const { data } = await api.get<{ items: TourRecording[] }>(`/api/workspaces/${workspaceId}/recordings`);
+  return data.items;
+}
+
+// TOUR-08 다시보기 대화: 녹화한 집보기에서 보낸 메시지 (시간순, 끝난 녹화만) — GET /api/recordings/{id}/messages
+export async function getRecordingMessages(recordingId: number): Promise<RecordingMessage[]> {
+  const { data } = await api.get<{ items: RecordingMessage[] }>(`/api/recordings/${recordingId}/messages`);
   return data.items;
 }
 

@@ -14,21 +14,54 @@ export interface Timeline {
   total: number;
 }
 
+// 영상이 있는 구간과 그 구간이 녹화된 실제 시각(밀리초)·길이(초)
+function spansOf(segments: RecordingSegment[]): { segmentNo: number; startedAt: number; length: number }[] {
+  return segments
+    .filter((segment) => segment.chunkCount > 0)
+    .map((segment) => {
+      const startedAt = parseInstant(segment.startedAt);
+      const endedAt = segment.endedAt ? parseInstant(segment.endedAt) : Number.NaN;
+      const length = Number.isFinite(endedAt - startedAt) ? Math.max(0, (endedAt - startedAt) / 1000) : 0;
+      return { segmentNo: segment.segmentNo, startedAt, length };
+    });
+}
+
 // TOUR-08 녹화 구간을 재생 막대 한 줄로 잇는다(집보기 설계 0.6절 19번).
 // 구간 길이는 서버가 기록한 시작·끝 시각으로 정한다. 브라우저 녹화(webm)는 파일에 길이가 없어서다.
 // 조각이 없는 구간(열자마자 닫힌 구간)은 영상이 없으므로 뺀다.
 export function buildTimeline(segments: RecordingSegment[]): Timeline {
   const parts: TimelinePart[] = [];
   let total = 0;
-  for (const segment of segments) {
-    if (segment.chunkCount <= 0) continue;
-    const startedAt = parseInstant(segment.startedAt);
-    const endedAt = segment.endedAt ? parseInstant(segment.endedAt) : Number.NaN;
-    const length = Number.isFinite(endedAt - startedAt) ? Math.max(0, (endedAt - startedAt) / 1000) : 0;
-    parts.push({ segmentNo: segment.segmentNo, start: total, length });
-    total += length;
+  for (const span of spansOf(segments)) {
+    parts.push({ segmentNo: span.segmentNo, start: total, length: span.length });
+    total += span.length;
   }
   return { parts, total };
+}
+
+// 다시보기 대화 한 줄의 자리: 재생 막대 위치(초), 녹화 전, 녹화 후, 영상 없음
+export type ReplayPlace =
+  | { kind: 'at'; position: number }
+  | { kind: 'before' }
+  | { kind: 'after' }
+  | { kind: 'none' };
+
+// D8 다시보기 대화: 메시지를 보낸 시각 → 재생 막대 위치. 재생 막대는 구간 사이 빈틈(호스트 넘기기·카메라 전환)을 빼고
+// 이으므로, 빈틈에 보낸 메시지는 다음 구간의 처음에 둔다. 첫 구간 전이면 녹화 전, 마지막 구간이 끝난 뒤면 녹화 후.
+// 서버의 offsetMs(녹화 시작부터 실제 경과 시간)는 빈틈이 들어 있어 재생 막대와 맞지 않아 쓰지 않는다.
+export function placeMessage(segments: RecordingSegment[], sentAt: string): ReplayPlace {
+  const spans = spansOf(segments);
+  if (spans.length === 0) return { kind: 'none' };
+  const time = parseInstant(sentAt);
+  if (time < spans[0].startedAt) return { kind: 'before' };
+  let start = 0;
+  for (const span of spans) {
+    if (time < span.startedAt) return { kind: 'at', position: start };
+    const inside = (time - span.startedAt) / 1000;
+    if (inside < span.length) return { kind: 'at', position: start + inside };
+    start += span.length;
+  }
+  return { kind: 'after' };
 }
 
 // 재생 막대의 위치(초) → 몇 번째 구간의 몇 초. 구간 끝은 다음 구간의 처음으로 본다. 막대 끝이면 마지막 구간의 끝.

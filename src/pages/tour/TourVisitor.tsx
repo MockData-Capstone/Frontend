@@ -1,13 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
+import { WorkspaceSocketProvider } from '../../app/providers/WorkspaceSocketProvider';
 import Dialog from '../../components/Dialog';
 import { useToast } from '../../components/Toast/useToast';
+import { useTourChat } from '../../hooks/useTourChat';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { getCandidates } from '../../lib/candidateApi';
 import { devFlags } from '../../lib/devFlags';
 import { parseInstant } from '../../lib/time';
 import { endTour, getCurrentTour, rejoinTour, startTour } from '../../lib/tourApi';
+import { countUnread } from '../../lib/tourChat';
 import { pickRecordingMimeType, TourRecorder } from '../../lib/tourRecorder';
 import { createVoiceMix, recordingTracks, type VoiceMix } from '../../lib/voiceMix';
 import { TourConnection, type TourConnectionEvent } from '../../lib/webrtc';
@@ -27,6 +30,7 @@ import {
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import DeviceCheck from './DeviceCheck';
+import { ChatPeek, ChatSheet } from './BroadcastChat';
 import { activeRecording, endNotice, formatElapsed, recordingEndNotice, secondsLeft } from './format';
 import { claimHandover, type HostHandover, parkHandover, peekHandover } from './handover';
 import HostHandoffDialog from './HostHandoffDialog';
@@ -84,13 +88,25 @@ export default function TourVisitorPage() {
   const [searchParams] = useSearchParams();
   // TOUR-10 집보기 준비에서 고른 볼 후보지 (없으면 후보지 없이 시작)
   const candidateId = Number(searchParams.get('candidateId')) || undefined;
-  return <TourVisitor key={workspaceId} workspaceId={Number(workspaceId)} candidateId={candidateId} />;
+  const navigate = useNavigate();
+  return (
+    // 집보기 대화(설계 B4)를 주고받으려고 이 화면도 그룹 연결을 연다. 서버는 그룹 화면을 보는 것으로 보고
+    // 새 메시지 알림을 쌓지 않는다. 그룹에서 나가졌거나 그룹이 지워지면(4403·4404) 내 그룹 목록으로 간다.
+    <WorkspaceSocketProvider
+      key={workspaceId}
+      workspaceId={Number(workspaceId)}
+      onRejected={() => navigate('/workspaces', { replace: true })}
+    >
+      <TourVisitor workspaceId={Number(workspaceId)} candidateId={candidateId} />
+    </WorkspaceSocketProvider>
+  );
 }
 
 // 24 호스트 모바일 송출 (TOUR-01·04·05, SIG, UI v0.4 §6 390×844). 그룹 헤더 없이 전체 화면으로 띄운다.
 // 카메라 권한을 받은 뒤 시작 전 확인 창(C2)에서 캠·마이크를 확인하고 투어를 시작한다. 진행 중인 내 투어면 바로 다시 들어간다.
 // 시청자마다 P2P로 영상·음성을 보내며 시청자 목소리를 듣는다.
 // 마이크를 켠 시청자는 영상 오른쪽 위 참가자 칸에 보이고, 처음 켜면 스피커로 나온다고 알린다 (집보기 설계 C8).
+// [대화]와 영상 위 최근 메시지로 집보기 대화를 주고받는다 (집보기 설계 B4).
 // [호스트 넘기기]로 연결된 참여자에게 넘길 수 있다. 넘기면 녹화를 멈추고 연결을 끊지 않은 채 시청 화면으로 옮긴다 (TOUR-11).
 // 시청 화면에서 넘겨받아 왔으면 넘겨받기 확인 창의 카메라·마이크와 연결을 그대로 쓰고, 녹화를 새 구간으로 잇는다.
 function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candidateId: number | undefined }) {
@@ -134,6 +150,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatesLoad, setCandidatesLoad] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // B4 대화 시트와 마지막으로 본 메시지 ID. 안 읽은 수는 이 뒤에 다른 사람이 보낸 메시지 수다
+  const [chatOpen, setChatOpen] = useState(false);
+  const [seenMessageId, setSeenMessageId] = useState(0);
   // 시청자 목소리 자동 재생이 막혔다(화면을 누르기 전에 새로 열었을 때). 누르면 다시 재생한다.
   const [soundBlocked, setSoundBlocked] = useState(false);
   // TOUR-11 [호스트 넘기기] 창 / 보내고 수락을 기다리는 요청 / 넘겨받은 사람 이름(시청 화면으로 옮기는 중)
@@ -152,6 +171,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const chat = useTourChat(workspaceId, meId, tour);
 
   // 참여자 입·퇴장 때 참여자 목록(이름)을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
   const refreshTour = () => {
@@ -172,6 +192,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     setPendingHandoff(null);
     setHandoffOpen(false);
     setSheetOpen(false);
+    setChatOpen(false);
     const recorder = recorderRef.current;
     if (recorder) await Promise.race([recorder.stop(), delay(HANDOVER_UPLOAD_WAIT_MS)]);
     if (leftRef.current) return;
@@ -573,9 +594,19 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const canFlip = cameraCount === null || cameraCount > 1;
   const checklist = found ? buildChecklist(found.candidate.location) : null;
   const detailPath = found ? `/workspaces/${workspaceId}/candidates/${found.candidate.candidateId}` : null;
+  // 확인 목록 시트와 대화 시트는 한 번에 하나만 연다. 대화 시트를 열거나 닫으면 그때까지 온 메시지를 읽은 것으로 본다.
+  const lastMessageId = chat.messages.at(-1)?.messageId ?? 0;
+  const unread = chatOpen ? 0 : countUnread(chat.messages, meId, seenMessageId);
   const toggleSheet = () => {
     if (!sheetOpen) setCandidatesLoad((value) => value + 1);
+    if (chatOpen) setSeenMessageId(lastMessageId);
+    setChatOpen(false);
     setSheetOpen(!sheetOpen);
+  };
+  const toggleChat = () => {
+    setSeenMessageId(lastMessageId);
+    setSheetOpen(false);
+    setChatOpen(!chatOpen);
   };
 
   let message: { title: string; text?: string } | null = null;
@@ -626,6 +657,16 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
           )}
           {broadcasting && (
             <div className="broadcast__candidate-actions">
+              <button
+                type="button"
+                className="broadcast__checklist-open"
+                aria-expanded={chatOpen}
+                aria-label={unread > 0 ? `대화, 안 읽은 메시지 ${unread}개` : '대화'}
+                onClick={toggleChat}
+              >
+                대화
+                {unread > 0 && <span className="broadcast__pill-count">{unread > 99 ? '99+' : unread}</span>}
+              </button>
               {tour?.candidate && (
                 <button
                   type="button"
@@ -698,6 +739,16 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         />
         {broadcasting && !camOn && !message && (
           <p className="broadcast__placeholder">캠이 꺼져 있어요. 시청자에게 화면이 보이지 않아요.</p>
+        )}
+        {broadcasting && !sheetOpen && !chatOpen && !message && <ChatPeek chat={chat} meId={meId} onOpen={toggleChat} />}
+        {broadcasting && chatOpen && tour && (
+          <ChatSheet
+            chat={chat}
+            meId={meId}
+            workspaceId={workspaceId}
+            tour={tour}
+            onClose={toggleChat}
+          />
         )}
         {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
         {broadcasting && sheetOpen && (

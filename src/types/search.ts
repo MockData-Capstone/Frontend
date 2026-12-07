@@ -4,6 +4,14 @@ export interface CursorPage<T> { items: T[]; nextCursor: string | null; hasNext:
 export interface ChatMessage {
   messageId: number; workspaceId: number; clientMessageId: string;
   sender: MemberProfile | null; content: string | null; deleted: boolean; createdAt: string;
+  // 집보기 화면에서 보낸 메시지(집보기 대화)면 그 집보기, 그룹 화면에서 보냈으면 null (CHAT-01)
+  tour?: ChatTourTag | null;
+}
+// 집보기 대화 표시. visitor는 집보기를 시작한 사람(호스트를 넘겨도 그대로), candidate는 후보지 없이 시작했으면 null
+export interface ChatTourTag {
+  tourId: number;
+  visitor: { userId: number; nickname: string } | null;
+  candidate: { candidateId: number; name: string } | null;
 }
 export type RoomType = 'ONE_ROOM' | 'TWO_ROOM' | 'THREE_ROOM_OR_MORE';
 export interface HouseCondition {
