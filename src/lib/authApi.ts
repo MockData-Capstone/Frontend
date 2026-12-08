@@ -139,7 +139,7 @@ export function getErrorCode(err: unknown): string | undefined {
   return getErrorData(err)?.code;
 }
 
-// 백엔드 message는 화면에 그대로 보여줄 문구다 (Backend README 공통 규약). 응답이 없으면 fallback.
+// 백엔드 message는 화면에 그대로 보여줄 문구다 (Backend docs/API/공통_규약.md). 응답이 없으면 fallback.
 export function getErrorMessage(err: unknown, fallback: string): string {
   return getErrorData(err)?.message ?? fallback;
 }
