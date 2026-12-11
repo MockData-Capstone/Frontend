@@ -10,7 +10,7 @@ import { getMembers, getMyWorkspaces } from '../lib/workspaceApi';
 import type { WorkspaceMember, WorkspaceSummary } from '../types';
 import './WorkspaceList.css';
 
-// [그룹 들어가기]는 그 그룹의 설정(그룹 정보·멤버)으로 보낸다. 그룹 상단바에는 그룹 이름·멤버 수를 두지 않는다.
+// [그룹 들어가기]는 그 그룹의 함께 찾기로, 옆 [설정]은 그룹 설정(그룹 정보·멤버)으로 보낸다. 그룹 상단바에는 그룹 이름·멤버 수를 두지 않는다.
 export default function WorkspaceList() {
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,13 +70,22 @@ function WorkspaceCard({ workspace }: { workspace: WorkspaceSummary }) {
       <h2 className="workspace-card__name" title={workspace.name}>{workspace.name}</h2>
       <p className="workspace-card__meta">멤버 {workspace.memberCount}명</p>
       <WorkspaceProfiles workspaceId={workspace.id} memberCount={workspace.memberCount} />
-      <Link
-        to={`/workspaces/${workspace.id}/settings`}
-        className="button button--primary workspace-card__button"
-        aria-label={`${workspace.name} 그룹 들어가기`}
-      >
-        그룹 들어가기
-      </Link>
+      <div className="workspace-card__actions">
+        <Link
+          to={`/workspaces/${workspace.id}/search`}
+          className="button button--primary workspace-card__button"
+          aria-label={`${workspace.name} 그룹 들어가기`}
+        >
+          그룹 들어가기
+        </Link>
+        <Link
+          to={`/workspaces/${workspace.id}/settings`}
+          className="button button--outline workspace-card__settings"
+          aria-label={`${workspace.name} 그룹 설정`}
+        >
+          설정
+        </Link>
+      </div>
     </section>
   );
 }

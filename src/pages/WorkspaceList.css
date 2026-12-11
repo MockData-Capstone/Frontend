@@ -131,13 +131,26 @@
   color: var(--text);
 }
 
+.workspace-card__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+}
+
 .workspace-card__button {
-  width: 100%;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
   height: 44px;
   border-radius: 10px;
-  margin-top: auto;
+}
+
+.workspace-card__settings {
+  flex: none;
+  box-sizing: border-box;
+  height: 44px;
+  padding-inline: 14px;
+  border-radius: 10px;
 }
 
 .workspace-profiles {
