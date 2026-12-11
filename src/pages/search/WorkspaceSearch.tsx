@@ -31,6 +31,7 @@ import AnalysisDoneDialog from './AnalysisDoneDialog';
 import ConditionBox from './ConditionBox';
 import RentDealPanel from './RentDealPanel';
 import { useRecommendations } from './useRecommendations';
+import { useCandidateDeals } from './useCandidateDeals';
 import { useRentDeals } from './useRentDeals';
 import { useWorkspaceCandidates } from './useWorkspaceCandidates';
 import '../candidates/CandidateList.css';
@@ -97,6 +98,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [focusId, items],
   );
   const rentDeals = useRentDeals(workspace.id, firstRecommendation);
+  // 후보지에 마우스를 올리면 그 후보지의 동 경계·실거래 핀을 지도에 그린다(지도는 옮기지 않는다).
+  // 띄워 두면 추천 위치의 집 정보보다 앞서 지도에 그리고, 추천 위치의 [이 동네 집 정보 보기]를 누르면 지운다.
+  const candidateDeals = useCandidateDeals(workspace.id, candidates);
+  const candidateTarget = candidateDeals.data ? candidateDeals.target : null;
+  const mapDeals = candidateTarget ? candidateDeals.data : rentDeals.data;
   const inProgress = recommendations.requesting || analysis?.status === 'IN_PROGRESS';
   // 분석은 대화만 읽어서 그룹 조건을 모른다. 그룹 조건이 있으면 보증금·월세 등은 그룹 조건으로 보여 주고,
   // 그룹 조건을 정한 뒤 분석 전까지 나눈 대화가 있을 때만 대화 값을 바꿀 거리로 내놓는다.
@@ -155,18 +161,19 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [candidates, items, recommendationNumber],
   );
 
-  // 집 정보를 보고 있는 추천 위치의 범위를 법정동 경계로 그린다(가운데 이름 마커는 그대로). id는 추천 마커와 같다.
+  // 지도에 그리는 집 정보(마우스를 올린 후보지, 없으면 집 정보를 보고 있는 추천 위치)의 범위를 법정동 경계로 그린다.
+  // id는 그 후보지·추천 위치의 마커와 같아서, 마커를 강조하면 경계도 같이 강조된다.
+  const areaId = candidateTarget ? candidateTarget.candidateId : rentDeals.target ? -rentDeals.target.recommendationId : null;
   const areas = useMemo<MapArea[]>(() => {
-    const target = rentDeals.target;
-    if (!target) return [];
-    return (rentDeals.data?.dongStats ?? []).flatMap((stat): MapArea[] =>
-      stat.boundary && stat.boundary.length > 0 ? [{ id: -target.recommendationId, rings: stat.boundary }] : [],
+    if (areaId === null) return [];
+    return (mapDeals?.dongStats ?? []).flatMap((stat): MapArea[] =>
+      stat.boundary && stat.boundary.length > 0 ? [{ id: areaId, rings: stat.boundary }] : [],
     );
-  }, [rentDeals.target, rentDeals.data]);
+  }, [areaId, mapDeals]);
   const dots = useMemo<MapDot[]>(
     () =>
-      (rentDeals.data?.deals ?? []).flatMap((deal, i): MapDot[] =>
-        showAllDeals || deal.matchesCondition
+      (mapDeals?.deals ?? []).flatMap((deal, i): MapDot[] =>
+        candidateTarget || showAllDeals || deal.matchesCondition
           ? [
               {
                 id: i + 1,
@@ -179,31 +186,37 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             ]
           : [],
       ),
-    [rentDeals.data, showAllDeals],
+    [mapDeals, candidateTarget, showAllDeals],
   );
   // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
   const dongLabels = useMemo<MapLabel[]>(
     () =>
-      (rentDeals.data?.dongStats ?? []).flatMap((stat): MapLabel[] => {
+      (mapDeals?.dongStats ?? []).flatMap((stat): MapLabel[] => {
         const text = dongMapLabel(stat);
         return text && stat.latitude !== null && stat.longitude !== null
           ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
           : [];
       }),
-    [rentDeals.data],
+    [mapDeals],
   );
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
     if (!item || item.latitude === null || item.longitude === null) return;
     setActiveDeal(null);
     setShowAllDeals(true);
+    candidateDeals.clear();
     setFocus({ latitude: item.latitude, longitude: item.longitude });
     void rentDeals.load(item);
   };
 
-  // 떠날 때는 지금 강조된 게 자기일 때만 지운다
-  const hover = (id: number, hovering: boolean) =>
+  // 떠날 때는 지금 강조된 게 자기일 때만 지운다. 후보지(id > 0)면 그 후보지의 동 경계·실거래 핀을 띄운다.
+  const hover = (id: number, hovering: boolean) => {
     setActiveMarker((current) => (hovering ? id : current === id ? null : current));
+    if (id > 0) {
+      if (hovering && candidateDeals.target?.candidateId !== id) setActiveDeal(null);
+      candidateDeals.preview(hovering ? id : null);
+    }
+  };
 
   const setSavedCardOpen = (open: boolean) => {
     setSavedOpen(open);
@@ -393,7 +406,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                       loading={rentDeals.loading}
                       error={rentDeals.error}
                       showAll={showAllDeals}
-                      activeId={activeDeal}
+                      activeId={candidateTarget ? null : activeDeal}
                       onShowAll={setShowAllDeals}
                       onHover={setActiveDeal}
                       onClose={() => {
@@ -511,12 +524,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onMarkerHover={hover}
               onRoadviewChange={setRoadviewOpen}
               areas={areas}
+              fitAreas={!candidateTarget}
               dots={dots}
               labels={dongLabels}
               activeDotId={activeDeal}
               onDotClick={(id) => {
-                // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다
+                // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다. 후보지 핀은 그 점만 강조한다(목록이 없다).
                 setActiveDeal(id);
+                if (candidateTarget) return;
                 if (tab !== 'ai') navigate(`${base}/search?tab=ai`);
                 requestAnimationFrame(() => document.getElementById(`rent-deal-${id}`)?.scrollIntoView({ block: 'nearest' }));
               }}
