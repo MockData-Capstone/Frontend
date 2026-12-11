@@ -98,8 +98,10 @@ const NO_DOTS: MapDot[] = [];
 const NO_LABELS: MapLabel[] = [];
 // 실거래 점 묶기: 지도 화면을 이 크기(px) 격자로 나눠 한 칸에 2개 이상이면 "N건" 하나로 보인다
 const DOT_CELL_PX = 48;
-// 묶음 안 점들이 이 안(도)에 모여 있으면 같은 건물로 보고, 눌러도 확대하지 않고 첫 거래를 고른다
+// 묶음 안 점들이 이 안(도)에 모여 있으면 같은 건물로 본다
 const SAME_SPOT_DEG = 0.00005;
+// 이 레벨 이하로 확대하면 묶지 않고, 같은 건물 거래는 그 자리를 중심으로 둥글게 펼쳐 하나씩 찍는다
+const SPREAD_LEVEL = 3;
 // 추천 범위 경계 색 (--success 초록, 강조는 --danger 테라코타)
 const AREA_COLOR = '#3e7772';
 const AREA_ACTIVE_COLOR = '#aa6557';
@@ -350,6 +352,7 @@ function KakaoMapView({
   }, [map]);
 
   // 범위 안 실거래가 점. 화면에서 가까운 점은 "N건" 묶음 하나로 그리고, 확대하면 풀린다.
+  // SPREAD_LEVEL 이하에서는 모두 따로 찍고, 같은 건물 거래는 둥글게 펼친다.
   useEffect(() => {
     if (!map) return;
     const registry = dotRefs.current;
@@ -365,7 +368,7 @@ function KakaoMapView({
       overlays.push(overlay);
       return overlay;
     };
-    for (const group of groupDots(dots, map, containerRef.current)) {
+    for (const { dots: group, latitude, longitude } of layoutDots(dots, map, containerRef.current)) {
       const el = document.createElement('button');
       el.type = 'button';
       const allDim = group.every((dot) => dot.dim);
@@ -376,7 +379,7 @@ function KakaoMapView({
         el.title = dot.title;
         el.setAttribute('aria-label', dot.title);
         el.addEventListener('click', () => handleDotClick(dot.id));
-        registry.set(dot.id, { el, overlay: place(el, dot.latitude, dot.longitude, dot.dim ? 1 : 2) });
+        registry.set(dot.id, { el, overlay: place(el, latitude, longitude, dot.dim ? 1 : 2) });
         continue;
       }
       const lats = group.map((dot) => dot.latitude);
@@ -385,19 +388,20 @@ function KakaoMapView({
         Math.max(...lats) - Math.min(...lats) < SAME_SPOT_DEG && Math.max(...lngs) - Math.min(...lngs) < SAME_SPOT_DEG;
       el.className = `map-dot map-dot--cluster${allDim ? ' is-dim' : ''}`;
       el.textContent = `${group.length}건`;
-      el.title = sameSpot ? `같은 건물 거래 ${group.length}건` : `거래 ${group.length}건 · 누르면 확대`;
+      el.title = `${sameSpot ? '같은 건물 거래' : '거래'} ${group.length}건 · 누르면 확대해서 하나씩 보기`;
       el.setAttribute('aria-label', el.title);
       el.addEventListener('click', () => {
+        // 같은 건물이면 경계 맞추기로는 더 확대되지 않으므로, 펼쳐 보이는 레벨로 바로 확대한다
         if (sameSpot) {
-          handleDotClick(group[0].id);
+          map.setCenter(new kakao.maps.LatLng(latitude, longitude));
+          map.setLevel(SPREAD_LEVEL, { animate: false });
           return;
         }
         const bounds = new kakao.maps.LatLngBounds();
         group.forEach((dot) => bounds.extend(new kakao.maps.LatLng(dot.latitude, dot.longitude)));
         map.setBounds(bounds, 60, 60, 60, 60);
       });
-      const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
-      const overlay = place(el, average(lats), average(lngs), allDim ? 1 : 2);
+      const overlay = place(el, latitude, longitude, allDim ? 1 : 2);
       group.forEach((dot) => registry.set(dot.id, { el, overlay }));
     }
     return () => {
@@ -840,18 +844,59 @@ function KakaoMapView({
   );
 }
 
-// 지금 보이는 지도 영역과 화면 크기로 픽셀당 위도·경도를 구해, DOT_CELL_PX 격자 칸마다 점을 모은다.
-// 화면 크기를 모르면(그리기 전) 묶지 않는다.
-function groupDots(dots: MapDot[], map: kakao.maps.Map, container: HTMLElement | null): MapDot[][] {
+interface DotPlacement {
+  dots: MapDot[];
+  latitude: number;
+  longitude: number;
+}
+
+const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+// 점을 어디에 어떻게 찍을지 정한다. 지금 보이는 지도 영역과 화면 크기로 픽셀당 위도·경도를 구해,
+// - SPREAD_LEVEL보다 멀리 보면 DOT_CELL_PX 격자 칸마다 모아 묶음 하나로(자리는 평균)
+// - SPREAD_LEVEL 이하면 하나씩, 같은 자리 거래는 그 자리를 중심으로 반지름 SPREAD_PX 원 위에 고르게 펼친다
+// 화면 크기를 모르면(그리기 전) 묶지도 펼치지도 않는다.
+const SPREAD_PX = 26;
+function layoutDots(dots: MapDot[], map: kakao.maps.Map, container: HTMLElement | null): DotPlacement[] {
+  const alone = (dot: MapDot): DotPlacement => ({ dots: [dot], latitude: dot.latitude, longitude: dot.longitude });
   const width = container?.clientWidth ?? 0;
   const height = container?.clientHeight ?? 0;
-  if (dots.length < 2 || width === 0 || height === 0) return dots.map((dot) => [dot]);
+  if (dots.length < 2 || width === 0 || height === 0) return dots.map(alone);
   const bounds = map.getBounds();
   const sw = bounds.getSouthWest();
   const ne = bounds.getNorthEast();
-  const cellLat = ((ne.getLat() - sw.getLat()) / height) * DOT_CELL_PX;
-  const cellLng = ((ne.getLng() - sw.getLng()) / width) * DOT_CELL_PX;
-  if (!(cellLat > 0) || !(cellLng > 0)) return dots.map((dot) => [dot]);
+  const latPerPx = (ne.getLat() - sw.getLat()) / height;
+  const lngPerPx = (ne.getLng() - sw.getLng()) / width;
+  if (!(latPerPx > 0) || !(lngPerPx > 0)) return dots.map(alone);
+
+  if (map.getLevel() <= SPREAD_LEVEL) {
+    const spots = new Map<string, MapDot[]>();
+    for (const dot of dots) {
+      const key = `${Math.round(dot.latitude / SAME_SPOT_DEG)}:${Math.round(dot.longitude / SAME_SPOT_DEG)}`;
+      const spot = spots.get(key);
+      if (spot) spot.push(dot);
+      else spots.set(key, [dot]);
+    }
+    return [...spots.values()].flatMap((spot) => {
+      if (spot.length === 1) return spot.map(alone);
+      const lat = average(spot.map((dot) => dot.latitude));
+      const lng = average(spot.map((dot) => dot.longitude));
+      // 많으면 원을 키워 겹치지 않게 한다 (점 하나 약 26px 폭)
+      const radius = Math.max(SPREAD_PX, (spot.length * 28) / (2 * Math.PI));
+      return spot.map((dot, i) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * i) / spot.length;
+        // 화면 y는 아래로 늘고 위도는 위로 늘어서 부호가 반대다
+        return {
+          dots: [dot],
+          latitude: lat - Math.sin(angle) * radius * latPerPx,
+          longitude: lng + Math.cos(angle) * radius * lngPerPx,
+        };
+      });
+    });
+  }
+
+  const cellLat = latPerPx * DOT_CELL_PX;
+  const cellLng = lngPerPx * DOT_CELL_PX;
   const cells = new Map<string, MapDot[]>();
   for (const dot of dots) {
     const key = `${Math.floor(dot.latitude / cellLat)}:${Math.floor(dot.longitude / cellLng)}`;
@@ -859,5 +904,9 @@ function groupDots(dots: MapDot[], map: kakao.maps.Map, container: HTMLElement |
     if (cell) cell.push(dot);
     else cells.set(key, [dot]);
   }
-  return [...cells.values()];
+  return [...cells.values()].map((cell) =>
+    cell.length === 1
+      ? alone(cell[0])
+      : { dots: cell, latitude: average(cell.map((d) => d.latitude)), longitude: average(cell.map((d) => d.longitude)) },
+  );
 }
