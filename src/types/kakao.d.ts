@@ -47,12 +47,16 @@ declare namespace kakao.maps {
   class LatLngBounds {
     constructor();
     extend(latlng: LatLng): void;
+    getSouthWest(): LatLng;
+    getNorthEast(): LatLng;
   }
 
   class Map {
     constructor(container: HTMLElement, options: { center: LatLng; level?: number });
     setCenter(latlng: LatLng): void;
     panTo(latlng: LatLng): void;
+    // 지금 보이는 지도 영역 (실거래 점을 화면 격자로 묶을 때 쓴다)
+    getBounds(): LatLngBounds;
     // 지도 중심을 픽셀만큼 옮긴다 (+x 동쪽, +y 남쪽)
     panBy(dx: number, dy: number): void;
     getLevel(): number;
@@ -86,6 +90,17 @@ declare namespace kakao.maps {
     constructor(options: CircleOptions);
     setMap(map: Map | null): void;
     setOptions(options: Partial<CircleOptions>): void;
+  }
+
+  // 추천 범위 동 경계. path는 고리 하나(LatLng[]) 또는 여럿(LatLng[][])
+  interface PolygonOptions extends Omit<CircleOptions, 'center' | 'radius'> {
+    path: LatLng[] | LatLng[][];
+  }
+
+  class Polygon {
+    constructor(options: PolygonOptions);
+    setMap(map: Map | null): void;
+    setOptions(options: Partial<PolygonOptions>): void;
   }
 
   class CustomOverlay {
