@@ -9,7 +9,7 @@ import './GroupSelect.css';
 type Group = Pick<WorkspaceSummary, 'id' | 'name'>;
 
 // 그룹 홈 왼쪽 패널 제목 옆 [그룹 설정] 단추. 다른 화면으로 가지 않고 대화할 그룹을 고르는 팝업을 연다.
-// 고르면 보던 탭 그대로 그 그룹으로 간다. 이름·멤버 관리 화면은 [내 그룹] → [그룹 들어가기]로 간다.
+// 고르면 보던 탭 그대로 그 그룹으로 간다. 이름·멤버 관리 화면은 [내 그룹] → 카드의 [설정]으로 간다.
 export default function GroupSelect({
   workspace,
   tab,
