@@ -26,12 +26,11 @@ export interface MapMarker {
   tone?: 'muted';
 }
 
-// 추천 범위 (반경 radiusMeters의 원). id는 같은 자리 마커의 id와 맞춰 강조를 함께 받는다.
+// 추천 범위 (법정동 경계 다각형). rings는 고리마다 [위도, 경도] 점 목록.
+// id는 같은 추천 위치 마커의 id와 맞춰 강조를 함께 받는다. 동이 여럿이면 같은 id로 여러 개를 넘긴다.
 export interface MapArea {
   id: number;
-  latitude: number;
-  longitude: number;
-  radiusMeters: number;
+  rings: [number, number][][];
 }
 
 // 실거래가처럼 범위 안에 찍는 작은 점. label은 점 안 글자(예: 월세 "45"), dim이면 흐리게(조건 밖)
@@ -79,7 +78,7 @@ interface MapViewProps {
   onRoadviewChange?: (open: boolean) => void;
   // 지도 위 안내 상자 (예: "AI 추천 2곳 / 저장한 후보지 3곳")
   info?: { title: string; detail?: string } | null;
-  // 추천 범위 원 (markers와 같이 넘기면 원 가운데에 이름 마커가 선다)
+  // 추천 범위 동 경계. 새로 그릴 때 지도 범위를 경계에 맞춘다 — 부모에서 useMemo로 넘길 것.
   areas?: MapArea[];
   // 범위 안 실거래가 점. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
   dots?: MapDot[];
@@ -97,7 +96,13 @@ const LAYER_NOTICE_DURATION_MS = 5000;
 const NO_AREAS: MapArea[] = [];
 const NO_DOTS: MapDot[] = [];
 const NO_LABELS: MapLabel[] = [];
-// 추천 범위 원 색 (--success 초록, 강조는 --danger 테라코타)
+// 실거래 점 묶기: 지도 화면을 이 크기(px) 격자로 나눠 한 칸에 2개 이상이면 "N건" 하나로 보인다
+const DOT_CELL_PX = 48;
+// 묶음 안 점들이 이 안(도)에 모여 있으면 같은 건물로 본다
+const SAME_SPOT_DEG = 0.00005;
+// 이 레벨 이하로 확대하면 묶지 않고, 같은 건물 거래는 그 자리를 중심으로 둥글게 펼쳐 하나씩 찍는다
+const SPREAD_LEVEL = 3;
+// 추천 범위 경계 색 (--success 초록, 강조는 --danger 테라코타)
 const AREA_COLOR = '#3e7772';
 const AREA_ACTIVE_COLOR = '#aa6557';
 
@@ -210,8 +215,11 @@ function KakaoMapView({
 
   const handleClick = useEffectEvent((id: number) => onMarkerClick?.(id));
   const handleDotClick = useEffectEvent((id: number) => onDotClick?.(id));
-  const circleRefs = useRef(new Map<number, kakao.maps.Circle>());
+  const areaRefs = useRef<{ id: number; polygon: kakao.maps.Polygon }[]>([]);
+  // 점 id → 지도에 그린 요소. 묶음에 들어간 점은 그 묶음 요소를 가리킨다(목록에서 고르면 묶음을 강조한다).
   const dotRefs = useRef(new Map<number, { el: HTMLButtonElement; overlay: kakao.maps.CustomOverlay }>());
+  // 확대·축소가 끝날 때마다 바뀌어 점 묶음을 다시 계산하게 한다
+  const [zoomLevel, setZoomLevel] = useState<number | null>(null);
   const handleHover = useEffectEvent((id: number, hovering: boolean) => onMarkerHover?.(id, hovering));
   const notifyRoadview = useEffectEvent((open: boolean) => onRoadviewChange?.(open));
   // 로드뷰 자리를 지도에서 PiP 창에 가리지 않는 곳에 보이게 옮긴다.
@@ -293,14 +301,21 @@ function KakaoMapView({
     };
   }, [map, markers]);
 
-  // 추천 범위 원. 마커보다 아래에 깔리고 지도 범위는 마커 기준으로 맞춘다.
+  // 추천 범위 동 경계. 마커보다 아래에 깔리고, 그리면 지도 범위를 경계 전체에 맞춘다.
   useEffect(() => {
     if (!map) return;
-    const registry = circleRefs.current;
+    const registry = areaRefs.current;
+    const bounds = new kakao.maps.LatLngBounds();
     for (const area of areas) {
-      const circle = new kakao.maps.Circle({
-        center: new kakao.maps.LatLng(area.latitude, area.longitude),
-        radius: area.radiusMeters,
+      const path = area.rings.map((ring) =>
+        ring.map(([lat, lng]) => {
+          const point = new kakao.maps.LatLng(lat, lng);
+          bounds.extend(point);
+          return point;
+        }),
+      );
+      const polygon = new kakao.maps.Polygon({
+        path,
         strokeWeight: 2,
         strokeColor: AREA_COLOR,
         strokeOpacity: 0.8,
@@ -308,19 +323,20 @@ function KakaoMapView({
         fillColor: AREA_COLOR,
         fillOpacity: 0.08,
       });
-      circle.setMap(map);
-      registry.set(area.id, circle);
+      polygon.setMap(map);
+      registry.push({ id: area.id, polygon });
     }
+    if (areas.some((area) => area.rings.length > 0)) map.setBounds(bounds, 60, 60, 60, 60);
     return () => {
-      registry.forEach((circle) => circle.setMap(null));
-      registry.clear();
+      registry.forEach(({ polygon }) => polygon.setMap(null));
+      registry.length = 0;
     };
   }, [map, areas]);
 
   useEffect(() => {
-    circleRefs.current.forEach((circle, id) => {
+    areaRefs.current.forEach(({ id, polygon }) => {
       const active = id === activeId;
-      circle.setOptions({
+      polygon.setOptions({
         strokeColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
         fillColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
         fillOpacity: active ? 0.14 : 0.08,
@@ -328,32 +344,71 @@ function KakaoMapView({
     });
   }, [activeId, map, areas]);
 
-  // 범위 안 실거래가 점
+  useEffect(() => {
+    if (!map) return;
+    const onIdle = () => setZoomLevel(map.getLevel());
+    kakao.maps.event.addListener(map, 'idle', onIdle);
+    return () => kakao.maps.event.removeListener(map, 'idle', onIdle);
+  }, [map]);
+
+  // 범위 안 실거래가 점. 화면에서 가까운 점은 "N건" 묶음 하나로 그리고, 확대하면 풀린다.
+  // SPREAD_LEVEL 이하에서는 모두 따로 찍고, 같은 건물 거래는 둥글게 펼친다.
   useEffect(() => {
     if (!map) return;
     const registry = dotRefs.current;
-    for (const dot of dots) {
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = `map-dot${dot.dim ? ' is-dim' : ''}`;
-      el.textContent = dot.label;
-      el.title = dot.title;
-      el.setAttribute('aria-label', dot.title);
-      el.addEventListener('click', () => handleDotClick(dot.id));
+    const overlays: kakao.maps.CustomOverlay[] = [];
+    const place = (el: HTMLButtonElement, latitude: number, longitude: number, zIndex: number) => {
       const overlay = new kakao.maps.CustomOverlay({
-        position: new kakao.maps.LatLng(dot.latitude, dot.longitude),
+        position: new kakao.maps.LatLng(latitude, longitude),
         content: el,
         clickable: true,
-        zIndex: dot.dim ? 1 : 2,
+        zIndex,
       });
       overlay.setMap(map);
-      registry.set(dot.id, { el, overlay });
+      overlays.push(overlay);
+      return overlay;
+    };
+    for (const { dots: group, latitude, longitude } of layoutDots(dots, map, containerRef.current)) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      const allDim = group.every((dot) => dot.dim);
+      if (group.length === 1) {
+        const [dot] = group;
+        el.className = `map-dot${dot.dim ? ' is-dim' : ''}`;
+        el.textContent = dot.label;
+        el.title = dot.title;
+        el.setAttribute('aria-label', dot.title);
+        el.addEventListener('click', () => handleDotClick(dot.id));
+        registry.set(dot.id, { el, overlay: place(el, latitude, longitude, dot.dim ? 1 : 2) });
+        continue;
+      }
+      const lats = group.map((dot) => dot.latitude);
+      const lngs = group.map((dot) => dot.longitude);
+      const sameSpot =
+        Math.max(...lats) - Math.min(...lats) < SAME_SPOT_DEG && Math.max(...lngs) - Math.min(...lngs) < SAME_SPOT_DEG;
+      el.className = `map-dot map-dot--cluster${allDim ? ' is-dim' : ''}`;
+      el.textContent = `${group.length}건`;
+      el.title = `${sameSpot ? '같은 건물 거래' : '거래'} ${group.length}건 · 누르면 확대해서 하나씩 보기`;
+      el.setAttribute('aria-label', el.title);
+      el.addEventListener('click', () => {
+        // 같은 건물이면 경계 맞추기로는 더 확대되지 않으므로, 펼쳐 보이는 레벨로 바로 확대한다
+        if (sameSpot) {
+          map.setCenter(new kakao.maps.LatLng(latitude, longitude));
+          map.setLevel(SPREAD_LEVEL, { animate: false });
+          return;
+        }
+        const bounds = new kakao.maps.LatLngBounds();
+        group.forEach((dot) => bounds.extend(new kakao.maps.LatLng(dot.latitude, dot.longitude)));
+        map.setBounds(bounds, 60, 60, 60, 60);
+      });
+      const overlay = place(el, latitude, longitude, allDim ? 1 : 2);
+      group.forEach((dot) => registry.set(dot.id, { el, overlay }));
     }
     return () => {
-      registry.forEach(({ overlay }) => overlay.setMap(null));
+      overlays.forEach((overlay) => overlay.setMap(null));
       registry.clear();
     };
-  }, [map, dots]);
+  }, [map, dots, zoomLevel]);
 
   // 동 시세 라벨. 점·마커보다 아래에 깐다
   useEffect(() => {
@@ -378,12 +433,17 @@ function KakaoMapView({
   }, [map, labels]);
 
   useEffect(() => {
-    dotRefs.current.forEach(({ el, overlay }, id) => {
-      const active = id === activeDotId;
-      el.classList.toggle('is-active', active);
-      overlay.setZIndex(active ? 5 : el.classList.contains('is-dim') ? 1 : 2);
+    // 묶음 요소는 여러 id가 함께 가리키므로, 먼저 모두 끄고 고른 거래의 요소만 켠다
+    dotRefs.current.forEach(({ el, overlay }) => {
+      el.classList.remove('is-active');
+      overlay.setZIndex(el.classList.contains('is-dim') ? 1 : 2);
     });
-  }, [activeDotId, map, dots]);
+    const active = activeDotId === null ? undefined : dotRefs.current.get(activeDotId);
+    if (active) {
+      active.el.classList.add('is-active');
+      active.overlay.setZIndex(5);
+    }
+  }, [activeDotId, map, dots, zoomLevel]);
 
   // 마커를 새로 그린 뒤에도 강조가 다시 적용되도록 map·markers에도 반응한다.
   useEffect(() => {
@@ -781,5 +841,72 @@ function KakaoMapView({
         </section>
       )}
     </div>
+  );
+}
+
+interface DotPlacement {
+  dots: MapDot[];
+  latitude: number;
+  longitude: number;
+}
+
+const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+// 점을 어디에 어떻게 찍을지 정한다. 지금 보이는 지도 영역과 화면 크기로 픽셀당 위도·경도를 구해,
+// - SPREAD_LEVEL보다 멀리 보면 DOT_CELL_PX 격자 칸마다 모아 묶음 하나로(자리는 평균)
+// - SPREAD_LEVEL 이하면 하나씩, 같은 자리 거래는 그 자리를 중심으로 반지름 SPREAD_PX 원 위에 고르게 펼친다
+// 화면 크기를 모르면(그리기 전) 묶지도 펼치지도 않는다.
+const SPREAD_PX = 26;
+function layoutDots(dots: MapDot[], map: kakao.maps.Map, container: HTMLElement | null): DotPlacement[] {
+  const alone = (dot: MapDot): DotPlacement => ({ dots: [dot], latitude: dot.latitude, longitude: dot.longitude });
+  const width = container?.clientWidth ?? 0;
+  const height = container?.clientHeight ?? 0;
+  if (dots.length < 2 || width === 0 || height === 0) return dots.map(alone);
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest();
+  const ne = bounds.getNorthEast();
+  const latPerPx = (ne.getLat() - sw.getLat()) / height;
+  const lngPerPx = (ne.getLng() - sw.getLng()) / width;
+  if (!(latPerPx > 0) || !(lngPerPx > 0)) return dots.map(alone);
+
+  if (map.getLevel() <= SPREAD_LEVEL) {
+    const spots = new Map<string, MapDot[]>();
+    for (const dot of dots) {
+      const key = `${Math.round(dot.latitude / SAME_SPOT_DEG)}:${Math.round(dot.longitude / SAME_SPOT_DEG)}`;
+      const spot = spots.get(key);
+      if (spot) spot.push(dot);
+      else spots.set(key, [dot]);
+    }
+    return [...spots.values()].flatMap((spot) => {
+      if (spot.length === 1) return spot.map(alone);
+      const lat = average(spot.map((dot) => dot.latitude));
+      const lng = average(spot.map((dot) => dot.longitude));
+      // 많으면 원을 키워 겹치지 않게 한다 (점 하나 약 26px 폭)
+      const radius = Math.max(SPREAD_PX, (spot.length * 28) / (2 * Math.PI));
+      return spot.map((dot, i) => {
+        const angle = -Math.PI / 2 + (2 * Math.PI * i) / spot.length;
+        // 화면 y는 아래로 늘고 위도는 위로 늘어서 부호가 반대다
+        return {
+          dots: [dot],
+          latitude: lat - Math.sin(angle) * radius * latPerPx,
+          longitude: lng + Math.cos(angle) * radius * lngPerPx,
+        };
+      });
+    });
+  }
+
+  const cellLat = latPerPx * DOT_CELL_PX;
+  const cellLng = lngPerPx * DOT_CELL_PX;
+  const cells = new Map<string, MapDot[]>();
+  for (const dot of dots) {
+    const key = `${Math.floor(dot.latitude / cellLat)}:${Math.floor(dot.longitude / cellLng)}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(dot);
+    else cells.set(key, [dot]);
+  }
+  return [...cells.values()].map((cell) =>
+    cell.length === 1
+      ? alone(cell[0])
+      : { dots: cell, latitude: average(cell.map((d) => d.latitude)), longitude: average(cell.map((d) => d.longitude)) },
   );
 }

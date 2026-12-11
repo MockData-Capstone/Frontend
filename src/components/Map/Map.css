@@ -227,6 +227,15 @@
   cursor: pointer;
 }
 
+/* 가까운 거래 묶음 ("12건"). 누르면 확대해서 풀린다 */
+.map-dot--cluster {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  border-width: 2px;
+}
+
 /* 그룹 조건 밖 거래 */
 .map-dot.is-dim {
   color: var(--text-sub);

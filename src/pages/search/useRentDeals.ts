@@ -1,45 +1,65 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getErrorMessage } from '../../lib/authApi';
 import { getRentDeals } from '../../lib/rentDealApi';
 import type { Recommendation, RentDeals } from '../../types/search';
 
 const DEFAULT_RADIUS_M = 500;
 
-// 추천 범위 하나의 실거래가. 다른 범위를 누르면 앞 요청 결과는 버린다.
-export function useRentDeals(workspaceId: number) {
-  const [target, setTarget] = useState<Recommendation | null>(null);
-  const [data, setData] = useState<RentDeals | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const seq = useRef(0);
+interface Result {
+  recommendationId: number;
+  data: RentDeals | null;
+  error: string | null;
+}
 
-  const load = useCallback(
-    async (item: Recommendation) => {
-      if (item.latitude === null || item.longitude === null) return;
-      const id = ++seq.current;
-      setTarget(item);
-      setData(null);
-      setError(null);
-      setLoading(true);
-      try {
-        const result = await getRentDeals(workspaceId, item.latitude, item.longitude, item.radiusMeters ?? DEFAULT_RADIUS_M);
-        if (id === seq.current) setData(result);
-      } catch (err) {
-        if (id === seq.current) setError(getErrorMessage(err, '집 정보를 가져오지 못했어요.'));
-      } finally {
-        if (id === seq.current) setLoading(false);
-      }
-    },
-    [workspaceId],
-  );
+// 추천 위치 하나의 집 정보(동 경계·실거래가). auto를 넘기면 버튼을 누르지 않아도 그 위치를 먼저 띄운다.
+// 다른 위치를 고르면 앞 요청 결과는 버린다. 닫으면 auto도 다시 띄우지 않는다(auto가 바뀌면 다시 띄운다).
+export function useRentDeals(workspaceId: number, auto: Recommendation | null = null) {
+  const [chosen, setChosen] = useState<Recommendation | null>(null);
+  const [closedAutoId, setClosedAutoId] = useState<number | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
-  const close = useCallback(() => {
-    seq.current++;
-    setTarget(null);
-    setData(null);
-    setError(null);
-    setLoading(false);
+  const target = chosen ?? (auto && auto.recommendationId !== closedAutoId ? auto : null);
+  const targetId = target?.recommendationId ?? null;
+  const latitude = target?.latitude ?? null;
+  const longitude = target?.longitude ?? null;
+  const radius = target?.radiusMeters ?? DEFAULT_RADIUS_M;
+
+  useEffect(() => {
+    if (targetId === null || latitude === null || longitude === null) return;
+    let current = true;
+    getRentDeals(workspaceId, latitude, longitude, radius).then(
+      (data) => {
+        if (current) setResult({ recommendationId: targetId, data, error: null });
+      },
+      (err: unknown) => {
+        if (current) {
+          setResult({ recommendationId: targetId, data: null, error: getErrorMessage(err, '집 정보를 가져오지 못했어요.') });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [workspaceId, targetId, latitude, longitude, radius]);
+
+  const shown = result && result.recommendationId === targetId ? result : null;
+
+  const load = useCallback((item: Recommendation) => {
+    if (item.latitude === null || item.longitude === null) return;
+    setChosen(item);
   }, []);
 
-  return { target, data, loading, error, load, close };
+  const close = useCallback(() => {
+    setChosen(null);
+    setClosedAutoId(auto?.recommendationId ?? null);
+  }, [auto]);
+
+  return {
+    target,
+    data: shown?.data ?? null,
+    loading: target !== null && shown === null,
+    error: shown?.error ?? null,
+    load,
+    close,
+  };
 }

@@ -51,6 +51,8 @@ export interface RentDongStat {
   count: number; jeonseCount: number; matchingCount: number;
   // monthly: 월세 계약 전체, oneRoom: 그중 계약면적 33㎡ 이하
   monthly: RentDealPrices; oneRoom: RentDealPrices;
+  // 동 경계: 고리마다 [위도, 경도] 점 목록. 서버에 경계 키가 없거나 찾지 못하면 null, 예전 서버는 보내지 않는다
+  boundary?: [number, number][][] | null;
 }
 export interface RentDeals {
   // false면 서버에 실거래가 키가 없어 links만 온다
