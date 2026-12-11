@@ -65,7 +65,7 @@ function regionSearch(keyword: string): Promise<kakao.maps.services.AddressSearc
 }
 
 // 지역과 지하철역·학교를 먼저 보여주고 같은 검색어로 찾은 일반 장소도 이어서 보여준다.
-// 클라이언트에서 카카오맵 JS SDK를 직접 부르는 건 허용된 범위다(README "카카오맵 JS SDK").
+// 클라이언트에서 카카오맵 JS SDK를 직접 부르는 건 허용된 범위다(docs/백엔드와_나눈_역할.md "카카오맵 JS SDK").
 export async function searchPlaces(appKey: string, keyword: string, size = 10): Promise<PlaceResult[]> {
   await loadKakaoMaps(appKey);
   const [regionsResult, placesResult] = await Promise.allSettled([regionSearch(keyword), keywordSearch(keyword)]);
