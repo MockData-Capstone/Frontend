@@ -105,9 +105,11 @@ try {
     await rejected(() => candidates.addCandidate(workspace.id, recommendationList.items[0].recommendationId), 'DUPLICATE_CANDIDATE');
     assert.equal((await candidates.getCandidates(workspace.id)).length, 2);
   });
-  await check('candidate rename and owner restrictions', async () => {
+  await check('candidate rename, non-member rejection and removal by any member', async () => {
     assert.equal((await candidates.renameCandidate(first.candidateId, '첫 후보')).name, '첫 후보');
-    as(member); await rejected(() => candidates.removeCandidate(first.candidateId), 'NOT_CANDIDATE_OWNER'); as(host);
+    as(stranger); await rejected(() => candidates.removeCandidate(first.candidateId), 'NOT_WORKSPACE_MEMBER');
+    as(member); await candidates.removeCandidate(second.candidateId);
+    as(host); second = await candidates.addCandidate(workspace.id, recommendationList.items[1].recommendationId);
   });
   await check('first vote, duplicate vote and changed vote use matching contracts', async () => {
     assert.equal((await votes.submitVote(first.candidateId, 'AGREE', null)).myChoice, 'AGREE');
@@ -127,9 +129,11 @@ try {
     await rejected(() => conditions.saveConditions(workspace.id, conditions.emptyCondition, false), 'CONDITION_ALREADY_EXISTS');
     assert.equal((await conditions.saveConditions(workspace.id, { ...conditions.emptyCondition, depositMin: 0, avoidSlope: false }, true)).avoidSlope, false);
   });
-  await check('condition suggestions can be accepted', async () => {
+  await check('accepted condition suggestions update the group condition and leave the list', async () => {
     const suggestions = await until(() => conditions.getSuggestions(workspace.id), (items) => items.length > 0);
-    const accepted = await conditions.acceptSuggestion(workspace.id, suggestions[0].type); assert.ok(accepted.find((item) => item.type === suggestions[0].type).accepted);
+    const type = suggestions[0].type;
+    const remaining = await conditions.acceptSuggestion(workspace.id, type); assert.ok(remaining.every((item) => item.type !== type));
+    const { condition } = await conditions.getConditions(workspace.id); assert.equal(type === 'SLOPE' ? condition.avoidSlope : condition.needVehicleAccess, true);
   });
   await check('listing links expose applied and excluded conditions', async () => {
     const links = await listings.getListingLinks(workspace.id, first.candidateId); assert.ok(links.links.length > 0);
@@ -153,7 +157,8 @@ try {
   await check('viewer participation, ICE renewal, exit and visitor rejoin follow the tour contract', async () => {
     const id = liveTour.tour.tourId;
     as(host); await rejected(() => tours.getIceServers(id), 'NOT_TOUR_PARTICIPANT');
-    assert.equal((await tours.joinTour(id)).tour.participantCount, 2);
+    await rejected(() => tours.joinTour(id), 'RECORDING_CONSENT_REQUIRED');
+    assert.equal((await tours.joinTour(id, true)).tour.participantCount, 2);
     assert.ok(Array.isArray((await tours.getIceServers(id)).iceServers));
     await rejected(() => tours.endTour(id), 'ONLY_VISITOR_ALLOWED');
     await tours.leaveTour(id); await rejected(() => tours.getIceServers(id), 'NOT_TOUR_PARTICIPANT');
