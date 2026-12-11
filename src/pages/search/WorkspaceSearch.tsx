@@ -75,7 +75,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
-  const [showAllDeals, setShowAllDeals] = useState(false);
+  // 실거래 핀은 조건과 상관없이 처음부터 모두 찍는다(조건 밖은 흐리게). 체크를 끄면 조건에 맞는 거래만 남긴다.
+  const [showAllDeals, setShowAllDeals] = useState(true);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
@@ -195,7 +196,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     const item = items.find((i) => i.recommendationId === recommendationId);
     if (!item || item.latitude === null || item.longitude === null) return;
     setActiveDeal(null);
-    setShowAllDeals(false);
+    setShowAllDeals(true);
     setFocus({ latitude: item.latitude, longitude: item.longitude });
     void rentDeals.load(item);
   };
