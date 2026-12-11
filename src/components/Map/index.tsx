@@ -80,6 +80,8 @@ interface MapViewProps {
   info?: { title: string; detail?: string } | null;
   // 추천 범위 동 경계. 새로 그릴 때 지도 범위를 경계에 맞춘다 — 부모에서 useMemo로 넘길 것.
   areas?: MapArea[];
+  // false면 경계를 그려도 지도를 옮기지 않는다 (후보지에 마우스를 올려 볼 때)
+  fitAreas?: boolean;
   // 범위 안 실거래가 점. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
   dots?: MapDot[];
   activeDotId?: number | null;
@@ -169,6 +171,7 @@ function KakaoMapView({
   onRoadviewChange,
   info = null,
   areas = NO_AREAS,
+  fitAreas = true,
   dots = NO_DOTS,
   activeDotId = null,
   onDotClick,
@@ -326,12 +329,12 @@ function KakaoMapView({
       polygon.setMap(map);
       registry.push({ id: area.id, polygon });
     }
-    if (areas.some((area) => area.rings.length > 0)) map.setBounds(bounds, 60, 60, 60, 60);
+    if (fitAreas && areas.some((area) => area.rings.length > 0)) map.setBounds(bounds, 60, 60, 60, 60);
     return () => {
       registry.forEach(({ polygon }) => polygon.setMap(null));
       registry.length = 0;
     };
-  }, [map, areas]);
+  }, [map, areas, fitAreas]);
 
   useEffect(() => {
     areaRefs.current.forEach(({ id, polygon }) => {
