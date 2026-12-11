@@ -75,8 +75,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
-  // 추천 범위 안 집 정보 (실거래가 점·목록, 매물 사이트 링크)
-  const rentDeals = useRentDeals(workspace.id);
   const [showAllDeals, setShowAllDeals] = useState(false);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
@@ -91,6 +89,13 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
   const base = `/workspaces/${workspace.id}`;
   const { analysis, items } = recommendations;
+  // 추천 위치의 집 정보 (동 경계, 실거래가 점·목록, 매물 사이트 링크). 첫 추천 위치는 버튼 없이 바로 띄운다.
+  // 후보지 상세에서 [후보지에서 보기]로 왔으면 그 후보지를 가리지 않게 자동으로 띄우지 않는다.
+  const firstRecommendation = useMemo(
+    () => (focusId === null ? (items.find((i) => i.latitude !== null && i.longitude !== null) ?? null) : null),
+    [focusId, items],
+  );
+  const rentDeals = useRentDeals(workspace.id, firstRecommendation);
   const inProgress = recommendations.requesting || analysis?.status === 'IN_PROGRESS';
   // 분석은 대화만 읽어서 그룹 조건을 모른다. 그룹 조건이 있으면 보증금·월세 등은 그룹 조건으로 보여 주고,
   // 그룹 조건을 정한 뒤 분석 전까지 나눈 대화가 있을 때만 대화 값을 바꿀 거리로 내놓는다.
