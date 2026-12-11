@@ -34,8 +34,7 @@ export function recordingSegmentVideoUrl(recordingId: number, segmentNo: number,
 }
 
 // TOUR-08 구간 영상의 첫 1바이트만 받아 본다. <video>는 HTTP 오류 코드를 알려 주지 않아, 재생이 실패했을 때
-// 영상이 없는지(404 RECORDING_VIDEO_MISSING) 가리는 데 쓴다. 티켓 오류(401)는 api.ts가 로그인 만료로 처리하므로
-// 방금 받은 티켓으로만 부른다.
+// 영상이 없는지(404 RECORDING_VIDEO_MISSING) 가리는 데 쓴다. 방금 받은 티켓으로 부른다.
 export async function checkSegmentVideo(recordingId: number, segmentNo: number, ticket: string): Promise<void> {
   await api.get(`/api/recordings/${recordingId}/segments/${segmentNo}/video`, {
     params: { ticket },

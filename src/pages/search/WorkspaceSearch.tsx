@@ -55,9 +55,9 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const tab: GroupTab = routeTab ?? (params.get('tab') === 'ai' ? 'ai' : 'chat');
   const meId = me?.id ?? null;
   const chat = useChat(workspace.id, meId);
-  const recommendations = useRecommendations(workspace.id);
   const conditions = useGroupConditions(workspace.id);
   const { candidates, error: candidatesError, drop } = useWorkspaceCandidates(workspace.id, meId);
+  const recommendations = useRecommendations(workspace.id, candidates);
   // 차량 진입 1차 판단: 후보지 반경 안에 로드뷰가 있는지
   const roadviewStates = useRoadviewAccess(
     (candidates ?? []).map((c) => ({ id: c.candidateId, latitude: c.latitude, longitude: c.longitude })),
