@@ -149,16 +149,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [candidates, items, recommendationNumber],
   );
 
-  // 추천 위치는 핀 대신 반경 원으로 보여 준다(가운데 이름 마커는 그대로). id는 추천 마커와 같다.
-  const areas = useMemo<MapArea[]>(
-    () =>
-      items.flatMap((item): MapArea[] =>
-        item.latitude !== null && item.longitude !== null && item.radiusMeters !== null
-          ? [{ id: -item.recommendationId, latitude: item.latitude, longitude: item.longitude, radiusMeters: item.radiusMeters }]
-          : [],
-      ),
-    [items],
-  );
+  // 집 정보를 보고 있는 추천 위치의 범위를 법정동 경계로 그린다(가운데 이름 마커는 그대로). id는 추천 마커와 같다.
+  const areas = useMemo<MapArea[]>(() => {
+    const target = rentDeals.target;
+    if (!target) return [];
+    return (rentDeals.data?.dongStats ?? []).flatMap((stat): MapArea[] =>
+      stat.boundary && stat.boundary.length > 0 ? [{ id: -target.recommendationId, rings: stat.boundary }] : [],
+    );
+  }, [rentDeals.target, rentDeals.data]);
   const dots = useMemo<MapDot[]>(
     () =>
       (rentDeals.data?.deals ?? []).flatMap((deal, i): MapDot[] =>

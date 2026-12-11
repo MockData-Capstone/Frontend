@@ -88,6 +88,17 @@ declare namespace kakao.maps {
     setOptions(options: Partial<CircleOptions>): void;
   }
 
+  // 추천 범위 동 경계. path는 고리 하나(LatLng[]) 또는 여럿(LatLng[][])
+  interface PolygonOptions extends Omit<CircleOptions, 'center' | 'radius'> {
+    path: LatLng[] | LatLng[][];
+  }
+
+  class Polygon {
+    constructor(options: PolygonOptions);
+    setMap(map: Map | null): void;
+    setOptions(options: Partial<PolygonOptions>): void;
+  }
+
   class CustomOverlay {
     constructor(options: {
       position: LatLng;

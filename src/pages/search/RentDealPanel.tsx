@@ -36,12 +36,17 @@ export default function RentDealPanel({
     <section className="rent-deals" aria-labelledby="rent-deals-title">
       <div className="rent-deals__head">
         <h2 id="rent-deals-title" className="rent-deals__title">
-          {target.placeName} 반경 {target.radiusMeters ?? 500}m 집 정보
+          {target.placeName} 집 정보
         </h2>
         <button type="button" className="rent-deals__close" aria-label="집 정보 닫기" onClick={onClose}>
           ×
         </button>
       </div>
+      {data?.dongStats && data.dongStats.length > 0 && (
+        <p className="rent-deals__note">
+          범위: {data.dongStats.map((s) => s.dong).join('·')} (지도에 동 경계로 표시)
+        </p>
+      )}
       <p className="rent-deals__note">
         국토교통부에 신고된 최근 전월세 계약{data ? `(${data.from.replace('-', '.')}~${data.to.replace('-', '.')})` : ''}이에요.
         지금 나와 있는 매물은 아니어서, 실제 매물은 네이버 부동산·다방에서 확인해 주세요.

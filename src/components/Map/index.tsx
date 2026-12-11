@@ -26,12 +26,11 @@ export interface MapMarker {
   tone?: 'muted';
 }
 
-// 추천 범위 (반경 radiusMeters의 원). id는 같은 자리 마커의 id와 맞춰 강조를 함께 받는다.
+// 추천 범위 (법정동 경계 다각형). rings는 고리마다 [위도, 경도] 점 목록.
+// id는 같은 추천 위치 마커의 id와 맞춰 강조를 함께 받는다. 동이 여럿이면 같은 id로 여러 개를 넘긴다.
 export interface MapArea {
   id: number;
-  latitude: number;
-  longitude: number;
-  radiusMeters: number;
+  rings: [number, number][][];
 }
 
 // 실거래가처럼 범위 안에 찍는 작은 점. label은 점 안 글자(예: 월세 "45"), dim이면 흐리게(조건 밖)
@@ -79,7 +78,7 @@ interface MapViewProps {
   onRoadviewChange?: (open: boolean) => void;
   // 지도 위 안내 상자 (예: "AI 추천 2곳 / 저장한 후보지 3곳")
   info?: { title: string; detail?: string } | null;
-  // 추천 범위 원 (markers와 같이 넘기면 원 가운데에 이름 마커가 선다)
+  // 추천 범위 동 경계. 새로 그릴 때 지도 범위를 경계에 맞춘다 — 부모에서 useMemo로 넘길 것.
   areas?: MapArea[];
   // 범위 안 실거래가 점. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
   dots?: MapDot[];
@@ -97,7 +96,7 @@ const LAYER_NOTICE_DURATION_MS = 5000;
 const NO_AREAS: MapArea[] = [];
 const NO_DOTS: MapDot[] = [];
 const NO_LABELS: MapLabel[] = [];
-// 추천 범위 원 색 (--success 초록, 강조는 --danger 테라코타)
+// 추천 범위 경계 색 (--success 초록, 강조는 --danger 테라코타)
 const AREA_COLOR = '#3e7772';
 const AREA_ACTIVE_COLOR = '#aa6557';
 
@@ -210,7 +209,7 @@ function KakaoMapView({
 
   const handleClick = useEffectEvent((id: number) => onMarkerClick?.(id));
   const handleDotClick = useEffectEvent((id: number) => onDotClick?.(id));
-  const circleRefs = useRef(new Map<number, kakao.maps.Circle>());
+  const areaRefs = useRef<{ id: number; polygon: kakao.maps.Polygon }[]>([]);
   const dotRefs = useRef(new Map<number, { el: HTMLButtonElement; overlay: kakao.maps.CustomOverlay }>());
   const handleHover = useEffectEvent((id: number, hovering: boolean) => onMarkerHover?.(id, hovering));
   const notifyRoadview = useEffectEvent((open: boolean) => onRoadviewChange?.(open));
@@ -293,14 +292,21 @@ function KakaoMapView({
     };
   }, [map, markers]);
 
-  // 추천 범위 원. 마커보다 아래에 깔리고 지도 범위는 마커 기준으로 맞춘다.
+  // 추천 범위 동 경계. 마커보다 아래에 깔리고, 그리면 지도 범위를 경계 전체에 맞춘다.
   useEffect(() => {
     if (!map) return;
-    const registry = circleRefs.current;
+    const registry = areaRefs.current;
+    const bounds = new kakao.maps.LatLngBounds();
     for (const area of areas) {
-      const circle = new kakao.maps.Circle({
-        center: new kakao.maps.LatLng(area.latitude, area.longitude),
-        radius: area.radiusMeters,
+      const path = area.rings.map((ring) =>
+        ring.map(([lat, lng]) => {
+          const point = new kakao.maps.LatLng(lat, lng);
+          bounds.extend(point);
+          return point;
+        }),
+      );
+      const polygon = new kakao.maps.Polygon({
+        path,
         strokeWeight: 2,
         strokeColor: AREA_COLOR,
         strokeOpacity: 0.8,
@@ -308,19 +314,20 @@ function KakaoMapView({
         fillColor: AREA_COLOR,
         fillOpacity: 0.08,
       });
-      circle.setMap(map);
-      registry.set(area.id, circle);
+      polygon.setMap(map);
+      registry.push({ id: area.id, polygon });
     }
+    if (areas.some((area) => area.rings.length > 0)) map.setBounds(bounds, 60, 60, 60, 60);
     return () => {
-      registry.forEach((circle) => circle.setMap(null));
-      registry.clear();
+      registry.forEach(({ polygon }) => polygon.setMap(null));
+      registry.length = 0;
     };
   }, [map, areas]);
 
   useEffect(() => {
-    circleRefs.current.forEach((circle, id) => {
+    areaRefs.current.forEach(({ id, polygon }) => {
       const active = id === activeId;
-      circle.setOptions({
+      polygon.setOptions({
         strokeColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
         fillColor: active ? AREA_ACTIVE_COLOR : AREA_COLOR,
         fillOpacity: active ? 0.14 : 0.08,
