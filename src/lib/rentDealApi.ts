@@ -2,18 +2,25 @@ import { api } from './api';
 import { formatManwon } from './conditionFormat';
 import type { RentDeal, RentDealPrices, RentDeals, RentDongStat } from '../types/search';
 
-// 추천 범위(원) 안 전월세 실거래가와 네이버 부동산·다방 링크
+// 추천 범위 안 전월세 실거래가와 네이버 부동산·다방 링크. 범위는 반경 둘레가 걸친 법정동,
+// singleDong이면 위치가 속한 법정동 하나 (동 단위 추천·후보지)
 export async function getRentDeals(
   workspaceId: number,
   latitude: number,
   longitude: number,
   radiusMeters: number,
+  singleDong = false,
 ): Promise<RentDeals> {
   return (
     await api.get<RentDeals>(`/api/workspaces/${workspaceId}/rent-deals`, {
-      params: { latitude, longitude, radiusMeters },
+      params: { latitude, longitude, radiusMeters, ...(singleDong ? { singleDong: true } : {}) },
     })
   ).data;
+}
+
+// 동 단위 추천인지. 백엔드가 역 등을 법정동 추천으로 나누면 반경 없이(null) 온다. 반경이 있으면 예전 역 단위 추천이다
+export function isDongRecommendation(item: { radiusMeters: number | null }): boolean {
+  return item.radiusMeters === null;
 }
 
 // "보증금 1,000만 / 월세 45만", 전세면 "전세 1억 5,000만"

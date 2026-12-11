@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getErrorMessage } from '../../lib/authApi';
-import { getRentDeals } from '../../lib/rentDealApi';
+import { getRentDeals, isDongRecommendation } from '../../lib/rentDealApi';
 import type { Recommendation, RentDeals } from '../../types/search';
 
 const DEFAULT_RADIUS_M = 500;
@@ -23,11 +23,13 @@ export function useRentDeals(workspaceId: number, auto: Recommendation | null = 
   const latitude = target?.latitude ?? null;
   const longitude = target?.longitude ?? null;
   const radius = target?.radiusMeters ?? DEFAULT_RADIUS_M;
+  // 동 단위 추천이면 그 동 하나만 본다
+  const singleDong = target !== null && isDongRecommendation(target);
 
   useEffect(() => {
     if (targetId === null || latitude === null || longitude === null) return;
     let current = true;
-    getRentDeals(workspaceId, latitude, longitude, radius).then(
+    getRentDeals(workspaceId, latitude, longitude, radius, singleDong).then(
       (data) => {
         if (current) setResult({ recommendationId: targetId, data, error: null });
       },
@@ -40,7 +42,7 @@ export function useRentDeals(workspaceId: number, auto: Recommendation | null = 
     return () => {
       current = false;
     };
-  }, [workspaceId, targetId, latitude, longitude, radius]);
+  }, [workspaceId, targetId, latitude, longitude, radius, singleDong]);
 
   const shown = result && result.recommendationId === targetId ? result : null;
 

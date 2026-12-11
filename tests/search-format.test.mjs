@@ -158,3 +158,8 @@ test('rent deal labels: 월세·전세 금액, 지도 점 글자, 유형·면적
   assert.equal(rentDeal.dongMapLabel({ monthly: prices(5, 1000, 55), oneRoom: prices(0, null, null) }), '월세 55만');
   assert.equal(rentDeal.dongMapLabel({ monthly: prices(0, null, null), oneRoom: prices(0, null, null) }), null);
 });
+
+test('recommendations without a radius are dong-level and look up their own dong only', () => {
+  assert.equal(rentDeal.isDongRecommendation({ radiusMeters: null }), true);
+  assert.equal(rentDeal.isDongRecommendation({ radiusMeters: 500 }), false);
+});
