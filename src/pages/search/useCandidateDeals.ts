@@ -7,7 +7,7 @@ import type { RentDeals } from '../../types/search';
 const HOVER_DELAY_MS = 250;
 const RADIUS_M = 500;
 
-// 마우스를 올린 후보지의 동 경계·실거래가. 마우스를 떼도 마지막 후보지 것을 남긴다(지도로 옮겨 핀을 누를 수 있게).
+// 마우스를 올린 후보지가 속한 법정동 하나의 경계·실거래가. 마우스를 떼도 마지막 후보지 것을 남긴다(지도로 옮겨 핀을 누를 수 있게).
 // 한 번 받은 후보지는 다시 부르지 않는다. 못 받으면 null로 남겨 지도에 아무것도 그리지 않는다.
 export function useCandidateDeals(workspaceId: number, candidates: Candidate[] | null | undefined) {
   const [shownId, setShownId] = useState<number | null>(null);
@@ -23,7 +23,7 @@ export function useCandidateDeals(workspaceId: number, candidates: Candidate[] |
   useEffect(() => {
     if (targetId === null || latitude === null || longitude === null || loaded) return;
     let current = true;
-    getRentDeals(workspaceId, latitude, longitude, RADIUS_M).then(
+    getRentDeals(workspaceId, latitude, longitude, RADIUS_M, true).then(
       (data) => {
         if (current) setResults((r) => ({ ...r, [targetId]: data }));
       },

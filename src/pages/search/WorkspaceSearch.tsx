@@ -18,12 +18,12 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { dealDotLabel, dealPrice, dongMapLabel } from '../../lib/rentDealApi';
+import { dealDotLabel, dealPrice, dongMapLabel, isDongRecommendation } from '../../lib/rentDealApi';
 import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
-import type { Suggestion } from '../../types/search';
+import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
@@ -32,6 +32,7 @@ import ConditionBox from './ConditionBox';
 import RentDealPanel from './RentDealPanel';
 import { useRecommendations } from './useRecommendations';
 import { useCandidateDeals } from './useCandidateDeals';
+import { useDongAreas } from './useDongAreas';
 import { useRentDeals } from './useRentDeals';
 import { useWorkspaceCandidates } from './useWorkspaceCandidates';
 import '../candidates/CandidateList.css';
@@ -161,15 +162,27 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [candidates, items, recommendationNumber],
   );
 
-  // 지도에 그리는 집 정보(마우스를 올린 후보지, 없으면 집 정보를 보고 있는 추천 위치)의 범위를 법정동 경계로 그린다.
-  // id는 그 후보지·추천 위치의 마커와 같아서, 마커를 강조하면 경계도 같이 강조된다.
-  const areaId = candidateTarget ? candidateTarget.candidateId : rentDeals.target ? -rentDeals.target.recommendationId : null;
-  const areas = useMemo<MapArea[]>(() => {
-    if (areaId === null) return [];
-    return (mapDeals?.dongStats ?? []).flatMap((stat): MapArea[] =>
-      stat.boundary && stat.boundary.length > 0 ? [{ id: areaId, rings: stat.boundary }] : [],
-    );
-  }, [areaId, mapDeals]);
+  // 동 단위 추천은 모두 그 동 범위를 지도에 그린다. 마우스를 올린 후보지, 또는 집 정보를 보는 예전 역 단위 추천이 있으면
+  // 그 범위도 그린다(같은 동은 한 번만, 후보지가 먼저). id는 그 후보지·추천 마커와 같아서 마커를 강조하면 경계도 강조된다.
+  const dongAreas = useDongAreas(workspace.id, items);
+  const shownStats = useMemo(() => {
+    const list: { id: number; stat: RentDongStat }[] = [];
+    if (candidateTarget) list.push(...(candidateDeals.data?.dongStats ?? []).map((stat) => ({ id: candidateTarget.candidateId, stat })));
+    else if (rentDeals.target && !isDongRecommendation(rentDeals.target)) {
+      const id = -rentDeals.target.recommendationId;
+      list.push(...(rentDeals.data?.dongStats ?? []).map((stat) => ({ id, stat })));
+    }
+    list.push(...dongAreas.map(({ recommendationId, stat }) => ({ id: -recommendationId, stat })));
+    const seen = new Set<string>();
+    return list.filter(({ stat }) => !seen.has(stat.dong) && Boolean(seen.add(stat.dong)));
+  }, [candidateTarget, candidateDeals.data, rentDeals.target, rentDeals.data, dongAreas]);
+  const areas = useMemo<MapArea[]>(
+    () =>
+      shownStats.flatMap(({ id, stat }): MapArea[] =>
+        stat.boundary && stat.boundary.length > 0 ? [{ id, rings: stat.boundary }] : [],
+      ),
+    [shownStats],
+  );
   const dots = useMemo<MapDot[]>(
     () =>
       (mapDeals?.deals ?? []).flatMap((deal, i): MapDot[] =>
@@ -189,15 +202,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [mapDeals, candidateTarget, showAllDeals],
   );
   // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
+  // 동 가운데에 그 동 단독·다가구 시세. 라벨은 가운데 바로 아래에 붙고, 동 추천 마커는 바로 위에 선다
   const dongLabels = useMemo<MapLabel[]>(
     () =>
-      (mapDeals?.dongStats ?? []).flatMap((stat): MapLabel[] => {
+      shownStats.flatMap(({ stat }): MapLabel[] => {
         const text = dongMapLabel(stat);
         return text && stat.latitude !== null && stat.longitude !== null
           ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
           : [];
       }),
-    [mapDeals],
+    [shownStats],
   );
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
