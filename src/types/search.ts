@@ -32,7 +32,7 @@ export interface Analysis {
 }
 export interface Recommendation {
   recommendationId: number; placeName: string; latitude: number | null; longitude: number | null;
-  // 추천 범위 반경(m). 지도에 원으로 그린다. 반경이 없던 예전 추천은 null (핀만)
+  // 추천 범위 반경(m). 예전 역 단위 추천만 있고, 법정동 단위 추천은 null이다 (그 동 하나가 범위)
   radiusMeters: number | null;
   reason: string; kakaoPlaceId: string | null; addedAsCandidate: boolean; candidateId: number | null;
 }

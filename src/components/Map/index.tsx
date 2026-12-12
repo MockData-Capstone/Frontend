@@ -413,7 +413,7 @@ function KakaoMapView({
     };
   }, [map, dots, zoomLevel]);
 
-  // 동 시세 라벨. 점·마커보다 아래에 깐다
+  // 동 시세 라벨. 점·마커보다 아래에 깔고, 좌표 바로 아래에 붙인다(같은 자리 이름 마커는 좌표 위에 선다)
   useEffect(() => {
     if (!map) return;
     const overlays = labels.map((label) => {
@@ -427,6 +427,7 @@ function KakaoMapView({
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(label.latitude, label.longitude),
         content: el,
+        yAnchor: 0,
         zIndex: 0,
       });
       overlay.setMap(map);
