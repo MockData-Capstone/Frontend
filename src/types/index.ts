@@ -140,11 +140,13 @@ export interface NoiseInfo {
 }
 
 // LOC-03 — CandidateResponse.location. 산출 자체가 안 됐으면 각 항목이 null("정보 없음").
+// analyzing: 후보지를 막 추가해 아직 분석하는 중(CAND-01). 이때 null은 "정보 없음"이 아니라 "분석 중"이다.
 export interface LocationInfo {
   slope: SlopeInfo | null;
   vehicleAccess: VehicleInfo | null;
   sunlight?: SunlightInfo | null;
   noise?: NoiseInfo | null;
+  analyzing?: boolean;
 }
 
 // VOTE — Backend vote/entity/VoteChoice
@@ -170,10 +172,12 @@ export interface CandidateVotes {
   votes: { userId: number; nickname: string; profileImageUrl: string | null; choice: VoteChoice }[];
 }
 
-// 그룹 연결 CANDIDATE_UPDATED(이름 수정)·CANDIDATE_REMOVED의 data. CANDIDATE_ADDED는 Candidate 전체가 온다.
+// 그룹 연결 CANDIDATE_UPDATED·CANDIDATE_REMOVED의 data. CANDIDATE_ADDED는 Candidate 전체가 온다.
+// CANDIDATE_UPDATED는 이름 수정이면 { candidateId, name }, 입지 분석이 끝났으면 location도 함께 온다.
 export interface CandidateRenamedData {
   candidateId: number;
   name: string;
+  location?: LocationInfo;
 }
 
 export interface CandidateRemovedData {

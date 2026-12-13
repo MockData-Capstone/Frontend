@@ -5,8 +5,10 @@ import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages, useWorkspaceReconnect } from '../../app/providers/useWorkspaceSocket';
+import Analyzing from '../../components/Analyzing';
 import HeaderSearch from '../../components/HeaderSearch';
 import MapView, { type RoadviewTarget } from '../../components/Map';
+import { useAnalyzingRefresh } from '../../hooks/useAnalyzingRefresh';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import {
@@ -121,6 +123,13 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
       .catch(() => {});
   });
 
+  // 막 추가한 후보지는 입지 분석 결과가 그룹 연결로 온다. 통지를 놓쳐도 결과가 뜨도록 분석 중에는 다시 불러온다.
+  useAnalyzingRefresh(Boolean(candidate?.location.analyzing), () => {
+    getCandidate(candidateId)
+      .then((latest) => setCandidate((current) => (current ? { ...current, location: latest.location } : latest)))
+      .catch(() => {});
+  });
+
   const markers = useMemo(() => toMarkers(all), [all]);
   const roadviewStates = useRoadviewAccess(
     candidate ? [{ id: candidate.candidateId, latitude: candidate.latitude, longitude: candidate.longitude }] : [],
@@ -164,7 +173,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const { slope, vehicleAccess, sunlight = null, noise = null } = candidate.location;
+  const { slope, vehicleAccess, sunlight = null, noise = null, analyzing = false } = candidate.location;
   const roadviewState = roadviewStates[candidate.candidateId] ?? 'checking';
   const verdict = vehicleVerdict(vehicleAccess, roadviewState);
   const basis = vehicleBasis(verdict);
@@ -298,105 +307,119 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
         <section>
           <div className="candidate-detail__card">
-            <h2 className="candidate-detail__card-title">목적지까지 걷는 길</h2>
-            {slope && slope.averagePercent !== null ? (
-              <>
-                {slope.destination && (
-                  <p className="candidate-detail__destination">{slope.destination}</p>
-                )}
-                <div className="candidate-detail__numbers">
-                  <div>
-                    <p className="candidate-detail__number-label">평균 경사</p>
-                    <p className="candidate-detail__number">
-                      {formatPercent(slope.averagePercent)}
-                    </p>
-                  </div>
-                  {slope.maxPercent !== null && (
+            <div className="candidate-detail__card-body">
+              <h2 className="candidate-detail__card-title">목적지까지 걷는 길</h2>
+              {analyzing && !slope ? (
+                <Analyzing label="경사도 분석 중" />
+              ) : slope && slope.averagePercent !== null ? (
+                <div className="analyzing-reveal">
+                  {slope.destination && (
+                    <p className="candidate-detail__destination">{slope.destination}</p>
+                  )}
+                  <div className="candidate-detail__numbers">
                     <div>
-                      <p className="candidate-detail__number-label">최대 경사</p>
-                      <p className="candidate-detail__number">{formatPercent(slope.maxPercent)}</p>
+                      <p className="candidate-detail__number-label">평균 경사</p>
+                      <p className="candidate-detail__number">
+                        {formatPercent(slope.averagePercent)}
+                      </p>
                     </div>
+                    {slope.maxPercent !== null && (
+                      <div>
+                        <p className="candidate-detail__number-label">최대 경사</p>
+                        <p className="candidate-detail__number">{formatPercent(slope.maxPercent)}</p>
+                      </div>
+                    )}
+                  </div>
+                  {slope.grade && (
+                    <span className="candidate-detail__grade">{gradeLabel(slope.grade)}</span>
+                  )}
+                  <SlopeGauge average={slope.averagePercent} max={slope.maxPercent} />
+                  {slope.estimated && (
+                    <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>
                   )}
                 </div>
-                {slope.grade && (
-                  <span className="candidate-detail__grade">{gradeLabel(slope.grade)}</span>
-                )}
-                <SlopeGauge average={slope.averagePercent} max={slope.maxPercent} />
-                {slope.estimated && (
-                  <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>
-                )}
-              </>
-            ) : (
-              <p className="candidate-detail__empty">경로 정보 없음</p>
-            )}
+              ) : (
+                <p className="candidate-detail__empty">경로 정보 없음</p>
+              )}
 
-            <h3 className="candidate-detail__section-title">차량 진입</h3>
-            <div className="candidate-detail__numbers">
-              <div>
-                <p className="candidate-detail__number-label">판정</p>
-                <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
-                  {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
-                </p>
-                {basis && <p className="candidate-detail__basis">{basis}</p>}
-              </div>
-              <div>
-                <p className="candidate-detail__number-label">골목 폭</p>
-                <p className="candidate-detail__number">{alleyWidth !== null ? formatMeters(alleyWidth) : '—'}</p>
-                <p className="candidate-detail__basis">
-                  {alleyWidth !== null
-                    ? '큰길에서 가장 좁은 곳'
-                    : verdict.stage === 'PARCEL'
-                      ? '토지 정보로 판정해 폭은 계산하지 않음'
-                      : verdict.stage === 'AERIAL'
-                        ? 'VLM이 판정해 폭은 계산하지 않음'
-                        : '건물 자료 밖이라 계산 못 함'}
-                </p>
-              </div>
-            </div>
-            {verdict.stage !== 'VLM' && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
+              <h3 className="candidate-detail__section-title">차량 진입</h3>
+              {analyzing && !vehicleAccess ? (
+                <Analyzing label="차량 진입 분석 중" />
+              ) : (
+                <div className="analyzing-reveal">
+                  <div className="candidate-detail__numbers">
+                    <div>
+                      <p className="candidate-detail__number-label">판정</p>
+                      <p className={`candidate-detail__vehicle is-${verdict.access.toLowerCase()}`}>
+                        {roadviewState === 'checking' && verdict.stage === 'NONE' ? '확인 중' : vehicleLabel(verdict.access)}
+                      </p>
+                      {basis && <p className="candidate-detail__basis">{basis}</p>}
+                    </div>
+                    <div>
+                      <p className="candidate-detail__number-label">골목 폭</p>
+                      <p className="candidate-detail__number">{alleyWidth !== null ? formatMeters(alleyWidth) : '—'}</p>
+                      <p className="candidate-detail__basis">
+                        {alleyWidth !== null
+                          ? '큰길에서 가장 좁은 곳'
+                          : verdict.stage === 'PARCEL'
+                            ? '토지 정보로 판정해 폭은 계산하지 않음'
+                            : verdict.stage === 'AERIAL'
+                              ? 'VLM이 판정해 폭은 계산하지 않음'
+                              : '건물 자료 밖이라 계산 못 함'}
+                      </p>
+                    </div>
+                  </div>
+                  {verdict.stage !== 'VLM' && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
+                </div>
+              )}
 
-            {/* LOC-04 일조·소음: 백엔드가 추정해 둔 값 (항상 추정치) */}
-            <h3 className="candidate-detail__section-title">일조 · 소음</h3>
-            <div className="candidate-detail__numbers">
-              <div>
-                <p className="candidate-detail__number-label">일조 (동지 기준)</p>
-                {sunlight ? (
-                  <>
-                    <p className={`candidate-detail__level is-sun-${sunlight.grade.toLowerCase()}`}>
-                      {sunlightLabel(sunlight.grade)}
-                    </p>
-                    <p className="candidate-detail__basis">{sunlight.message}</p>
-                  </>
-                ) : (
-                  <p className="candidate-detail__empty">정보 없음</p>
-                )}
+              {/* LOC-04 일조·소음: 백엔드가 추정해 둔 값 (항상 추정치) */}
+              <h3 className="candidate-detail__section-title">일조 · 소음</h3>
+              <div className="candidate-detail__numbers">
+                <div>
+                  <p className="candidate-detail__number-label">일조 (동지 기준)</p>
+                  {analyzing && !sunlight ? (
+                    <Analyzing />
+                  ) : sunlight ? (
+                    <div className="analyzing-reveal">
+                      <p className={`candidate-detail__level is-sun-${sunlight.grade.toLowerCase()}`}>
+                        {sunlightLabel(sunlight.grade)}
+                      </p>
+                      <p className="candidate-detail__basis">{sunlight.message}</p>
+                    </div>
+                  ) : (
+                    <p className="candidate-detail__empty">정보 없음</p>
+                  )}
+                </div>
+                <div>
+                  <p className="candidate-detail__number-label">소음 위험</p>
+                  {analyzing && !noise ? (
+                    <Analyzing />
+                  ) : noise ? (
+                    <div className="analyzing-reveal">
+                      <p className={`candidate-detail__level is-noise-${noise.grade.toLowerCase()}`}>
+                        {noiseLabel(noise.grade)}
+                      </p>
+                      <p className="candidate-detail__basis">
+                        {noise.warnings.length > 0 ? `주의할 곳 ${noise.warnings.length}곳` : '주변에 큰 소음원 없음'}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="candidate-detail__empty">정보 없음</p>
+                  )}
+                </div>
               </div>
-              <div>
-                <p className="candidate-detail__number-label">소음 위험</p>
-                {noise ? (
-                  <>
-                    <p className={`candidate-detail__level is-noise-${noise.grade.toLowerCase()}`}>
-                      {noiseLabel(noise.grade)}
-                    </p>
-                    <p className="candidate-detail__basis">
-                      {noise.warnings.length > 0 ? `주의할 곳 ${noise.warnings.length}곳` : '주변에 큰 소음원 없음'}
-                    </p>
-                  </>
-                ) : (
-                  <p className="candidate-detail__empty">정보 없음</p>
-                )}
-              </div>
+              {noise && noise.warnings.length > 0 && (
+                <ul className="candidate-detail__warnings">
+                  {noise.warnings.map((w) => (
+                    <li key={`${w.source}-${w.name ?? w.count}`} className={`is-${w.level.toLowerCase()}`}>
+                      {w.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(sunlight || noise) && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
             </div>
-            {noise && noise.warnings.length > 0 && (
-              <ul className="candidate-detail__warnings">
-                {noise.warnings.map((w) => (
-                  <li key={`${w.source}-${w.name ?? w.count}`} className={`is-${w.level.toLowerCase()}`}>
-                    {w.message}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(sunlight || noise) && <p className="candidate-detail__estimated">추정치 — 현장 확인 필요</p>}
 
             <div className="candidate-detail__card-actions">
               <button
