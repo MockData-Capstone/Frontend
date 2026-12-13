@@ -31,7 +31,14 @@ import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import DeviceCheck from './DeviceCheck';
 import { ChatPeek, ChatSheet } from './BroadcastChat';
-import { activeRecording, endNotice, formatElapsed, recordingEndNotice, secondsLeft } from './format';
+import {
+  activeRecording,
+  broadcastClosedNotice,
+  endNotice,
+  formatElapsed,
+  recordingEndNotice,
+  secondsLeft,
+} from './format';
 import { claimHandover, type HostHandover, parkHandover, peekHandover } from './handover';
 import HostHandoffDialog from './HostHandoffDialog';
 import { RecordingIndicator } from './RecordingConsent';
@@ -381,6 +388,10 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
 
   const ended = snapshot?.ended ?? null;
   const endedNow = ended !== null;
+  // 다른 탭·기기가 송출을 가져갔거나 집보기에서 빠져 이 화면의 연결이 닫혔다(다시 접속하지 않는다).
+  // 끝났을 때처럼 송출을 멈춘다: 녹화·카메라·마이크·화면 꺼짐 방지를 끄고 컨트롤을 막는다.
+  const closed = snapshot?.closed ?? null;
+  const stopped = endedNow || closed !== null;
   const tourCandidateId = tour?.candidate?.candidateId ?? null;
   // 시작하기 전에는 고른 후보지 이름을 시작 전 확인 창에 쓴다.
   const lookupCandidateId = tourCandidateId ?? candidateId ?? null;
@@ -404,15 +415,18 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
 
   // TOUR-07 투어를 시작하면 서버가 녹화를 만든다. 호스트 기기는 송출 중인 카메라·마이크를 구간별로 녹화해 올리고,
   // 녹화가 끝나면(투어 종료·최대 크기) 남은 조각까지 올린다. 화면을 새로 열면 새 구간으로 이어 간다.
+  // 다른 탭·기기가 송출을 가져가면 이 화면은 녹화를 바로 멈추고 남은 조각은 버린다(새 화면 녹화와 겹치지 않게, 12-13 사용자 결정).
   const recordingMimeType = pickRecordingMimeType();
   const recordingNow =
-    recording?.status === 'RECORDING' && tour?.host.userId === meId && !ended ? recording : null;
+    recording?.status === 'RECORDING' && tour?.host.userId === meId && !stopped ? recording : null;
   const recordingId = recordingNow?.recordingId ?? null;
   // D7 녹화에는 호스트 마이크와 다른 참여자 목소리를 섞어 넣는다(섞기를 못 하면 호스트 마이크만).
   const voiceInputs = useEffectEvent(() => [
     stream?.getAudioTracks()[0],
     ...(snapshot?.remoteAudio ?? []).map((voice) => voice.stream.getAudioTracks()[0]),
   ]);
+  // 녹화기를 정리할 때 부른다. Effect Event라 정리하는 그 렌더의 연결 상태를 본다.
+  const replacedNow = useEffectEvent(() => closed === 'replaced');
   useEffect(() => {
     if (recordingId === null || !stream || !recordingMimeType) return;
     const mix = createVoiceMix();
@@ -432,7 +446,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     recorderRef.current = recorder;
     return () => {
       // 마지막 조각까지 섞은 소리가 들어가도록 녹화기가 멈춘 뒤에 섞기를 닫는다.
-      void recorder.stop().finally(() => mix?.close());
+      const done = replacedNow() ? recorder.discard() : recorder.stop();
+      void done.finally(() => mix?.close());
       if (recorderRef.current === recorder) recorderRef.current = null;
       if (mixRef.current === mix) mixRef.current = null;
     };
@@ -444,13 +459,14 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     mixRef.current?.setInputs(voiceInputs());
   }, [remoteAudio]);
 
-  // 끝나면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다.
+  // 끝났거나 이 화면의 연결이 닫히면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다
+  // (다른 탭·기기가 가져갔으면 위 녹화 effect가 남은 조각을 버린다).
   useEffect(() => {
-    if (!ended) return;
+    if (!stopped) return;
     const recorder = recorderRef.current;
     if (recorder) recorder.stop().finally(() => stopStream(stream));
     else stopStream(stream);
-  }, [ended, stream]);
+  }, [stopped, stream]);
 
   // TOUR-11 보낸 요청은 1분(expiresAt)이 지나면 무효다. 서버는 따로 알리지 않아 여기서 시간으로 판단한다.
   const expireHandoff = useEffectEvent((request: TourHostHandoff) => {
@@ -465,7 +481,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   }, [pendingHandoff]);
 
   // 송출하는 동안 화면이 꺼지지 않게 한다. 화면이 꺼지면 카메라가 멈춰 투어가 끊긴다.
-  const broadcasting = phase === 'live' && !ended;
+  const broadcasting = phase === 'live' && !stopped;
   useEffect(() => {
     if (!broadcasting || !('wakeLock' in navigator)) return;
     let lock: WakeLockSentinel | null = null;
@@ -617,8 +633,8 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
       title: `${handedTo} 님에게 호스트를 넘겼어요`,
       text: '남은 녹화를 올리고 시청 화면으로 옮기는 중이에요.',
     };
-  } else if (snapshot?.closed === 'replaced') {
-    message = { title: '다른 탭에서 송출을 이어가고 있어요', text: '이 화면의 연결은 끊었어요.' };
+  } else if (closed) {
+    message = broadcastClosedNotice(closed);
   } else if (phase === 'unsupported') {
     message = {
       title: '카메라를 켤 수 없어요',

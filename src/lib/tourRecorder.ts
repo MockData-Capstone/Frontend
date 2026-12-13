@@ -118,6 +118,8 @@ export class TourRecorder {
   // stop()을 불렀거나 서버가 녹화를 끝냈다
   private closed = false;
   private finished = false;
+  // discard()를 불러 아직 올리지 않은 조각은 더 올리지 않는다
+  private dropped = false;
   private wakeClosed: () => void = () => {};
   private readonly closedSignal = new Promise<void>((resolve) => {
     this.wakeClosed = resolve;
@@ -155,6 +157,20 @@ export class TourRecorder {
       await this.closeCurrent(true);
       await this.backlog;
     });
+  }
+
+  // 녹화를 바로 멈추고 아직 올리지 않은 조각은 버린다. 다른 탭·기기가 송출을 가져갔을 때 부른다
+  // (새 화면의 녹화와 겹치는 구간을 남기지 않는다, 12-13 사용자 결정). 이미 보내는 중인 조각 하나는 끝까지 간다.
+  // 녹화기가 멈추면 끝난다. 여러 번 불러도 되고, 뒤에 stop()을 불러도 더 올리지 않는다.
+  discard(): Promise<void> {
+    this.dropped = true;
+    this.close();
+    const segment = this.segment;
+    this.segment = null;
+    if (!segment) return Promise.resolve();
+    segment.cancelRotation();
+    segment.handle?.stop();
+    return segment.stopped;
   }
 
   private schedule(task: () => Promise<void>): Promise<void> {
@@ -269,7 +285,7 @@ export class TourRecorder {
   private enqueue(segment: Segment, chunk: Blob) {
     const seq = segment.seq++;
     segment.uploads = segment.uploads.then(async () => {
-      for (let attempt = 0; !segment.lost && !this.finished; attempt++) {
+      for (let attempt = 0; !segment.lost && !this.finished && !this.dropped; attempt++) {
         try {
           await this.deps.uploadChunk(this.recordingId, segment.no, seq, chunk);
           return;

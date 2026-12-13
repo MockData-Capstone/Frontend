@@ -299,7 +299,8 @@ export default function TourViewerPage() {
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
   else if (snapshot?.closed === 'replaced')
-    placeholder = '다른 탭에서 집보기를 열어 이 화면의 연결을 끊었어요.';
+    placeholder = '다른 탭이나 기기에서 집보기를 열어 이 화면의 연결을 끊었어요.';
+  else if (snapshot?.closed === 'rejected') placeholder = '집보기 연결이 끊겼어요. 나갔다가 다시 들어와 주세요.';
   else if (error) placeholder = '집보기에 참여하지 못했어요.';
   else if (!entered) placeholder = '참여 전에 마이크를 확인하는 중이에요.';
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
