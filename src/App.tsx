@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './app/providers/useAuth';
 import { cancelInviteJoin, isInviteJoinFlow } from './lib/invite';
+import ErrorBoundary from './components/ErrorBoundary';
 import LoadState from './components/LoadState';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -41,7 +42,9 @@ function App() {
     if (!accessToken && !isInviteJoinFlow(pathname)) cancelInviteJoin();
   }, [accessToken, pathname]);
 
+  // 화면 오류·새 배포로 화면 조각을 못 받은 경우에도 빈 화면 대신 안내를 보여 준다. 주소가 바뀌면 다시 그려 본다.
   return (
+    <ErrorBoundary resetKey={pathname}>
     <Suspense fallback={<LoadState status="loading" />}>
     <Routes>
       <Route path="/" element={<Home />} />
@@ -137,6 +140,7 @@ function App() {
       <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }
 

@@ -100,10 +100,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     () => (focusId === null ? (items.find((i) => i.latitude !== null && i.longitude !== null) ?? null) : null),
     [focusId, items],
   );
-  const rentDeals = useRentDeals(workspace.id, firstRecommendation);
+  // 상단 조건을 바꾸면(내가 저장, 다른 멤버의 확정·수정) 조건에 맞는 거래·매물 링크를 바로 다시 받는다 (REC-02).
+  const rentDeals = useRentDeals(workspace.id, firstRecommendation, conditions.revision);
   // 후보지에 마우스를 올리면 그 후보지의 동 경계·실거래 핀을 지도에 그린다(지도는 옮기지 않는다).
   // 띄워 두면 추천 위치의 집 정보보다 앞서 지도에 그리고, 추천 위치의 [이 동네 집 정보 보기]를 누르면 지운다.
-  const candidateDeals = useCandidateDeals(workspace.id, candidates);
+  const candidateDeals = useCandidateDeals(workspace.id, candidates, conditions.revision);
   const candidateTarget = candidateDeals.data ? candidateDeals.target : null;
   const mapDeals = candidateTarget ? candidateDeals.data : rentDeals.data;
   const inProgress = recommendations.requesting || analysis?.status === 'IN_PROGRESS';
