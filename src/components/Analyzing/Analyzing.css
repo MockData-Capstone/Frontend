@@ -1,0 +1,61 @@
+.analyzing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.analyzing--compact {
+  gap: 6px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.analyzing__spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 999px;
+  animation: analyzing-spin 0.8s linear infinite;
+}
+
+.analyzing--compact .analyzing__spinner {
+  width: 12px;
+  height: 12px;
+}
+
+/* 분석 결과가 오면 자리를 바꿔 끼우며 살짝 나타나게 한다 */
+.analyzing-reveal {
+  animation: analyzing-reveal 0.35s ease-out;
+}
+
+@keyframes analyzing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes analyzing-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analyzing__spinner {
+    animation-duration: 2.4s;
+  }
+
+  .analyzing-reveal {
+    animation: none;
+  }
+}

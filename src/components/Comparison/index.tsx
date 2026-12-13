@@ -5,6 +5,7 @@ import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import { getErrorMessage } from '../../lib/authApi';
 import { getComparison } from '../../lib/comparisonApi';
+import { useAnalyzingRefresh } from '../../hooks/useAnalyzingRefresh';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { vehicleVerdict, vehicleVerdictSummary, type RoadviewState } from '../../lib/roadview';
 import { badgeNumber, formatPercent, gradeLabel } from '../../pages/candidates/format';
@@ -12,13 +13,22 @@ import type { ComparisonResult, ComparisonRow } from '../../types/search';
 import LoadState from '../LoadState';
 import './Comparison.css';
 
-type Row = { label: string; value: (item: ComparisonRow, roadview: RoadviewState) => string; strong?: boolean };
+type Row = {
+  label: string;
+  value: (item: ComparisonRow, roadview: RoadviewState) => string;
+  strong?: boolean;
+  // 입지 분석 결과로 채우는 항목. 후보지를 막 추가해 분석 중이면 값 대신 "분석 중"을 보여 준다.
+  analyzed?: (item: ComparisonRow) => boolean;
+};
+
+const ANALYZING_TEXT = '분석 중…';
 
 const ROWS: Row[] = [
   {
     label: '평균 경사',
     strong: true,
     value: (i) => (i.slope?.averagePercent != null ? formatPercent(i.slope.averagePercent) : '정보 없음'),
+    analyzed: (i) => i.slope != null,
   },
   {
     label: '최대 경사',
@@ -27,14 +37,16 @@ const ROWS: Row[] = [
       i.slope?.maxPercent != null
         ? `${formatPercent(i.slope.maxPercent)}${i.slope.grade ? ` · ${gradeLabel(i.slope.grade)}` : ''}`
         : '정보 없음',
+    analyzed: (i) => i.slope != null,
   },
   {
     label: '차량 진입',
     // 1차 로드뷰 유무 + 2차 VLM(불법 주정차) 판정
     value: (i, roadview) =>
       vehicleVerdictSummary(vehicleVerdict(i.vehicleAccess, roadview), roadview).replace('차량 진입 ', ''),
+    analyzed: (i) => i.vehicleAccess != null,
   },
-  { label: '경사 기준 목적지', value: (i) => i.slope?.destination ?? '—' },
+  { label: '경사 기준 목적지', value: (i) => i.slope?.destination ?? '—', analyzed: (i) => i.slope != null },
   { label: '투표', value: (i) => `찬성 ${i.votes.agreeCount} · 반대 ${i.votes.disagreeCount}` },
 ];
 
@@ -85,6 +97,9 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
       if (opener?.isConnected) opener.focus();
     };
   }, []);
+
+  // 분석 중인 후보지가 있으면 통지를 놓쳐도 결과가 뜨도록 다시 불러온다.
+  useAnalyzingRefresh(Boolean(result?.items.some((i) => i.locationAnalyzing)), () => void load());
 
   const items = result?.items ?? [];
   const chosen = selected ?? items[0]?.candidateId ?? null;
@@ -147,7 +162,9 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
                       key={item.candidateId}
                       className={`${item.candidateId === chosen ? 'is-chosen' : ''}${row.strong ? ' is-strong' : ''}`}
                     >
-                      {row.value(item, roadviewStates[item.candidateId] ?? 'checking')}
+                      {item.locationAnalyzing && row.analyzed && !row.analyzed(item)
+                        ? ANALYZING_TEXT
+                        : row.value(item, roadviewStates[item.candidateId] ?? 'checking')}
                     </td>
                   ))}
                 </tr>
