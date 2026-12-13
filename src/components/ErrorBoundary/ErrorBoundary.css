@@ -1,0 +1,39 @@
+/* 화면 오류 안내 (ErrorBoundary). 머리글까지 사라진 상태라 화면 가운데에 카드 하나만 둔다. */
+.error-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px;
+  background: var(--bg-muted);
+}
+
+.error-screen__card {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px 24px;
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.error-screen__title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.error-screen__text {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.error-screen__actions {
+  display: grid;
+  gap: 8px;
+}

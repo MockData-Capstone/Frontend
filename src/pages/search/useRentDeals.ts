@@ -13,7 +13,9 @@ interface Result {
 
 // 추천 위치 하나의 집 정보(동 경계·실거래가). auto를 넘기면 버튼을 누르지 않아도 그 위치를 먼저 띄운다.
 // 다른 위치를 고르면 앞 요청 결과는 버린다. 닫으면 auto도 다시 띄우지 않는다(auto가 바뀌면 다시 띄운다).
-export function useRentDeals(workspaceId: number, auto: Recommendation | null = null) {
+// 조건에 맞는 거래·매물 링크는 서버가 그때 그룹 조건으로 만든다. 조건이 바뀌면(conditionRevision) 다시 받고,
+// 새 값이 올 때까지는 앞 값을 그대로 보여 준다(지도 핀이 깜빡이지 않게).
+export function useRentDeals(workspaceId: number, auto: Recommendation | null = null, conditionRevision = 0) {
   const [chosen, setChosen] = useState<Recommendation | null>(null);
   const [closedAutoId, setClosedAutoId] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -42,7 +44,7 @@ export function useRentDeals(workspaceId: number, auto: Recommendation | null = 
     return () => {
       current = false;
     };
-  }, [workspaceId, targetId, latitude, longitude, radius, singleDong]);
+  }, [workspaceId, targetId, latitude, longitude, radius, singleDong, conditionRevision]);
 
   const shown = result && result.recommendationId === targetId ? result : null;
 

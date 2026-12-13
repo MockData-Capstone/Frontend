@@ -9,32 +9,44 @@ const RADIUS_M = 500;
 
 // 마우스를 올린 후보지가 속한 법정동 하나의 경계·실거래가. 마우스를 떼도 마지막 후보지 것을 남긴다(지도로 옮겨 핀을 누를 수 있게).
 // 한 번 받은 후보지는 다시 부르지 않는다. 못 받으면 null로 남겨 지도에 아무것도 그리지 않는다.
-export function useCandidateDeals(workspaceId: number, candidates: Candidate[] | null | undefined) {
+// 조건에 맞는 거래(흐리지 않은 핀)는 서버가 그때 그룹 조건으로 정한다. 조건이 바뀌면(conditionRevision) 받아 둔 것을 모두 다시 받고,
+// 새 값이 올 때까지는 앞 값을 보여 준다.
+export function useCandidateDeals(workspaceId: number, candidates: Candidate[] | null | undefined, conditionRevision = 0) {
   const [shownId, setShownId] = useState<number | null>(null);
-  const [results, setResults] = useState<Record<number, RentDeals | null>>({});
+  const [cache, setCache] = useState<{ revision: number; results: Record<number, RentDeals | null> }>(() => ({
+    revision: conditionRevision,
+    results: {},
+  }));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const target = candidates?.find((c) => c.candidateId === shownId) ?? null;
   const targetId = target?.candidateId ?? null;
   const latitude = target?.latitude ?? null;
   const longitude = target?.longitude ?? null;
-  const loaded = targetId !== null && results[targetId] !== undefined;
+  const loaded = targetId !== null && cache.revision === conditionRevision && cache.results[targetId] !== undefined;
 
   useEffect(() => {
     if (targetId === null || latitude === null || longitude === null || loaded) return;
     let current = true;
+    // 지금 조건으로 받은 것만 모은다. 조건이 바뀐 뒤 처음 받은 값이면 앞 조건의 결과는 버린다.
+    const keep = (value: RentDeals | null) =>
+      setCache((c) =>
+        c.revision === conditionRevision
+          ? { revision: c.revision, results: { ...c.results, [targetId]: value } }
+          : { revision: conditionRevision, results: { [targetId]: value } },
+      );
     getRentDeals(workspaceId, latitude, longitude, RADIUS_M, true).then(
       (data) => {
-        if (current) setResults((r) => ({ ...r, [targetId]: data }));
+        if (current) keep(data);
       },
       () => {
-        if (current) setResults((r) => ({ ...r, [targetId]: null }));
+        if (current) keep(null);
       },
     );
     return () => {
       current = false;
     };
-  }, [workspaceId, targetId, latitude, longitude, loaded]);
+  }, [workspaceId, targetId, latitude, longitude, loaded, conditionRevision]);
 
   useEffect(
     () => () => {
@@ -56,5 +68,5 @@ export function useCandidateDeals(workspaceId: number, candidates: Candidate[] |
     setShownId(null);
   }, []);
 
-  return { target, data: targetId === null ? null : (results[targetId] ?? null), preview, clear };
+  return { target, data: targetId === null ? null : (cache.results[targetId] ?? null), preview, clear };
 }

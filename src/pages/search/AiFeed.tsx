@@ -100,7 +100,9 @@ export default function AiFeed({
   const conditionCount = countConditions(conditions);
   const pending = suggestions.filter((s) => !s.accepted);
 
-  if (conditionCount === 0) {
+  // 분석이 대화에서 조건을 하나도 못 찾았을 때만 "추출 조건 없음"이다. 상단 그룹 조건을 모두 지워
+  // 보여 줄 조건이 0개가 되어도 추천 위치는 그대로 둔다(예전에는 추천 목록이 통째로 사라졌다).
+  if (countConditions(analysis.conditions) === 0) {
     return (
       <StateCard title="추출 조건 없음" lines={['집 찾기 조건을 찾지 못했어요.', '지역·예산·방 구조 등을 대화에 보충하고', '다시 분석을 요청해 주세요.']}>
         <button type="button" className="button button--primary button--block" onClick={onGoChat}>
@@ -115,9 +117,15 @@ export default function AiFeed({
       <ol className="ai-feed__list">
         <li className="ai-feed__entry">
           <p className="ai-feed__bubble is-ai">
-            <strong>조건 {conditionCount}개를 정리했어요.</strong>
+            <strong>{conditionCount > 0 ? `조건 ${conditionCount}개를 정리했어요.` : '정해 둔 조건이 없어요.'}</strong>
             <br />
             {grouped ? '보증금·월세·방 구조 등은 상단 그룹 조건을 따라요.' : '검토 후 확정할 수 있어요.'}
+            {/* 추천 위치는 AI가 대화의 지역·목적지·편의시설로만 고른다. 조건을 바꿔도 위치는 그대로고, 집 정보만 다시 계산한다. */}
+            {items.length > 0 && (
+              <span className="ai-feed__note">
+                추천 위치는 대화에서 나온 지역·목적지로 골라요. 조건을 바꾸면 집 정보(실거래가·매물 링크)를 바로 다시 계산해요.
+              </span>
+            )}
           </p>
         </li>
         {items.length > 0 ? (
