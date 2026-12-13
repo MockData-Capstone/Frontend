@@ -149,6 +149,21 @@ export interface LocationInfo {
   analyzing?: boolean;
 }
 
+// LOC-03 주소 검색 — Backend location/dto/AddressLocationResponse (GET /api/locations/analysis)
+export interface AddressLocation {
+  query: string;
+  // 지번 주소
+  address: string;
+  roadAddress: string | null;
+  // 장소 이름으로 찾았으면 그 이름, 주소로 찾았으면 건물 이름
+  placeName: string | null;
+  latitude: number;
+  longitude: number;
+  // 경사를 잰 그룹 목적지. 비어 있으면 가장 가까운 지하철역까지 쟀다
+  destinations: string[];
+  location: LocationInfo;
+}
+
 // VOTE — Backend vote/entity/VoteChoice
 export type VoteChoice = 'AGREE' | 'DISAGREE';
 
