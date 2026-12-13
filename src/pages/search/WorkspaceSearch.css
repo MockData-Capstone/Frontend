@@ -849,6 +849,14 @@
   grid-column: 1 / -1;
 }
 
+.candidate-vote-hint {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 /* 06-A ZIPFIT AI 탭 */
 .ai-feed__list {
   display: grid;
