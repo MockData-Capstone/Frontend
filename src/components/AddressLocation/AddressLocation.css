@@ -1,0 +1,85 @@
+/* LOC-03 주소 검색: 검색해서 고른 주소의 경사·차량 진입 */
+.address-location {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.address-location__hint,
+.address-location__error,
+.address-location__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.address-location__error {
+  color: var(--danger);
+}
+
+.address-location__address {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.address-location__address strong {
+  font-size: 15px;
+  color: var(--text-h);
+}
+
+.address-location__items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.address-location__item {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.address-location__item dt {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.address-location__item dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.address-location__value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.address-location__value.is-possible {
+  color: var(--success);
+}
+
+.address-location__value.is-impossible {
+  color: var(--danger);
+}
+
+.address-location__detail {
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.address-location__note {
+  margin-top: 12px;
+  font-size: 12px;
+}
