@@ -28,8 +28,8 @@ export function applyCandidateMessage(
       return list.some((c) => c.candidateId === added.candidateId) ? list : [...list, added];
     }
     case 'CANDIDATE_UPDATED': {
-      const { candidateId, name } = message.data as CandidateRenamedData;
-      return list.map((c) => (c.candidateId === candidateId ? { ...c, name } : c));
+      const { candidateId, name, location } = message.data as CandidateRenamedData;
+      return list.map((c) => (c.candidateId === candidateId ? { ...c, name, ...(location ? { location } : {}) } : c));
     }
     case 'CANDIDATE_REMOVED': {
       const { candidateId } = message.data as CandidateRemovedData;

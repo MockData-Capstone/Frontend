@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useWorkspaceMessages, useWorkspaceReconnect } from '../../app/providers/useWorkspaceSocket';
+import { useAnalyzingRefresh } from '../../hooks/useAnalyzingRefresh';
 import { getErrorMessage } from '../../lib/authApi';
 import { getCandidates } from '../../lib/candidateApi';
 import type { Candidate } from '../../types';
@@ -36,6 +37,13 @@ export function useWorkspaceCandidates(workspaceId: number, meId: number | null)
         setCandidates(data);
         setError(null);
       })
+      .catch(() => {});
+  });
+
+  // 막 추가해 입지를 분석하는 중인 후보지가 있으면, 통지를 놓쳐도 결과가 뜨도록 다시 불러온다.
+  useAnalyzingRefresh(Boolean(candidates?.some((c) => c.location.analyzing)), () => {
+    getCandidates(workspaceId)
+      .then(setCandidates)
       .catch(() => {});
   });
 

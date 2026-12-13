@@ -61,8 +61,10 @@
   outline-offset: 1px;
 }
 
-/* 지도 3 : 정보 2. 정보 카드는 360px 아래로 줄지 않는다 */
+/* 지도 3 : 정보 2. 정보 카드는 360px 아래로 줄지 않는다.
+   --detail-map-height: 지도 높이. 넓은 화면에서는 정보 카드도 같은 높이로 맞추고 안쪽만 스크롤한다 */
 .candidate-detail__columns {
+  --detail-map-height: clamp(300px, calc(100vh - 280px), 880px);
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
   gap: 24px;
@@ -71,15 +73,15 @@
 
 /* 화면 높이에 맞춰 상단바·제목·지도 버튼을 뺀 만큼 채운다 */
 .candidate-detail__map {
-  height: clamp(300px, calc(100vh - 280px), 880px);
+  height: var(--detail-map-height);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
 }
 
 /* 로드뷰 창이 좁아지지 않게, 열려 있는 동안은 높이를 더 준다 (좁은 화면 값은 아래 900px 규칙) */
-.candidate-detail__map:has(.has-roadview) {
-  height: clamp(480px, calc(100vh - 280px), 880px);
+.candidate-detail__columns:has(.has-roadview) {
+  --detail-map-height: clamp(480px, calc(100vh - 280px), 880px);
 }
 
 .candidate-detail__map-actions {
@@ -90,10 +92,29 @@
 }
 
 .candidate-detail__card {
-  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  height: var(--detail-map-height);
+  box-sizing: border-box;
+  overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 12px;
+}
+
+/* 지도보다 긴 내용(차량 진입·일조·소음)은 카드 안에서 스크롤한다. 아래 버튼은 늘 보인다 */
+.candidate-detail__card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 24px 20px;
+}
+
+.candidate-detail__card > .candidate-detail__card-actions {
+  margin: 0;
+  padding: 12px 24px 20px;
+  border-top: 1px solid var(--border);
 }
 
 .candidate-detail__card-title,
@@ -264,13 +285,23 @@
     grid-template-columns: 1fr;
   }
 
-  .candidate-detail__map {
-    height: 280px;
+  .candidate-detail__columns {
+    --detail-map-height: 280px;
   }
 
   /* 로드뷰를 열면 지도와 로드뷰를 위아래로 나눠 쓸 만큼 키운다 */
-  .candidate-detail__map:has(.has-roadview) {
-    height: min(640px, calc(100vh - 140px));
+  .candidate-detail__columns:has(.has-roadview) {
+    --detail-map-height: min(640px, calc(100vh - 140px));
+  }
+
+  /* 좁은 화면은 지도 아래에 카드를 두므로 높이를 맞추지 않고 내용만큼 늘린다 */
+  .candidate-detail__card {
+    height: auto;
+    overflow: visible;
+  }
+
+  .candidate-detail__card-body {
+    overflow: visible;
   }
 }
 

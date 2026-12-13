@@ -5,6 +5,7 @@ import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
+import Analyzing from '../../components/Analyzing';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
 import ComparisonModal from '../../components/Comparison';
 import ConditionChips from '../../components/ConditionChips';
@@ -474,11 +475,19 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                               <span className="candidate-card__name">{c.name}</span>
                             </span>
                             {c.placeName !== c.name && <span className="candidate-card__place">{c.placeName}</span>}
-                            <span className="candidate-card__slope">
-                              {slopeSummary(slope)}
-                              {estimated && <span className="candidate-card__estimated">추정치</span>}
-                            </span>
-                            <span className="candidate-card__vehicle">{vehicleText(c)}</span>
+                            {c.location.analyzing && !slope ? (
+                              <span className="candidate-card__slope">
+                                <Analyzing label="입지 분석 중" compact />
+                              </span>
+                            ) : (
+                              <span className="candidate-card__slope analyzing-reveal">
+                                {slopeSummary(slope)}
+                                {estimated && <span className="candidate-card__estimated">추정치</span>}
+                              </span>
+                            )}
+                            {!(c.location.analyzing && !vehicleAccess) && (
+                              <span className="candidate-card__vehicle analyzing-reveal">{vehicleText(c)}</span>
+                            )}
                             <span className="candidate-card__votes">
                               찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
                             </span>
@@ -608,8 +617,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                   <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
                                   <span className="saved-card__text">
                                     <span className="saved-card__name">{c.name}</span>
-                                    <strong className="saved-card__slope">{slopeSummary(c.location.slope)}</strong>
-                                    <span className="saved-card__vehicle">{vehicleText(c)}</span>
+                                    {c.location.analyzing && !c.location.slope ? (
+                                      <Analyzing label="입지 분석 중" compact />
+                                    ) : (
+                                      <>
+                                        <strong className="saved-card__slope analyzing-reveal">{slopeSummary(c.location.slope)}</strong>
+                                        <span className="saved-card__vehicle analyzing-reveal">{vehicleText(c)}</span>
+                                      </>
+                                    )}
                                   </span>
                                 </button>
                                 {isChosen && (

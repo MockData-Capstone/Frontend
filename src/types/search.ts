@@ -73,6 +73,8 @@ export interface Suggestion {
 export interface ComparisonRow {
   candidateId: number; name: string; latitude: number | null; longitude: number | null;
   slope: LocationInfo['slope']; vehicleAccess: LocationInfo['vehicleAccess']; votes: VoteSummary;
+  // 후보지를 막 추가해 입지를 아직 분석하는 중이면 true (CAND-01). 이때 빈 입지 항목은 "분석 중"이다.
+  locationAnalyzing?: boolean;
 }
 export interface ComparisonResult { generatedAt: string; items: ComparisonRow[] }
 export type ListingCondition = 'LOCATION' | 'DEPOSIT' | 'MONTHLY_RENT' | 'ROOM_TYPE' | 'AREA';
