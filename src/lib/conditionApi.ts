@@ -66,6 +66,19 @@ export function conditionChanges(current: HouseCondition, extracted: HouseCondit
     .filter((change) => change.from !== change.to);
 }
 
+export function savedConditionChanges(before: HouseCondition, saved: HouseCondition, offered: ConditionChange[]): ConditionChange[] {
+  const labels = new Set(offered.map(({ label }) => label));
+  return FIELDS.filter(([label]) => labels.has(label))
+    .map(([label, show]) => {
+      if (label === '월세' && before.monthlyRentMin === saved.monthlyRentMin) {
+        const upperLimit = (value: number | null) => value === null ? NONE : `${value.toLocaleString('ko-KR')}만 원`;
+        return { label: '월세 상한', from: upperLimit(before.monthlyRentMax), to: upperLimit(saved.monthlyRentMax) };
+      }
+      return { label, from: show(before), to: show(saved) };
+    })
+    .filter(({ from, to }) => from !== to);
+}
+
 // [대화 값으로 바꾸기]: conditionChanges에 나온 항목만 바꾼다
 export function applyChanges(current: HouseCondition, extracted: HouseCondition, changes: ConditionChange[]): HouseCondition {
   const next = applyExtracted(current, extracted);
