@@ -41,6 +41,14 @@ export function useGroupConditions(workspaceId: number) {
   const confirmed = view?.condition ?? null;
   const current: HouseCondition = pick(confirmed ?? view?.draft ?? emptyCondition);
 
+  // 처음 불러온 뒤 조건 값이 바뀔 때마다 1씩 오른다(내가 저장, 다른 멤버의 확정·수정, 새 분석 초안).
+  // 집 정보(실거래 핀의 조건 일치·매물 링크)처럼 서버가 그때 조건으로 만들어 주는 값을 다시 받을 때 쓴다.
+  const key = view ? JSON.stringify(current) : null;
+  const [tracked, setTracked] = useState<{ key: string | null; revision: number }>({ key: null, revision: 0 });
+  if (key !== null && key !== tracked.key) {
+    setTracked({ key, revision: tracked.key === null ? 0 : tracked.revision + 1 });
+  }
+
   // 일부만 바꿔 저장한다. 확정 전이면 이 저장이 곧 확정(POST)이다.
   const save = useCallback(
     async (next: HouseCondition) => {
@@ -53,7 +61,7 @@ export function useGroupConditions(workspaceId: number) {
     [workspaceId, confirmed],
   );
 
-  return { view, confirmed, current, error, loaded: view !== null, save, reload: load };
+  return { view, confirmed, current, revision: tracked.revision, error, loaded: view !== null, save, reload: load };
 }
 
 // 서버 응답에 붙어 오는 lastModifiedBy·updatedAt을 떼고 조건 필드만 남긴다
