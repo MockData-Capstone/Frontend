@@ -211,3 +211,23 @@
     overflow: visible;
   }
 }
+
+/* 로그인 후 상단바는 탭이 넷이라 휴대폰 폭에서 자리가 모자라다. 로고는 숨긴다 (그룹 안 상단바와 같다). */
+@media (max-width: 480px) {
+  .page--home .site-header--group {
+    gap: 8px;
+  }
+
+  .page--home .site-header--group > .site-header__logo {
+    display: none;
+  }
+
+  .page--home .site-header--group :is(.site-header__nav, .site-header__group-tabs) {
+    gap: 10px;
+  }
+
+  /* 그룹 안 상단바처럼 휴대폰 폭에서는 [내 그룹] 글자 링크를 숨긴다 */
+  .page--home .site-header--group .site-header__member-link {
+    display: none;
+  }
+}
