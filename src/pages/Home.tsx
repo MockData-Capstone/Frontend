@@ -80,7 +80,24 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [browse, setBrowse] = useState<HouseCondition>(emptyCondition);
+  // 로그인했으면 상단바에 그룹 탭(함께 찾기·후보지·집보기)을 그린다. 마지막으로 있던 그룹(없으면 최근 활동한 그룹)으로 간다.
+  const [groupNavigation, setGroupNavigation] = useState<{ workspaceId: number | null } | undefined>(
+    loggedIn ? { workspaceId: null } : undefined,
+  );
   const listRef = useRef<HTMLUListElement>(null);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    let cancelled = false;
+    getMyWorkspaces()
+      .then((items) => {
+        if (!cancelled) setGroupNavigation({ workspaceId: pickEntryWorkspace(items, lastWorkspaceId())?.id ?? null });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn]);
 
   const places = useMemo(() => (search.status === 'done' ? search.places : []), [search]);
   // 마커 id는 목록 순서(0, 1, 2 …)이고 번호는 카드와 같은 1, 2, 3 …
@@ -116,6 +133,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
   return (
     <div className="page page--home">
       <Header
+        groupNavigation={groupNavigation}
         search={
           <HeaderSearch
             onSearchState={(state) => {
