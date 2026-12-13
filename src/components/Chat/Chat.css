@@ -251,6 +251,42 @@
   transform: rotate(180deg);
 }
 
+.chat-bundle--panel .chat-bundle__chevron {
+  transform: rotate(-90deg);
+}
+
+.chat-bundle--panel.is-open .chat-bundle__chevron {
+  transform: rotate(90deg);
+}
+
+.chat-tour-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--text-h);
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.chat-tour-panel h2 {
+  margin: 0;
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.chat-tour-panel__messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+
 /* 펼친 대화는 왼쪽 선으로 묶음 안임을 보인다 */
 .chat-bundle__list {
   padding-left: 10px;

@@ -35,6 +35,15 @@
   .site-header:has(> .workspace-header__meta) {
     gap: 8px;
   }
+
+  .site-header:has(> .workspace-header__meta) .site-header__nav {
+    gap: 10px;
+  }
+
+  /* 탭이 넷이라 자리가 모자라다. 그룹 안 로고는 [함께 찾기] 탭과 같은 곳으로 가므로 휴대폰 폭에서는 숨긴다. */
+  .site-header:has(> .workspace-header__meta) > .site-header__logo {
+    display: none;
+  }
 }
 
 @media (max-width: 340px) {

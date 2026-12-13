@@ -58,6 +58,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const tab: GroupTab = routeTab ?? (params.get('tab') === 'ai' ? 'ai' : 'chat');
   const meId = me?.id ?? null;
   const chat = useChat(workspace.id, meId);
+  const [tourPanelHost, setTourPanelHost] = useState<HTMLDivElement | null>(null);
   const conditions = useGroupConditions(workspace.id);
   const { candidates, error: candidatesError, drop } = useWorkspaceCandidates(workspace.id, meId);
   // 비교표는 후보지 2곳부터 만든다(백엔드 409 NOT_ENOUGH_CANDIDATES, CMP-01)
@@ -337,7 +338,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
           {tab === 'chat' && (
             <>
-              <ChatMessageList chat={chat} meId={meId} workspaceId={workspace.id} />
+              <ChatMessageList chat={chat} meId={meId} workspaceId={workspace.id} tourPanelHost={tourPanelHost} />
               <div className="search-panel__bottom">
                 <div className="search-panel__info">
                   <ConditionBox workspaceId={workspace.id} extracted={analysis?.conditions ?? null} />
@@ -535,6 +536,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             />
           </div>
           <div className="search-layout__map">
+            {tab === 'chat' && <div className="search-layout__tour-panel" ref={setTourPanelHost} />}
             <MapView
               markers={markers}
               activeId={activeMarker ?? chosen}
