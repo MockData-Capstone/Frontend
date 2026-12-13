@@ -164,3 +164,15 @@
     padding: 8px 12px;
   }
 }
+
+/* 탭은 flex라 글자 사이 공백이 사라지므로 간격을 여백으로 둔다 */
+.site-header__nav-more {
+  margin-left: 0.28em;
+}
+
+/* 휴대폰 폭에서는 탭 이름을 줄인다 (동네 둘러보기 → 동네). 읽기 프로그램은 aria-label로 전체 이름을 읽는다. */
+@media (max-width: 480px) {
+  .site-header__nav-more {
+    display: none;
+  }
+}
