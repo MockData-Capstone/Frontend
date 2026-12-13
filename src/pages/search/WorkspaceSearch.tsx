@@ -20,7 +20,7 @@ import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
 import { dealDotLabel, dealPrice, dongMapLabel, isDongRecommendation } from '../../lib/rentDealApi';
-import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, talkedSince, withGroupCondition } from '../../lib/conditionApi';
+import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, savedConditionChanges, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
@@ -83,7 +83,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 실거래 핀은 조건과 상관없이 처음부터 모두 찍는다(조건 밖은 흐리게). 체크를 끄면 조건에 맞는 거래만 남긴다.
   const [showAllDeals, setShowAllDeals] = useState(true);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
-  const [applying, setApplying] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
   // 저장한 후보지 카드를 펼쳤는지. 접으면 제목 줄만 남는다. 후보지 상세의 [후보지에서 보기]로 오면 펼쳐서 보여 준다.
@@ -260,17 +259,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
   // 06-B 분석 완료 창의 [대화 값으로 바꾸기]. 창에 보여 준 항목(analysisChanges)만 그룹 조건(상단 칩)에 덮어쓴다.
   const applyAnalysis = async () => {
-    if (!analysis?.conditions) return;
-    setApplying(true);
-    try {
-      await conditions.save(applyChanges(conditions.current, analysis.conditions, analysisChanges));
-      setDoneOpen(false);
-      showToast('대화 값으로 그룹 조건을 바꿨어요. 모든 멤버에게 공유돼요.');
-    } catch (err) {
-      showToast(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'));
-    } finally {
-      setApplying(false);
-    }
+    if (!analysis?.conditions) return [];
+    const before = conditions.current;
+    const saved = await conditions.save(applyChanges(before, analysis.conditions, analysisChanges));
+    return savedConditionChanges(before, saved, analysisChanges);
   };
 
   const remove = async () => {
@@ -675,8 +667,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           changes={analysisChanges}
           items={items}
           numbers={recommendationNumber}
-          applying={applying}
-          onApply={analysisChanges.length > 0 ? () => void applyAnalysis() : undefined}
+          onApply={analysisChanges.length > 0 ? applyAnalysis : undefined}
           onShow={() => {
             setDoneOpen(false);
             navigate(`${base}/search?tab=ai`);
