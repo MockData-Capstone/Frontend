@@ -151,6 +151,8 @@ declare namespace kakao.maps.services {
     address_type: 'REGION' | 'ROAD' | 'REGION_ADDR' | 'ROAD_ADDR';
     x: string;
     y: string;
+    // 상세 주소 결과에만 있다. 도로명 주소가 없는 땅이면 null
+    road_address?: { address_name: string; building_name?: string } | null;
   }
 
   class Geocoder {

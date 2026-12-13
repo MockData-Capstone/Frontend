@@ -28,7 +28,7 @@ export function loadKakaoMaps(appKey: string): Promise<void> {
 export interface PlaceResult {
   id: string;
   name: string;
-  // "지역", "지하철역", "학교" 또는 카카오 카테고리 이름 (없으면 빈 문자열)
+  // "주소", "지역", "지하철역", "학교" 또는 카카오 카테고리 이름 (없으면 빈 문자열)
   category: string;
   // 도로명 주소가 없으면 지번 주소. 지역은 시·구·동 전체 이름
   address: string;
@@ -53,37 +53,60 @@ function keywordSearch(keyword: string): Promise<kakao.maps.services.PlacesSearc
   });
 }
 
-// 지역(행정구역) 이름만 맞은 결과. "신당동"처럼 동 이름으로 찾을 때 쓴다.
-function regionSearch(keyword: string): Promise<kakao.maps.services.AddressSearchResultItem[]> {
+// 주소 검색. "신당동"처럼 지역(행정구역) 이름만 맞은 결과와 "명덕로 104"처럼 상세 주소가 맞은 결과가 섞여 온다.
+function addressSearch(keyword: string): Promise<kakao.maps.services.AddressSearchResultItem[]> {
   return new Promise((resolve, reject) => {
     new kakao.maps.services.Geocoder().addressSearch(keyword, (result, status) => {
       if (status === 'ZERO_RESULT') resolve([]);
-      else if (status !== 'OK') reject(new Error('지역 검색 실패'));
-      else resolve(result.filter((item) => item.address_type === 'REGION'));
+      else if (status !== 'OK') reject(new Error('주소 검색 실패'));
+      else resolve(result);
     });
   });
 }
 
-// 지역과 지하철역·학교를 먼저 보여주고 같은 검색어로 찾은 일반 장소도 이어서 보여준다.
-// 클라이언트에서 카카오맵 JS SDK를 직접 부르는 건 허용된 범위다(docs/백엔드와_나눈_역할.md "카카오맵 JS SDK").
-export async function searchPlaces(appKey: string, keyword: string, size = 10): Promise<PlaceResult[]> {
-  await loadKakaoMaps(appKey);
-  const [regionsResult, placesResult] = await Promise.allSettled([regionSearch(keyword), keywordSearch(keyword)]);
-  const regions = regionsResult.status === 'fulfilled' ? regionsResult.value : [];
-  const places = placesResult.status === 'fulfilled' ? placesResult.value : [];
-  if (placesResult.status === 'rejected' && regions.length === 0) throw placesResult.reason;
-
-  const preferred = places.filter((item) => item.category_group_code in PREFERRED_CATEGORIES);
-  const shownPlaces = [...preferred, ...places.filter((item) => !(item.category_group_code in PREFERRED_CATEGORIES))];
-  return [
-    ...regions.map((item) => ({
+// 주소 검색 결과를 상세 주소(category "주소")와 지역(category "지역")으로 나눈다.
+// 상세 주소는 그 집의 경사·차량 진입을 볼 수 있고(LOC-03 주소 검색), 지역은 동 전체라 지도만 옮긴다.
+export function toAddressResults(items: kakao.maps.services.AddressSearchResultItem[]): {
+  addresses: PlaceResult[];
+  regions: PlaceResult[];
+} {
+  const addresses = items
+    .filter((item) => item.address_type === 'REGION_ADDR' || item.address_type === 'ROAD_ADDR')
+    .map((item) => ({
+      id: `address:${item.address_name}`,
+      name: item.road_address?.building_name || item.road_address?.address_name || item.address_name,
+      category: '주소',
+      address: item.road_address?.address_name || item.address_name,
+      latitude: Number(item.y),
+      longitude: Number(item.x),
+    }));
+  const regions = items
+    .filter((item) => item.address_type === 'REGION')
+    .map((item) => ({
       id: `region:${item.address_name}`,
       name: item.address_name.split(' ').at(-1) ?? item.address_name,
       category: '지역',
       address: item.address_name,
       latitude: Number(item.y),
       longitude: Number(item.x),
-    })),
+    }));
+  return { addresses, regions };
+}
+
+// 상세 주소와 지역, 지하철역·학교를 먼저 보여주고 같은 검색어로 찾은 일반 장소도 이어서 보여준다.
+// 클라이언트에서 카카오맵 JS SDK를 직접 부르는 건 허용된 범위다(docs/백엔드와_나눈_역할.md "카카오맵 JS SDK").
+export async function searchPlaces(appKey: string, keyword: string, size = 10): Promise<PlaceResult[]> {
+  await loadKakaoMaps(appKey);
+  const [addressResult, placesResult] = await Promise.allSettled([addressSearch(keyword), keywordSearch(keyword)]);
+  const { addresses, regions } = toAddressResults(addressResult.status === 'fulfilled' ? addressResult.value : []);
+  const places = placesResult.status === 'fulfilled' ? placesResult.value : [];
+  if (placesResult.status === 'rejected' && addresses.length === 0 && regions.length === 0) throw placesResult.reason;
+
+  const preferred = places.filter((item) => item.category_group_code in PREFERRED_CATEGORIES);
+  const shownPlaces = [...preferred, ...places.filter((item) => !(item.category_group_code in PREFERRED_CATEGORIES))];
+  return [
+    ...addresses,
+    ...regions,
     ...shownPlaces.map((item) => ({
       id: item.id,
       name: item.place_name,

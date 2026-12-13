@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/providers/useAuth';
+import AddressLocation from '../components/AddressLocation';
 import ConditionChips from '../components/ConditionChips';
 import Header from '../components/Header';
 import MapView, { type MapMarker } from '../components/Map';
 import HeaderSearch from '../components/HeaderSearch';
 import type { PlaceSearchState } from '../components/PlaceSearch';
+import type { PlaceResult } from '../lib/kakaoMap';
 import PolicyFooter from '../components/PolicyFooter';
 import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
@@ -20,6 +22,7 @@ const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
 // 메인(동네 찾기). 흐름도 v0.4 "01 첫 화면 · 지도 열람"과 "01-D 로그인 후 지도 메인" —
 // 로그인 전에도 지도와 장소 검색을 쓸 수 있고, 아래 버튼만 로그인 여부에 따라 바뀐다.
 // 1단계(지금): 상단바 장소 검색(돋보기 단추), 카카오 지도(지도·확대·축소), 검색 결과 목록, [로그인하고 함께 찾기]·[내 그룹에서 함께 찾기].
+// 검색 결과(상세 주소·건물)를 고르면 그 집의 경사·차량 진입을 보여 준다(LOC-03 주소 검색, 로그인 후).
 // 조건 칩(월세·보증금·방 구조·면적·차량 진입)은 둘러볼 때 기준으로만 쓰고(그룹 조건은 그룹 안에서 함께 정한다),
 // 지도는 [지도|경사도|로드뷰]를 바꿔 볼 수 있다.
 export default function Home() {
@@ -93,6 +96,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
     [places],
   );
   const activeId = hoverId ?? selectedId;
+  const selected = selectedId === null ? null : (places[selectedId] ?? null);
 
   // 지도에서 마커를 누르면 그 카드를 고르고 목록에서 보이게 한다.
   const selectFromMap = (id: number) => {
@@ -102,7 +106,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
 
   const subtitle =
     search.status === 'idle'
-      ? '지역, 지하철역, 학교를 검색해 보세요'
+      ? '주소, 지역, 지하철역, 학교를 검색해 보세요'
       : search.status === 'searching'
         ? `'${search.keyword}' 검색 중`
         : search.status === 'done'
@@ -155,31 +159,34 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
             ) : places.length === 0 ? (
               <p className="home-panel__hint">검색 결과가 없어요. 다른 이름으로 검색해 보세요.</p>
             ) : (
-              <ul ref={listRef} className="home-cards">
-                {places.map((place, i) => (
-                  <li key={place.id}>
-                    <button
-                      type="button"
-                      className={`home-card${activeId === i ? ' is-active' : ''}`}
-                      aria-pressed={selectedId === i}
-                      onClick={() => setSelectedId(i)}
-                      onMouseEnter={() => setHoverId(i)}
-                      onMouseLeave={() => setHoverId(null)}
-                      onFocus={() => setHoverId(i)}
-                      onBlur={() => setHoverId(null)}
-                    >
-                      <span className="home-card__badge" aria-hidden="true">
-                        {badgeNumber(i)}
-                      </span>
-                      <span className="home-card__body">
-                        <span className="home-card__name">{place.name}</span>
-                        <span className="home-card__address">{place.address}</span>
-                        {place.category && <span className="home-card__category">{place.category}</span>}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {selected && <SelectedPlaceLocation place={selected} loggedIn={loggedIn} />}
+                <ul ref={listRef} className="home-cards">
+                  {places.map((place, i) => (
+                    <li key={place.id}>
+                      <button
+                        type="button"
+                        className={`home-card${activeId === i ? ' is-active' : ''}`}
+                        aria-pressed={selectedId === i}
+                        onClick={() => setSelectedId(i)}
+                        onMouseEnter={() => setHoverId(i)}
+                        onMouseLeave={() => setHoverId(null)}
+                        onFocus={() => setHoverId(i)}
+                        onBlur={() => setHoverId(null)}
+                      >
+                        <span className="home-card__badge" aria-hidden="true">
+                          {badgeNumber(i)}
+                        </span>
+                        <span className="home-card__body">
+                          <span className="home-card__name">{place.name}</span>
+                          <span className="home-card__address">{place.address}</span>
+                          {place.category && <span className="home-card__category">{place.category}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             {/* 2단계: 흐름도의 동네 카드(평균 경사·차량 진입·도보 시간)는 지역 정보 API가 생기면 채운다. */}
             {KAKAO_JS_KEY && (
@@ -229,4 +236,23 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
       </main>
     </div>
   );
+}
+
+// 고른 검색 결과의 경사·차량 진입. 동 전체(지역)는 한 집을 정할 수 없어 상세 주소를 검색하게 안내한다.
+function SelectedPlaceLocation({ place, loggedIn }: { place: PlaceResult; loggedIn: boolean }) {
+  if (place.category === '지역') {
+    return (
+      <p className="home-panel__hint home-panel__hint--location">
+        동 전체로는 경사·차량 진입을 판단할 수 없어요. 도로명이나 지번까지 넣어 집 주소를 검색해 보세요.
+      </p>
+    );
+  }
+  if (!loggedIn) {
+    return (
+      <p className="home-panel__hint home-panel__hint--location">
+        <Link to="/login">로그인</Link>하면 이 위치의 경사와 차량 진입을 볼 수 있어요.
+      </p>
+    );
+  }
+  return <AddressLocation key={place.id} address={place.address} />;
 }

@@ -8,7 +8,7 @@ export type PlaceSearchState =
   | { status: 'done'; keyword: string; places: PlaceResult[] };
 
 const KAKAO_JS_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
-const LABEL = '지역, 지하철역, 학교 검색';
+const LABEL = '주소, 지역, 지하철역, 학교 검색';
 
 export default function PlaceSearch({ className, inputClassName, onSelect, onSearchState, autoFocus = false }: {
   className: string;

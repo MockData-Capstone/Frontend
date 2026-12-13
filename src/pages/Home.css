@@ -69,6 +69,11 @@
   color: var(--danger);
 }
 
+.home-panel__hint--location {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
 .home-panel__soon {
   margin: 16px 0 0;
   font-size: 12px;
