@@ -20,7 +20,7 @@ import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
 import { dealDotLabel, dealPrice, dongMapLabel, isDongRecommendation } from '../../lib/rentDealApi';
-import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, talkedSince, withGroupCondition } from '../../lib/conditionApi';
+import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, savedConditionChanges, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
@@ -83,7 +83,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 실거래 핀은 조건과 상관없이 처음부터 모두 찍는다(조건 밖은 흐리게). 체크를 끄면 조건에 맞는 거래만 남긴다.
   const [showAllDeals, setShowAllDeals] = useState(true);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
-  const [applying, setApplying] = useState(false);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
   // 저장한 후보지 카드를 펼쳤는지. 접으면 제목 줄만 남는다. 후보지 상세의 [후보지에서 보기]로 오면 펼쳐서 보여 준다.
@@ -260,17 +259,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
   // 06-B 분석 완료 창의 [대화 값으로 바꾸기]. 창에 보여 준 항목(analysisChanges)만 그룹 조건(상단 칩)에 덮어쓴다.
   const applyAnalysis = async () => {
-    if (!analysis?.conditions) return;
-    setApplying(true);
-    try {
-      await conditions.save(applyChanges(conditions.current, analysis.conditions, analysisChanges));
-      setDoneOpen(false);
-      showToast('대화 값으로 그룹 조건을 바꿨어요. 모든 멤버에게 공유돼요.');
-    } catch (err) {
-      showToast(getErrorMessage(err, err instanceof Error ? err.message : '조건을 저장하지 못했어요.'));
-    } finally {
-      setApplying(false);
-    }
+    if (!analysis?.conditions) return [];
+    const before = conditions.current;
+    const saved = await conditions.save(applyChanges(before, analysis.conditions, analysisChanges));
+    return savedConditionChanges(before, saved, analysisChanges);
   };
 
   const remove = async () => {
@@ -306,6 +298,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
   const hasChat = chat.messages.length > 0;
   const count = candidates?.length;
+  const canVote = count !== undefined && count > 0;
   const recommendedCount = items.filter((i) => !i.addedAsCandidate).length;
   const chosen = selected ?? (activeMarker !== null && activeMarker > 0 ? activeMarker : null);
   const title = tab === 'ai' ? 'ZIPFIT AI' : tab === 'candidates' ? (count === undefined ? '후보지' : `후보지 ${count}곳`) : '대화';
@@ -504,10 +497,20 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   <button type="button" className="button button--primary" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                     후보지 비교
                   </button>
-                  <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
+                  <button
+                    type="button"
+                    className="button button--outline"
+                    onClick={() => setModal('vote')}
+                    aria-haspopup="dialog"
+                    disabled={!canVote}
+                    aria-describedby={count === 0 ? 'candidate-panel-vote-hint' : undefined}
+                  >
                     투표하기
                   </button>
                 </div>
+                {count === 0 && (
+                  <p id="candidate-panel-vote-hint" className="candidate-vote-hint">{VOTE_EMPTY_HINT}</p>
+                )}
                 <Link to={`${base}/conditions`} className="button button--outline">
                   조건 검토 · 확정
                 </Link>
@@ -645,9 +648,19 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                       <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                         후보지 비교
                       </button>
-                      <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
+                      <button
+                        type="button"
+                        className="button button--outline"
+                        onClick={() => setModal('vote')}
+                        aria-haspopup="dialog"
+                        disabled={!canVote}
+                        aria-describedby={count === 0 ? 'saved-card-vote-hint' : undefined}
+                      >
                         투표하기
                       </button>
+                      {count === 0 && (
+                        <p id="saved-card-vote-hint" className="candidate-vote-hint saved-card__wide">{VOTE_EMPTY_HINT}</p>
+                      )}
                       <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
                         조건 검토 · 확정
                       </Link>
@@ -675,8 +688,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           changes={analysisChanges}
           items={items}
           numbers={recommendationNumber}
-          applying={applying}
-          onApply={analysisChanges.length > 0 ? () => void applyAnalysis() : undefined}
+          onApply={analysisChanges.length > 0 ? applyAnalysis : undefined}
           onShow={() => {
             setDoneOpen(false);
             navigate(`${base}/search?tab=ai`);
@@ -687,6 +699,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     </div>
   );
 }
+
+const VOTE_EMPTY_HINT = '후보지를 추가하면 투표할 수 있어요.';
 
 // 저장한 후보지 카드를 접고 편 선택은 이 브라우저에 기억한다.
 // 고른 적이 없으면 펼쳐 두되, 높이가 낮은 PC 화면에서는 지도를 가리지 않게 접은 채로 시작한다.

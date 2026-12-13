@@ -1,5 +1,7 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { isAxiosError } from 'axios';
+import { getErrorMessage } from '../../lib/authApi';
 import { countConditions, formatAreaRange, formatManwonRange, roomTypeLabel } from '../../lib/conditionFormat';
 import type { ConditionChange } from '../../lib/conditionApi';
 import type { ExtractedConditions, Recommendation } from '../../types/search';
@@ -16,7 +18,6 @@ export default function AnalysisDoneDialog({
   changes = [],
   items,
   numbers,
-  applying = false,
   onApply,
   onShow,
   onClose,
@@ -29,14 +30,37 @@ export default function AnalysisDoneDialog({
   items: Recommendation[];
   // recommendationId → 지도 마커와 같은 번호
   numbers: Map<number, string>;
-  applying?: boolean;
   // 그룹 조건을 정한 뒤 나온 대화의 값이 그룹 조건과 다를 때만 넘긴다. 없으면 버튼을 숨긴다.
-  onApply?: () => void;
+  onApply?: () => Promise<ConditionChange[]>;
   onShow: () => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const saving = useRef(false);
+  const [saveState, setSaveState] = useState<
+    | { status: 'idle' }
+    | { status: 'error'; message: string }
+    | { status: 'saving' | 'saved'; changes: ConditionChange[] }
+  >({ status: 'idle' });
+  const applying = saveState.status === 'saving';
+  const canApply = applying || (saveState.status !== 'saved' && Boolean(onApply) && changes.length > 0);
+
+  const apply = async () => {
+    if (!onApply || !canApply || saving.current) return;
+    saving.current = true;
+    setSaveState({ status: 'saving', changes });
+    try {
+      setSaveState({ status: 'saved', changes: await onApply() });
+    } catch (err) {
+      setSaveState({
+        status: 'error',
+        message: getApplyError(err),
+      });
+    } finally {
+      saving.current = false;
+    }
+  };
 
   useEffect(() => {
     const panel = dialog.current;
@@ -74,7 +98,7 @@ export default function AnalysisDoneDialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!saving.current) onClose();
       }}
     >
       <h2 id={titleId} className="analysis-done__title">
@@ -91,16 +115,15 @@ export default function AnalysisDoneDialog({
           </div>
         ))}
       </dl>
-      {onApply && changes.length > 0 ? (
+      {saveState.status === 'saved' ? (
+        <div className="analysis-done__note" role="status">
+          <p><strong>그룹 조건을 바꿨어요.</strong></p>
+          <ChangeList changes={saveState.changes} />
+        </div>
+      ) : canApply ? (
         <div className="analysis-done__note">
           <p>조건을 정한 뒤 나눈 대화에 상단 조건과 다른 값이 있어요.</p>
-          <ul className="analysis-done__changes">
-            {changes.map((change) => (
-              <li key={change.label}>
-                {change.label} {change.from} → <strong>{change.to}</strong>
-              </li>
-            ))}
-          </ul>
+          <ChangeList changes={applying ? saveState.changes : changes} />
           <p>[대화 값으로 바꾸기]를 누르면 이 항목만 바뀌고 모든 멤버에게 공유돼요.</p>
         </div>
       ) : grouped ? (
@@ -129,21 +152,44 @@ export default function AnalysisDoneDialog({
         </ul>
       )}
       <p className="analysis-done__keep">이번 분석 결과와 관계없이 이미 추가해 둔 후보지는 목록에 남아 있어요.</p>
+      {saveState.status === 'error' && (
+        <div className="analysis-done__note" role="alert">
+          <p>조건을 저장하지 못했어요. 다시 시도해 주세요.</p>
+          {saveState.message && <p>{saveState.message}</p>}
+        </div>
+      )}
       <div className="analysis-done__actions">
-        <button type="button" className="button button--primary button--lg button--block" onClick={onShow}>
+        <button type="button" className="button button--primary button--lg button--block" onClick={onShow} disabled={applying}>
           추천 · 추가 제안 보기
         </button>
-        {onApply && changes.length > 0 && (
-          <button type="button" className="button button--outline button--block" onClick={onApply} disabled={applying}>
+        {canApply && (
+          <button type="button" className="button button--outline button--block" onClick={() => void apply()} disabled={applying}>
             {applying ? '바꾸는 중…' : '대화 값으로 바꾸기'}
           </button>
         )}
-        <button type="button" className="button button--outline button--block" onClick={onClose}>
+        <button type="button" className="button button--outline button--block" onClick={onClose} disabled={applying}>
           닫기
         </button>
       </div>
     </dialog>,
     document.body,
+  );
+}
+
+function getApplyError(err: unknown) {
+  if (!isAxiosError(err)) return err instanceof Error ? err.message : '';
+  if (!err.response) return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
+  return getErrorMessage(err, '서버에서 변경 요청을 처리하지 못했어요.');
+}
+
+function ChangeList({ changes }: { changes: ConditionChange[] }) {
+  if (changes.length === 0) return null;
+  return (
+    <ul className="analysis-done__changes">
+      {changes.map(({ label, from, to }) => (
+        <li key={label}>{label} {from} → <strong>{to}</strong></li>
+      ))}
+    </ul>
   );
 }
 
