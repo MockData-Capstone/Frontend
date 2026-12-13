@@ -1,6 +1,7 @@
 import type { TourConnection } from '../../lib/webrtc';
 import type { Tour } from '../../types';
 import { type Facing, stopStream } from './camera';
+import { releaseVoices } from './voiceOutput';
 
 // TOUR-11 호스트를 넘기면 넘긴 사람은 송출 화면(24)에서 시청 화면(23)으로, 넘겨받은 사람은 반대로 옮긴다.
 // 다시 연결하면 영상이 몇 초 끊기므로, 떠나는 화면이 연결과 카메라·마이크를 여기에 맡기고 들어오는 화면이 찾아간다.
@@ -36,6 +37,8 @@ let parked: { handover: TourHandover; timer: ReturnType<typeof setTimeout> } | n
 
 function release(handover: TourHandover) {
   handover.connection.close();
+  // 맡겨 둔 동안 계속 재생하던 다른 참여자 목소리도 지운다 (voiceOutput)
+  releaseVoices(handover.connection);
   if (handover.role === 'host') stopStream(handover.stream);
   else handover.mic?.stop();
 }

@@ -35,10 +35,11 @@ import { activeRecording, endNotice, formatElapsed, recordingEndNotice, secondsL
 import { claimHandover, type HostHandover, parkHandover, peekHandover } from './handover';
 import HostHandoffDialog from './HostHandoffDialog';
 import { RecordingIndicator } from './RecordingConsent';
-import RemoteAudio from './RemoteAudio';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { CameraIcon, MicIcon, VideoIcon } from './icons';
 import { playAllRemoteAudio } from './unlockAudio';
+import { useVoiceOutput } from './useVoiceOutput';
 import { useNow, useTourSnapshot } from './useTour';
 import VoiceTiles from './VoiceTiles';
 import './Tour.css';
@@ -172,6 +173,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   const snapshot = useTourSnapshot(connection);
   const videoRef = useRef<HTMLVideoElement>(null);
   const chat = useTourChat(workspaceId, meId, tour);
+  // 시청자 목소리. 호스트를 넘기고 시청 화면으로 옮기는 동안(녹화 남은 조각 올리기)에도 끊지 않고,
+  // 시청 화면이 같은 <audio>를 이어 쓴다 (voiceOutput). 자동 재생이 막히면 [여기를 눌러 주세요] 안내를 띄운다.
+  useVoiceOutput(connection, snapshot?.remoteAudio, false, () => setSoundBlocked(true));
 
   // 참여자 입·퇴장 때 참여자 목록(이름)을 다시 받는다. 끝난 뒤(null)에는 마지막 모습을 그대로 둔다.
   const refreshTour = () => {
@@ -811,9 +815,6 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         {broadcasting && <VoiceTiles tiles={tiles} compact />}
         {devFlags.debug && snapshot && <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />}
       </div>
-      {broadcasting && snapshot && (
-        <RemoteAudio streams={snapshot.remoteAudio} muted={false} onBlocked={() => setSoundBlocked(true)} />
-      )}
 
       <footer className="broadcast__controls broadcast__controls--tight">
         <button
@@ -912,46 +913,5 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </p>
       </Dialog>
     </div>
-  );
-}
-
-const iconProps = {
-  width: 22,
-  height: 22,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.8,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
-
-function MicIcon({ off }: { off: boolean }) {
-  return (
-    <svg {...iconProps}>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-      {off && <path d="M4 4l16 16" />}
-    </svg>
-  );
-}
-
-function VideoIcon({ off }: { off: boolean }) {
-  return (
-    <svg {...iconProps}>
-      <rect x="3" y="6" width="13" height="12" rx="2" />
-      <path d="M16 10l5-3v10l-5-3" />
-      {off && <path d="M3 3l18 18" />}
-    </svg>
-  );
-}
-
-function CameraIcon() {
-  return (
-    <svg {...iconProps}>
-      <path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
-      <circle cx="12" cy="12.5" r="3.5" />
-    </svg>
   );
 }
