@@ -59,6 +59,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const chat = useChat(workspace.id, meId);
   const conditions = useGroupConditions(workspace.id);
   const { candidates, error: candidatesError, drop } = useWorkspaceCandidates(workspace.id, meId);
+  // 비교표는 후보지 2곳부터 만든다(백엔드 409 NOT_ENOUGH_CANDIDATES, CMP-01)
+  const canCompare = (candidates?.length ?? 0) >= 2;
   const recommendations = useRecommendations(workspace.id, candidates);
   // 차량 진입 1차 판단: 후보지 반경 안에 로드뷰가 있는지
   const roadviewStates = useRoadviewAccess(
@@ -490,7 +492,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               </div>
               <div className="candidate-panel__actions">
                 <div className="candidate-panel__action-row">
-                  <button type="button" className="button button--primary" onClick={() => setModal('compare')} aria-haspopup="dialog">
+                  <button type="button" className="button button--primary" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                     후보지 비교
                   </button>
                   <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
@@ -625,7 +627,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                       </ul>
                     )}
                     <div className="saved-card__actions">
-                      <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog">
+                      <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                         후보지 비교
                       </button>
                       <button type="button" className="button button--outline" onClick={() => setModal('vote')} aria-haspopup="dialog">
