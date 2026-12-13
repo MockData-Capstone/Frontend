@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/useChat';
 import { bundleTitle, groupTourMessages, type ChatEntry } from '../../lib/tourChat';
 import { chatDayKey, formatChatClock, formatChatDay, formatChatTime } from '../../lib/time';
@@ -29,6 +30,7 @@ export function ChatMessageList({
   startLabel,
   emptyText = DEFAULT_EMPTY_TEXT,
   dayDividers = bundleTours,
+  tourPanelHost,
 }: {
   chat: Chat;
   meId: number | null;
@@ -40,16 +42,29 @@ export function ChatMessageList({
   emptyText?: string;
   // 날짜 구분선을 넣고 말풍선 시각에서 날짜를 뺀다. 기본은 그룹 대화(bundleTours)일 때만
   dayDividers?: boolean;
+  tourPanelHost?: HTMLElement | null;
 }) {
   // 상대 프로필을 누르면 프로필 팝업을 연다 (MEM-07).
   const [profileTarget, setProfileTarget] = useState<MemberProfile | null>(null);
   // 펼친 집보기 묶음 (ChatEntry key)
   const [openBundles, setOpenBundles] = useState<ReadonlySet<string>>(() => new Set());
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 769px)').matches);
+  const [selectedTourMessage, setSelectedTourMessage] = useState<number | null>(null);
+  const tourPanelId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   // 이전 기록을 위에 붙이기 직전의 스크롤 — 붙인 뒤에도 보던 메시지가 그 자리에 있게 한다.
   const anchor = useRef<{ height: number; top: number } | null>(null);
   const pendingCount = useRef(0);
+
+  useEffect(() => {
+    if (!tourPanelHost) return;
+    const query = window.matchMedia('(min-width: 769px)');
+    const update = () => setDesktop(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [tourPanelHost]);
 
   const firstId = chat.messages[0]?.messageId ?? null;
   const lastKey = chat.pending.at(-1)?.clientMessageId ?? chat.messages.at(-1)?.messageId ?? null;
@@ -94,6 +109,10 @@ export function ChatMessageList({
   const entries: ChatEntry[] = bundleTours
     ? groupTourMessages(chat.messages)
     : chat.messages.map((message) => ({ kind: 'message', message }));
+  const panelMode = desktop && Boolean(tourPanelHost);
+  const selectedBundle = panelMode && selectedTourMessage !== null
+    ? entries.find((entry) => entry.kind === 'bundle' && entry.messages.some(({ messageId }) => messageId === selectedTourMessage))
+    : undefined;
 
   // 다른 멤버의 메시지는 보낸 사람이 바뀔 때만 이름을 붙인다. 묶음 앞뒤와 묶음 안 첫 메시지에서는 다시 붙인다.
   const renderMessages = (messages: ChatMessage[], previous: ChatMessage | undefined) =>
@@ -156,10 +175,14 @@ export function ChatMessageList({
                 key={entry.key}
                 entry={entry}
                 clockOnly={dayDividers}
-                open={openBundles.has(entry.key)}
-                onToggle={() => toggleBundle(entry.key)}
+                open={panelMode ? selectedBundle === entry : openBundles.has(entry.key)}
+                panelId={panelMode ? tourPanelId : undefined}
+                onToggle={() => {
+                  if (panelMode) setSelectedTourMessage(selectedBundle === entry ? null : entry.messages[0].messageId);
+                  else toggleBundle(entry.key);
+                }}
               >
-                {renderMessages(entry.messages, undefined)}
+                {!panelMode && openBundles.has(entry.key) && renderMessages(entry.messages, undefined)}
               </TourBundle>,
             ];
           }
@@ -181,6 +204,15 @@ export function ChatMessageList({
           <PendingItem key={item.clientMessageId} item={item} onRetry={chat.retry} onDiscard={chat.discard} />
         ))}
       </ol>
+      {tourPanelHost && selectedBundle?.kind === 'bundle' && createPortal(
+        <section className="chat-tour-panel" id={tourPanelId} aria-labelledby={`${tourPanelId}-title`}>
+          <h2 id={`${tourPanelId}-title`}>{bundleTitle(selectedBundle.tour, selectedBundle.messages.length)}</h2>
+          <ol className="chat-messages__list chat-tour-panel__messages">
+            {renderMessages(selectedBundle.messages, undefined)}
+          </ol>
+        </section>,
+        tourPanelHost,
+      )}
       <MemberProfileModal workspaceId={workspaceId} member={profileTarget} onClose={() => setProfileTarget(null)} />
     </div>
   );
@@ -235,19 +267,21 @@ function TourBundle({
   entry,
   clockOnly,
   open,
+  panelId,
   onToggle,
   children,
 }: {
   entry: Extract<ChatEntry, { kind: 'bundle' }>;
   clockOnly: boolean;
   open: boolean;
+  panelId?: string;
   onToggle: () => void;
   children: ReactNode;
 }) {
   const last = entry.messages[entry.messages.length - 1];
   return (
-    <li className={`chat-bundle${open ? ' is-open' : ''}`}>
-      <button type="button" className="chat-bundle__head" aria-expanded={open} onClick={onToggle}>
+    <li className={`chat-bundle${panelId ? ' chat-bundle--panel' : ''}${open ? ' is-open' : ''}`}>
+      <button type="button" className="chat-bundle__head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
         <span className="chat-bundle__title">{bundleTitle(entry.tour, entry.messages.length)}</span>
         <time className="chat-message__meta" dateTime={last.createdAt}>
           {/* 묶음이 자정을 넘기면 마지막 시각에 날짜를 붙인다 */}
@@ -257,7 +291,7 @@ function TourBundle({
         </time>
         <ChevronIcon />
       </button>
-      {open && <ol className="chat-messages__list chat-bundle__list">{children}</ol>}
+      {open && !panelId && <ol className="chat-messages__list chat-bundle__list">{children}</ol>}
     </li>
   );
 }
