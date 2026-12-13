@@ -50,6 +50,7 @@ export function ChatMessageList({
   const [openBundles, setOpenBundles] = useState<ReadonlySet<string>>(() => new Set());
   const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 769px)').matches);
   const [selectedTourMessage, setSelectedTourMessage] = useState<number | null>(null);
+  const [tourPanelAnchor, setTourPanelAnchor] = useState<HTMLButtonElement | null>(null);
   const tourPanelId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -177,6 +178,7 @@ export function ChatMessageList({
                 clockOnly={dayDividers}
                 open={panelMode ? selectedBundle === entry : openBundles.has(entry.key)}
                 panelId={panelMode ? tourPanelId : undefined}
+                panelAnchorRef={panelMode && selectedBundle === entry ? setTourPanelAnchor : undefined}
                 onToggle={() => {
                   if (panelMode) setSelectedTourMessage(selectedBundle === entry ? null : entry.messages[0].messageId);
                   else toggleBundle(entry.key);
@@ -204,17 +206,64 @@ export function ChatMessageList({
           <PendingItem key={item.clientMessageId} item={item} onRetry={chat.retry} onDiscard={chat.discard} />
         ))}
       </ol>
-      {tourPanelHost && selectedBundle?.kind === 'bundle' && createPortal(
-        <section className="chat-tour-panel" id={tourPanelId} aria-labelledby={`${tourPanelId}-title`}>
-          <h2 id={`${tourPanelId}-title`}>{bundleTitle(selectedBundle.tour, selectedBundle.messages.length)}</h2>
-          <ol className="chat-messages__list chat-tour-panel__messages">
-            {renderMessages(selectedBundle.messages, undefined)}
-          </ol>
-        </section>,
+      {tourPanelHost && tourPanelAnchor && selectedBundle?.kind === 'bundle' && createPortal(
+        <TourChatPanel
+          id={tourPanelId}
+          title={bundleTitle(selectedBundle.tour, selectedBundle.messages.length)}
+          anchor={tourPanelAnchor}
+          host={tourPanelHost}
+        >
+          {renderMessages(selectedBundle.messages, undefined)}
+        </TourChatPanel>,
         tourPanelHost,
       )}
       <MemberProfileModal workspaceId={workspaceId} member={profileTarget} onClose={() => setProfileTarget(null)} />
     </div>
+  );
+}
+
+function TourChatPanel({ id, title, anchor, host, children }: {
+  id: string;
+  title: string;
+  anchor: HTMLButtonElement;
+  host: HTMLElement;
+  children: ReactNode;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const list = anchor.closest('.chat-messages');
+    if (!panel || !list) return;
+
+    const position = () => {
+      const row = anchor.getBoundingClientRect();
+      const viewport = list.getBoundingClientRect();
+      const map = host.getBoundingClientRect();
+      const topLimit = 48;
+      const bottomLimit = Math.max(topLimit, map.height - panel.offsetHeight - 12);
+      panel.style.left = `${row.right - map.left + 4}px`;
+      panel.style.top = `${Math.min(bottomLimit, Math.max(topLimit, row.top - map.top - 8))}px`;
+      panel.style.visibility = row.bottom > viewport.top && row.top < viewport.bottom ? 'visible' : 'hidden';
+    };
+
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(host);
+    observer.observe(list);
+    observer.observe(anchor);
+    list.addEventListener('scroll', position, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', position);
+    };
+  }, [anchor, host]);
+
+  return (
+    <section ref={panelRef} className="chat-tour-panel" id={id} aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <ol className="chat-messages__list chat-tour-panel__messages">{children}</ol>
+    </section>
   );
 }
 
@@ -268,6 +317,7 @@ function TourBundle({
   clockOnly,
   open,
   panelId,
+  panelAnchorRef,
   onToggle,
   children,
 }: {
@@ -275,13 +325,14 @@ function TourBundle({
   clockOnly: boolean;
   open: boolean;
   panelId?: string;
+  panelAnchorRef?: (element: HTMLButtonElement | null) => void;
   onToggle: () => void;
   children: ReactNode;
 }) {
   const last = entry.messages[entry.messages.length - 1];
   return (
     <li className={`chat-bundle${panelId ? ' chat-bundle--panel' : ''}${open ? ' is-open' : ''}`}>
-      <button type="button" className="chat-bundle__head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+      <button ref={panelAnchorRef} type="button" className="chat-bundle__head" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
         <span className="chat-bundle__title">{bundleTitle(entry.tour, entry.messages.length)}</span>
         <time className="chat-message__meta" dateTime={last.createdAt}>
           {/* 묶음이 자정을 넘기면 마지막 시각에 날짜를 붙인다 */}

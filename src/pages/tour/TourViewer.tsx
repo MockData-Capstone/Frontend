@@ -21,12 +21,13 @@ import { claimHandover, isParked, parkHandover, peekHandover, type ViewerHandove
 import JoinCheckDialog from './JoinCheckDialog';
 import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
-import RemoteAudio from './RemoteAudio';
 import TourChatCard from './TourChatCard';
 import TourChecklist from './TourChecklist';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
+import { FullscreenIcon, LeaveIcon, MicIcon, SpeakerIcon } from './icons';
 import { playAllRemoteAudio } from './unlockAudio';
 import { useNow, useTourSnapshot } from './useTour';
+import { useVoiceOutput } from './useVoiceOutput';
 import VoiceTiles, { type VoiceTile } from './VoiceTiles';
 import './Tour.css';
 
@@ -56,6 +57,8 @@ export default function TourViewerPage() {
   const [connection, setConnection] = useState<TourConnection | null>(adopted?.connection ?? null);
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
+  // 소리가 있는 자동 재생이 막혔다(주로 휴대폰). 영상 위에 [눌러서 소리 켜기] 안내를 띄운다
+  const [soundBlocked, setSoundBlocked] = useState(false);
   // TOUR-07 녹화 중인 투어에 들어가려면 먼저 동의한다. joinConsent는 동의하고 다시 참여할 때 true
   const [joinPrompt, setJoinPrompt] = useState<TourRecording | null>(null);
   const [joinConsent, setJoinConsent] = useState(false);
@@ -72,6 +75,12 @@ export default function TourViewerPage() {
   const acceptingRef = useRef(false);
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
+  // 다른 참여자 목소리. 호스트를 넘기고 송출 화면에서 왔으면 거기서 재생하던 <audio>를 그대로 이어 쓴다 (voiceOutput).
+  // 자동 재생이 막히면 소리를 끈 상태로 두고 안내를 띄운다. 끝나면 지운다.
+  useVoiceOutput(connection, snapshot?.ended ? undefined : snapshot?.remoteAudio, muted, () => {
+    setMuted(true);
+    setSoundBlocked(true);
+  });
   const { candidates, error: candidatesError } = useWorkspaceCandidates(workspace.id, meId);
   const screenRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -216,7 +225,7 @@ export default function TourViewerPage() {
     };
   }, [tourId, meId, isHost, entered, adopted, joinConsent, workspace.id]);
 
-  // 영상은 소리 없이 재생하고, 목소리는 사람마다 RemoteAudio로 재생한다.
+  // 영상은 소리 없이 재생하고, 목소리는 사람마다 따로 재생한다 (useVoiceOutput).
   const stream = snapshot?.hostVideo ?? null;
 
   useEffect(() => {
@@ -299,7 +308,8 @@ export default function TourViewerPage() {
   let placeholder: string | null = null;
   if (snapshot?.closed === 'removed') placeholder = '집보기에서 빠졌어요.';
   else if (snapshot?.closed === 'replaced')
-    placeholder = '다른 탭에서 집보기를 열어 이 화면의 연결을 끊었어요.';
+    placeholder = '다른 탭이나 기기에서 집보기를 열어 이 화면의 연결을 끊었어요.';
+  else if (snapshot?.closed === 'rejected') placeholder = '집보기 연결이 끊겼어요. 나갔다가 다시 들어와 주세요.';
   else if (error) placeholder = '집보기에 참여하지 못했어요.';
   else if (!entered) placeholder = '참여 전에 마이크를 확인하는 중이에요.';
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
@@ -309,6 +319,18 @@ export default function TourViewerPage() {
   else if (hostCamOff && hostLive) placeholder = `${tour.host.nickname} 님이 캠을 껐어요.`;
   else if (weakVideo) placeholder = '연결이 약해 소리만 나와요.';
   else if (!stream) placeholder = '영상 연결 중';
+
+  // 소리 켜기는 누른 순간에 재생해야 막힌 소리가 풀린다(iOS 사파리·앱 안 브라우저).
+  const toggleSound = () => {
+    if (muted) playAllRemoteAudio();
+    setMuted(!muted);
+    setSoundBlocked(false);
+  };
+  const unblockSound = () => {
+    playAllRemoteAudio();
+    setMuted(false);
+    setSoundBlocked(false);
+  };
 
   const micOn = Boolean(mic) && !disconnected;
   const toggleMic = async () => {
@@ -443,6 +465,7 @@ export default function TourViewerPage() {
             userId: p.userId,
             nickname: nicknameOf(p.userId),
             label: p.userId === meId ? '나' : nicknameOf(p.userId),
+            profileImageUrl: profileImageOf(p.userId),
           }));
 
   return (
@@ -511,48 +534,60 @@ export default function TourViewerPage() {
               placeholder && <p className="tour-stage__placeholder">{placeholder}</p>
             )}
             <VoiceTiles tiles={tiles} />
+            {soundBlocked && !ended && (
+              <button type="button" className="tour-stage__sound" onClick={unblockSound}>
+                <SpeakerIcon off />
+                눌러서 다른 사람 목소리 듣기
+              </button>
+            )}
             {devFlags.debug && snapshot && (
               <ConnectionStats snapshot={snapshot} nicknameOf={nicknameOf} />
             )}
           </div>
-          {/* 소리가 있는 자동 재생이 막히면(주로 모바일) 소리를 끈 상태로 두고 [소리 켜기]로 켜게 한다. */}
-          {snapshot && !ended && (
-            <RemoteAudio streams={snapshot.remoteAudio} muted={muted} onBlocked={() => setMuted(true)} />
-          )}
-
-          <div className="tour-stage__actions">
+          <div className="tour-controls" role="group" aria-label="집보기 조작">
             <button
               type="button"
-              className="tour-stage__button"
-              onClick={() => {
-                // 소리 켜기는 누른 순간에 재생해야 막힌 소리가 풀린다.
-                if (muted) playAllRemoteAudio();
-                setMuted(!muted);
-              }}
+              className={`tour-control${muted ? ' is-off' : ''}`}
+              onClick={toggleSound}
               disabled={!connection || Boolean(ended)}
               aria-pressed={muted}
+              title={muted ? '소리 켜기' : '소리 끄기'}
             >
-              {muted ? '소리 켜기' : '소리 끄기'}
+              <span className="tour-control__icon">
+                <SpeakerIcon off={muted} />
+              </span>
+              <span className="tour-control__label">{muted ? '소리 꺼짐' : '소리'}</span>
             </button>
             <button
               type="button"
-              className="tour-stage__button"
+              className={`tour-control${micOn ? ' is-on' : ''}`}
               onClick={toggleMic}
               disabled={!connection || disconnected || micBusy}
               aria-pressed={micOn}
+              title={micOn ? '마이크 끄기' : '마이크 켜기'}
             >
-              {micOn ? '마이크 끄기' : '마이크 켜기'}
+              <span className="tour-control__icon">
+                <MicIcon off={!micOn} />
+              </span>
+              <span className="tour-control__label">{micBusy ? '켜는 중' : micOn ? '마이크' : '마이크 꺼짐'}</span>
             </button>
             <button
               type="button"
-              className="tour-stage__button"
+              className="tour-control"
               onClick={enterFullscreen}
               disabled={!stream || Boolean(ended) || hostCamOff}
+              title="전체 화면"
             >
-              전체 화면
+              <span className="tour-control__icon">
+                <FullscreenIcon />
+              </span>
+              <span className="tour-control__label">전체 화면</span>
             </button>
-            <button type="button" className="tour-stage__button" onClick={handleLeave}>
-              나가기
+            <button type="button" className="tour-control tour-control--leave" onClick={handleLeave} title="집보기에서 나가기">
+              <span className="tour-control__icon">
+                <LeaveIcon />
+              </span>
+              <span className="tour-control__label">나가기</span>
             </button>
           </div>
         </section>
