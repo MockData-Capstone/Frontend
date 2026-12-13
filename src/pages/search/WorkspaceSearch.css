@@ -552,6 +552,14 @@
   min-height: 0;
 }
 
+.search-layout__tour-panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: min(360px, 78%);
+  pointer-events: none;
+}
+
 /* 지도 오른쪽 아래 후보지 카드 */
 .search-candidates {
   position: absolute;
