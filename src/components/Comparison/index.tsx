@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { isAxiosError } from 'axios';
 import { createPortal } from 'react-dom';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
@@ -56,7 +57,15 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
         setResult(data);
         setError(null);
       })
-      .catch((err) => setError(getErrorMessage(err, '비교표를 불러오지 못했어요.')));
+      .catch((err) => {
+        // 열어 둔 사이 후보지가 1곳 이하로 줄면 409(NOT_ENOUGH_CANDIDATES): 오류 대신 빈 비교표 문구를 보여 준다
+        if (isAxiosError(err) && err.response?.status === 409) {
+          setResult({ generatedAt: '', items: [] });
+          setError(null);
+          return;
+        }
+        setError(getErrorMessage(err, '비교표를 불러오지 못했어요.'));
+      });
 
   useEffect(() => {
     void load();
