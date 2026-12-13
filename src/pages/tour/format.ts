@@ -1,4 +1,4 @@
-import type { PeerRoute, TourEndState } from '../../lib/webrtc';
+import type { PeerRoute, TourEndState, TourSnapshot } from '../../lib/webrtc';
 import { parseInstant } from '../../lib/time';
 import type { RecordingEndReason, TourConnectionState, TourRecording } from '../../types';
 
@@ -37,6 +37,19 @@ export function endNotice(ended: TourEndState, hostNickname: string, meIsHost: b
       return '그룹이 삭제되어 집보기가 끝났어요.';
     case 'UNKNOWN':
       return '집보기가 끝났어요.';
+  }
+}
+
+// 송출 화면의 연결이 다시 접속하지 않고 닫힌 이유별 안내 (TOUR-05). 다른 탭·기기가 송출을 가져갔거나(4409),
+// 집보기에서 빠졌거나(4403), 서버가 연결을 받지 않았다(4400). 어느 때든 이 화면의 카메라·마이크와 녹화는 끈다.
+export function broadcastClosedNotice(closed: NonNullable<TourSnapshot['closed']>): { title: string; text: string } {
+  switch (closed) {
+    case 'replaced':
+      return { title: '다른 탭이나 기기에서 송출을 이어가고 있어요', text: '이 화면의 카메라·마이크와 녹화는 껐어요.' };
+    case 'removed':
+      return { title: '집보기에서 빠졌어요', text: '이 화면의 카메라·마이크와 녹화는 껐어요.' };
+    case 'rejected':
+      return { title: '송출 연결이 끊겼어요', text: '카메라·마이크와 녹화는 껐어요. 돌아가서 다시 시작해 주세요.' };
   }
 }
 

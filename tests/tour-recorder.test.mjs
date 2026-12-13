@@ -270,6 +270,100 @@ test('브라우저가 녹화를 시작하지 못하면 알리고 더 열지 않�
   await recorder.stop();
 });
 
+// 붙잡아 둔 비동기 호출. release()를 부르면 풀린다.
+function gate() {
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { held, release };
+}
+
+test('버리면 녹화기를 바로 끄고, 보내는 중인 조각만 마저 보내며 남은 조각은 올리지 않는다 (TOUR-05)', async () => {
+  const sending = gate();
+  const { recorder, recorders, log, timers } = setup();
+  recorder.deps.uploadChunk = async (_id, no, seq) => {
+    log.attempts.set(`${no}:${seq}`, (log.attempts.get(`${no}:${seq}`) ?? 0) + 1);
+    if (seq === 0) await sending.held;
+    log.uploaded.push(`${no}:${seq}`);
+  };
+  await settle();
+  recorders[0].emit('a');
+  await settle();
+  recorders[0].emit('b');
+  let discarded = false;
+  const discarding = recorder.discard().then(() => {
+    discarded = true;
+  });
+  await settle();
+  // 녹화기가 멈추면 끝난다. 보내는 중인 조각을 기다리지 않는다.
+  assert.equal(recorders[0].stopped, true);
+  assert.equal(discarded, true);
+  assert.equal(timers[0].cancelled, true);
+  sending.release();
+  await discarding;
+  await recorder.stop();
+  await settle();
+  // 0번 조각(보내는 중이었음)만 올라가고, 1번(b)·2번(마지막 조각)은 보내지 않는다.
+  assert.deepEqual(log.uploaded, ['0:0']);
+  assert.equal(log.attempts.has('0:1'), false);
+  assert.equal(log.attempts.has('0:2'), false);
+  assert.deepEqual(log.opened, [0]);
+  assert.deepEqual(log.events, []);
+});
+
+test('버리면 다시 보내려고 기다리던 조각도 더 보내지 않는다', async () => {
+  const retrying = gate();
+  const { recorder, recorders, log } = setup({ failUpload: (no, seq, attempt) => (attempt === 0 ? networkError() : null) });
+  recorder.deps.wait = () => retrying.held;
+  await settle();
+  recorders[0].emit('a');
+  await settle();
+  assert.equal(log.attempts.get('0:0'), 1);
+  await recorder.discard();
+  retrying.release();
+  await settle();
+  assert.equal(log.attempts.get('0:0'), 1);
+  assert.deepEqual(log.uploaded, []);
+  assert.deepEqual(log.events, []);
+});
+
+test('새 구간을 여는 중에 버리면 그 구간으로 녹화를 시작하지 않는다', async () => {
+  const opening = gate();
+  const { recorder, recorders, log, timers } = setup();
+  await settle();
+  const open = recorder.deps.openSegment;
+  recorder.deps.openSegment = async (...args) => {
+    await opening.held;
+    return open(...args);
+  };
+  timers[0].fire();
+  await settle();
+  await recorder.discard();
+  opening.release();
+  await settle();
+  // 서버에는 빈 구간이 남는다(재생 목록에서 빠진다). 새 녹화기는 켜지 않는다.
+  assert.deepEqual(log.opened, [0, 1]);
+  assert.equal(recorders.length, 1);
+  assert.deepEqual(log.order, ['start 0', 'stop 0']);
+  assert.deepEqual(log.uploaded, []);
+
+  // 첫 구간을 여는 중에 버려도 녹화기를 켜지 않는다.
+  const first = gate();
+  const early = setup();
+  const openFirst = early.recorder.deps.openSegment;
+  early.recorder.deps.openSegment = async (...args) => {
+    await first.held;
+    return openFirst(...args);
+  };
+  await settle();
+  await early.recorder.discard();
+  first.release();
+  await settle();
+  assert.deepEqual(early.log.opened, [0]);
+  assert.equal(early.recorders.length, 0);
+});
+
 test('녹화할 스트림을 함수로 주면 구간을 열 때마다 불러 그때의 트랙으로 녹화한다 (D7)', async () => {
   let version = 0;
   const { recorder, recorders, timers } = setup({ source: () => ({ version: ++version }) });
