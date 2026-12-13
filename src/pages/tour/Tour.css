@@ -113,31 +113,141 @@
   color: rgba(255, 255, 255, 0.85);
 }
 
-.tour-stage__actions {
+/* 시청 화면 조작 버튼: 아이콘 동그라미 + 짧은 상태 글자. 어두운 영상 칸 위라 송출 화면 버튼과 같은 모양으로 맞춘다 */
+.tour-controls {
   display: flex;
-  gap: 12px;
+  justify-content: center;
+  gap: 28px;
+  padding: 2px 0;
 }
 
-.tour-stage__button {
-  width: 128px;
-  height: 42px;
+.tour-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 64px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tour-control__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  color: #fff;
+  background: #3a3d40;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 120ms ease;
+}
+
+.tour-control__label {
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* 켜 둔 마이크: 다른 사람에게 내 목소리가 들린다 */
+.tour-control.is-on {
+  color: #9fe0c8;
+}
+
+.tour-control.is-on .tour-control__icon {
+  background: var(--success);
+  border-color: rgba(159, 224, 200, 0.45);
+}
+
+/* 끈 소리: 다른 사람 목소리가 안 들린다 */
+.tour-control.is-off {
+  color: #ffd9d0;
+}
+
+.tour-control.is-off .tour-control__icon {
+  color: #ffd9d0;
+  background: rgba(170, 101, 87, 0.28);
+  border-color: rgba(255, 217, 208, 0.35);
+}
+
+.tour-control--leave .tour-control__icon {
+  background: var(--danger);
+  border-color: transparent;
+}
+
+@media (hover: hover) {
+  .tour-control:hover:not(:disabled) .tour-control__icon {
+    background: #46494c;
+  }
+
+  .tour-control.is-on:hover:not(:disabled) .tour-control__icon {
+    background: #468680;
+  }
+
+  .tour-control.is-off:hover:not(:disabled) .tour-control__icon {
+    background: rgba(170, 101, 87, 0.4);
+  }
+
+  .tour-control--leave:hover:not(:disabled) .tour-control__icon {
+    background: #b97163;
+  }
+}
+
+.tour-control:active:not(:disabled) .tour-control__icon {
+  transform: scale(0.94);
+}
+
+.tour-control:focus-visible {
+  outline: none;
+}
+
+.tour-control:focus-visible .tour-control__icon {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.tour-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-control__icon {
+    transition: none;
+  }
+}
+
+/* 자동 재생이 막혀 소리가 꺼졌을 때 영상 아래쪽에 띄우는 [눌러서 소리 켜기] */
+.tour-stage__sound {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 10px 16px;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-h);
-  background: var(--code-bg);
-  border: none;
-  border-radius: 4px;
+  color: #fff;
+  white-space: nowrap;
+  background: rgba(20, 22, 24, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  transform: translateX(-50%);
   cursor: pointer;
-}
-
-.tour-stage__button:hover:not(:disabled) {
-  background: #e2e2e2;
-}
-
-.tour-stage__button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* 오른쪽 참여자·확인 목록·대화 */
@@ -360,84 +470,172 @@
   color: var(--danger);
 }
 
-/* 참가자 칸: 마이크를 켠 참여자 (C7·C8, 프로토타입 v0.3) */
+/* 참가자 칸: 마이크를 켠 참여자 (C7·C8). 집 영상을 가리지 않게 오른쪽 위에 작은 칩 한 줄로, 4명이 넘으면 +N */
 .voice-strip {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  top: 10px;
+  right: 10px;
   z-index: 1;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  gap: 8px;
-  max-width: calc(100% - 24px);
+  gap: 6px;
+  max-width: calc(100% - 20px);
   margin: 0;
   padding: 0;
   list-style: none;
+  pointer-events: none;
 }
 
+/* 송출 화면: 오른쪽 가장자리에 세로 한 줄 */
 .voice-strip--column {
   flex-direction: column;
-  flex-wrap: nowrap;
+  align-items: flex-end;
 }
 
-.voice-tile {
+.voice-chip {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex: none;
-  width: 128px;
-  height: 96px;
-  overflow: hidden;
-  background: #3a3d40;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-
-.voice-tile--sm {
-  width: 88px;
-  height: 66px;
-}
-
-.voice-tile__avatar {
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
+  max-width: 136px;
   height: 30px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--success);
-  background: var(--selected-bg);
+  padding: 3px 10px 3px 3px;
+  color: #fff;
+  background: rgba(20, 22, 24, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  transform: translate(-50%, -50%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
-.voice-tile__name {
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  overflow: hidden;
-  padding: 0 6px;
+.voice-chip .avatar {
+  width: 22px;
+  height: 22px;
   font-size: 11px;
-  line-height: 18px;
-  color: #fff;
+}
+
+.voice-chip__name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
   text-overflow: ellipsis;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 3px;
 }
 
-.voice-tile__mic {
+.voice-chip__mic {
   display: inline-flex;
   flex: none;
   color: #9fe0c8;
+}
+
+.voice-chip--more {
+  justify-content: center;
+  min-width: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* 보이지 않지만 화면 낭독기는 읽는 이름 */
+.voice-chip__hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* 휴대폰 폭·송출 화면: 이름은 숨기고(참여자 목록에 있음) 프로필 동그라미 오른쪽 아래에 마이크 표시만 둔다 */
+.voice-strip--column .voice-chip,
+.voice-strip--column .voice-chip--more {
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  padding: 2px;
+  justify-content: center;
+}
+
+.voice-strip--column .voice-chip .avatar {
+  width: 26px;
+  height: 26px;
+}
+
+.voice-strip--column .voice-chip__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.voice-strip--column .voice-chip__mic {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: #fff;
+  background: var(--success);
+  border: 1.5px solid var(--video-bg);
+  border-radius: 999px;
+}
+
+.voice-strip--column .voice-chip__mic svg {
+  width: 8px;
+  height: 8px;
+}
+
+@media (max-width: 640px) {
+  .voice-strip {
+    top: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+
+  .voice-chip,
+  .voice-chip--more {
+    width: 32px;
+    min-width: 0;
+    height: 32px;
+    padding: 2px;
+    justify-content: center;
+  }
+
+  .voice-chip .avatar {
+    width: 26px;
+    height: 26px;
+  }
+
+  .voice-chip__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .voice-chip__mic {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    color: #fff;
+    background: var(--success);
+    border: 1.5px solid var(--video-bg);
+    border-radius: 999px;
+  }
+
+  .voice-chip__mic svg {
+    width: 8px;
+    height: 8px;
+  }
 }
 
 /* ?debug=1 측정용 연결 정보 */
@@ -674,23 +872,23 @@
   .tour-stage__screen {
     height: 60svh;
   }
-
-  .tour-stage__button {
-    flex: 1;
-    width: auto;
-  }
 }
 
-/* 시청 버튼 4개([소리 끄기]·[마이크 켜기]·[전체 화면]·[나가기])가 휴대폰 폭 한 줄에 들어가게 줄인다 */
+/* 시청 버튼 4개(소리·마이크·전체 화면·나가기)를 휴대폰 폭에 고르게 나눈다 */
 @media (max-width: 480px) {
-  .tour-stage__actions {
-    gap: 6px;
+  .tour-controls {
+    justify-content: space-around;
+    gap: 4px;
   }
 
-  .tour-stage__button {
-    padding: 0 4px;
-    font-size: 13px;
-    white-space: nowrap;
+  .tour-control {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .tour-control__icon {
+    width: 48px;
+    height: 48px;
   }
 }
 
