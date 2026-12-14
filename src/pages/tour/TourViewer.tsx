@@ -214,7 +214,11 @@ export default function TourViewerPage() {
               return;
             }
           }
-          setError(getErrorMessage(err, '집보기에 참여하지 못했어요.'));
+          // 동의하고 다시 참여하다 실패했으면 동의 창을 닫는다. 남겨 두면 다시 눌러도 요청이 가지 않아 창에 갇힌다.
+          setJoinPrompt(null);
+          // 동의 안내를 받아 오지 못해 창을 못 띄웠으면, 동의하라는 서버 문구를 그대로 보여 주지 않는다.
+          const failed = '집보기에 참여하지 못했어요.';
+          setError(getErrorCode(err) === 'RECORDING_CONSENT_REQUIRED' ? failed : getErrorMessage(err, failed));
         })
         .finally(() => setConsentBusy(false));
     }, 0);
@@ -311,7 +315,7 @@ export default function TourViewerPage() {
   else if (snapshot?.closed === 'replaced')
     placeholder = '다른 탭이나 기기에서 집보기를 열어 이 화면의 연결을 끊었어요.';
   else if (snapshot?.closed === 'rejected') placeholder = '집보기 연결이 끊겼어요. 나갔다가 다시 들어와 주세요.';
-  else if (error) placeholder = '집보기에 참여하지 못했어요.';
+  else if (error) placeholder = error;
   else if (!entered) placeholder = '참여 전에 마이크를 확인하는 중이에요.';
   else if (joinPrompt) placeholder = '녹화 중인 집보기예요. 녹화에 동의하면 참여할 수 있어요.';
   else if (snapshot?.signaling === 'reconnecting') placeholder = '연결이 끊겨 다시 연결하는 중이에요.';
