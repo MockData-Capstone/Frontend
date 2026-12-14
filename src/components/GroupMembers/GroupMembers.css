@@ -1,0 +1,29 @@
+.group-members {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.group-members__avatars {
+  display: flex;
+  align-items: center;
+}
+
+.group-members__avatars .avatar {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  border: 2px solid #fff;
+}
+
+.group-members__avatars > * + * {
+  margin-left: -8px;
+}
+
+.group-members__count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}

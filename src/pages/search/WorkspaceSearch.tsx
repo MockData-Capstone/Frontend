@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
+import GroupMembers from '../../components/GroupMembers';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import Analyzing from '../../components/Analyzing';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
@@ -317,7 +318,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
             <div className="search-panel__title-row">
-              <h1 className="candidate-panel__title">{title}</h1>
+              <div>
+                <h1 className="candidate-panel__title">{title}</h1>
+                <GroupMembers workspaceId={workspace.id} memberCount={workspace.memberCount} />
+              </div>
               {/* [그룹 설정] → 대화할 그룹을 고르는 팝업 */}
               <GroupSelect workspace={workspace} tab={tab} />
             </div>
