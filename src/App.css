@@ -250,3 +250,20 @@
   background: #fff;
   border: 1px solid var(--danger);
 }
+
+/* 검색한 집 주소로 추가한 후보지 표시 — 동 단위 추천 위치 후보지와 구분한다 (CAND-01, LOC-03) */
+.house-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+  color: var(--brand);
+  background: var(--selected-bg);
+  border-radius: 4px;
+}

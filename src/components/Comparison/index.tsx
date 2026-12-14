@@ -8,7 +8,7 @@ import { getComparison } from '../../lib/comparisonApi';
 import { useAnalyzingRefresh } from '../../hooks/useAnalyzingRefresh';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { vehicleVerdict, vehicleVerdictSummary, type RoadviewState } from '../../lib/roadview';
-import { badgeNumber, formatPercent, gradeLabel } from '../../pages/candidates/format';
+import { badgeNumber, formatPercent, gradeLabel, isHouseCandidate } from '../../pages/candidates/format';
 import type { ComparisonResult, ComparisonRow } from '../../types/search';
 import LoadState from '../LoadState';
 import './Comparison.css';
@@ -146,6 +146,7 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
                       </span>
                       <span>
                         {item.name}
+                        {isHouseCandidate(item) && <span className="house-tag">집</span>}
                         {item.candidateId === chosen && ' · 선택'}
                       </span>
                     </button>

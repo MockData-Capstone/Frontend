@@ -349,3 +349,8 @@
     transition: none;
   }
 }
+
+/* 보내는 중인 집 주소 카드 */
+.chat-message__pending-place {
+  opacity: 0.6;
+}
