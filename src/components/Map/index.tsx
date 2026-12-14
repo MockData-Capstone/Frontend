@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { loadKakaoMaps } from '../../lib/kakaoMap';
 import { bearingDegrees, distanceMeters, nearestPanoId, ROADVIEW_RADIUS_M } from '../../lib/roadview';
 import './Map.css';
 import {
   clampRect,
+  coveredRect,
   dockedRect,
   isFull,
   moveRect,
@@ -83,6 +84,8 @@ interface MapViewProps {
   activeId?: number | null;
   // 검색한 곳 등으로 지도를 옮긴다. 새 객체를 넘길 때마다 옮긴다.
   focus?: { latitude: number; longitude: number } | null;
+  // 지도 위에 떠서 한쪽을 가리는 카드 (상단바 검색 결과 카드). focus로 옮길 때 그 자리가 카드에 가리지 않는 빈 곳 가운데에 오게 한다.
+  focusCover?: RefObject<HTMLElement | null>;
   // 검색한 집 주소에 꽂는 집핏 핀 (LOC-03). 마커와 달리 지도 범위를 다시 맞추지 않고 누를 수도 없다.
   pin?: MapPin | null;
   onMarkerClick?: (id: number) => void;
@@ -183,6 +186,7 @@ function KakaoMapView({
   markers,
   activeId = null,
   focus = null,
+  focusCover,
   pin = null,
   onMarkerClick,
   onMarkerHover,
@@ -498,7 +502,21 @@ function KakaoMapView({
     if (!map || !focus) return;
     map.setLevel(4);
     map.setCenter(new kakao.maps.LatLng(focus.latitude, focus.longitude));
-  }, [map, focus]);
+    const root = rootRef.current?.getBoundingClientRect();
+    const cover = focusCover?.current?.getBoundingClientRect();
+    if (!root || !cover) return;
+    const covered = coveredRect(
+      { x: root.left, y: root.top, w: root.width, h: root.height },
+      { x: cover.left, y: cover.top, w: cover.width, h: cover.height },
+    );
+    if (!covered) return;
+    const box = { w: root.width, h: root.height };
+    // 카드는 내용을 불러오며 위로 자라므로 지도 세로 전체를 가린다고 보고 옆의 빈 곳 가운데로 옮긴다
+    const target = visibleCenter({ ...covered, y: 0, h: box.h }, box);
+    const dx = Math.round(box.w / 2 - target.x);
+    const dy = Math.round(box.h / 2 - target.y);
+    if (dx || dy) map.panBy(dx, dy);
+  }, [map, focus, focusCover]);
 
   useEffect(() => {
     if (!map || !pin) return;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import AddressLocation from '../../components/AddressLocation';
 import { getErrorMessage } from '../../lib/authApi';
 import { addCandidateByAddress } from '../../lib/candidateApi';
@@ -12,6 +12,7 @@ type Status = { kind: 'idle' } | { kind: 'adding' } | { kind: 'error'; message: 
 // 그룹 함께 찾기 화면: 상단바 검색에서 고른 집 주소(번지·건물·장소)의 경사도·차량 진입 카드.
 // 동 전체(지역)는 한 집을 정할 수 없어 이 카드를 띄우지 않는다(지도만 옮긴다).
 export default function AddressLookupCard({
+  ref,
   className,
   place,
   workspaceId,
@@ -19,6 +20,8 @@ export default function AddressLookupCard({
   onShare,
   onAdded,
 }: {
+  // 지도가 이 카드에 가리지 않는 곳으로 검색한 자리를 옮길 때 쓴다
+  ref?: Ref<HTMLElement>;
   className?: string;
   place: PlaceResult;
   workspaceId: number;
@@ -38,7 +41,7 @@ export default function AddressLookupCard({
   };
 
   return (
-    <section className={`lookup-card${className ? ` ${className}` : ''}`} aria-labelledby="lookup-card-title">
+    <section ref={ref} className={`lookup-card${className ? ` ${className}` : ''}`} aria-labelledby="lookup-card-title">
       <div className="lookup-card__head">
         <h2 id="lookup-card-title" className="lookup-card__title">검색한 주소</h2>
         <button type="button" className="lookup-card__close" aria-label="검색한 주소 닫기" title="닫기" onClick={onClose}>
