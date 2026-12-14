@@ -404,7 +404,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 adding={recommendations.adding}
                 activeId={activeMarker !== null && activeMarker < 0 ? -activeMarker : null}
                 onHover={(recommendationId, hovering) => hover(-recommendationId, hovering)}
-                onAdd={(recommendationId) => void recommendations.add(recommendationId)}
+                onAdd={(recommendationId) => {
+                  // 추가하면 후보지 탭으로 넘어가 방금 추가한 후보지를 보여 준다
+                  void recommendations.add(recommendationId).then((added) => {
+                    if (added) navigate(`${base}/candidates`);
+                  });
+                }}
                 onAccept={(type) => void accept(type)}
                 onLater={(type) => setLater((list) => [...list, type])}
                 accepting={accepting}
