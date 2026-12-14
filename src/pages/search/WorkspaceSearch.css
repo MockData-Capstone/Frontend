@@ -271,15 +271,13 @@
   height: 24px;
   font-size: 12px;
   font-weight: 700;
-  color: #fff;
-  background: var(--accent);
+  color: var(--text-h);
+  background: #fff;
+  border: 1px solid var(--success);
   border-radius: 5px;
 }
 
-/* 후보지로 추가한 추천은 후보지 번호 색 */
-.recommendation-card__badge.is-candidate {
-  background: var(--danger);
-}
+/* 후보지로 추가했는지는 카드의 "후보지에 추가됨" 글자로 알 수 있어 번호 상자는 같은 모양으로 둔다 (.is-candidate 스타일 없음) */
 
 .recommendation-card__body {
   display: flex;
