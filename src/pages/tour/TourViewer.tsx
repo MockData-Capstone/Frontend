@@ -479,9 +479,6 @@ export default function TourViewerPage() {
           </p>
         )}
         <h1 className="tour__title">실시간 집보기</h1>
-        <p className="tour__subtitle">
-          {workspace.name} · {tour.host.nickname} 님이 현장에서 영상을 보내고 있어요.
-        </p>
         {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
         <p className="tour__subtitle">
           {recording
