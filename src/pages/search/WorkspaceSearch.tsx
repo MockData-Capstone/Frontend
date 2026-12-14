@@ -19,7 +19,7 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { dealDotLabel, dealPrice, dongMapLabel, isDongRecommendation } from '../../lib/rentDealApi';
+import { dealDotLabel, dealPrice, isDongRecommendation } from '../../lib/rentDealApi';
 import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, savedConditionChanges, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
@@ -205,18 +205,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       ),
     [mapDeals, candidateTarget, showAllDeals],
   );
-  // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
-  // 동 가운데에 그 동 단독·다가구 시세. 라벨은 가운데 바로 아래에 붙고, 동 추천 마커는 바로 위에 선다
-  const dongLabels = useMemo<MapLabel[]>(
-    () =>
-      shownStats.flatMap(({ stat }): MapLabel[] => {
-        const text = dongMapLabel(stat);
-        return text && stat.latitude !== null && stat.longitude !== null
-          ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
-          : [];
-      }),
-    [shownStats],
-  );
+  // 동 가운데 바로 아래에 동 이름만 붙인다. 시세는 목록에 있으니 지도에는 쓰지 않고,
+  // 같은 이름의 마커(동 추천·후보지)가 이미 있으면 상자가 둘로 보이지 않게 라벨을 그리지 않는다.
+  const dongLabels = useMemo<MapLabel[]>(() => {
+    const markerNames = new Set(markers.map((m) => m.name));
+    return shownStats.flatMap(({ stat }): MapLabel[] =>
+      !markerNames.has(stat.dong) && stat.latitude !== null && stat.longitude !== null
+        ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong }]
+        : [],
+    );
+  }, [shownStats, markers]);
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
     if (!item || item.latitude === null || item.longitude === null) return;
@@ -558,6 +556,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               fitAreas={!candidateTarget}
               dots={dots}
               labels={dongLabels}
+              boxMarkers
               activeDotId={activeDeal}
               onDotClick={(id) => {
                 // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다. 후보지 핀은 그 점만 강조한다(목록이 없다).
