@@ -131,6 +131,13 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
   });
 
   const markers = useMemo(() => toMarkers(all), [all]);
+  // 상세를 열면 이 후보지를 지도 정가운데에 둔다. 상단바 장소 검색으로 고른 곳이 있으면 그쪽이 먼저다
+  const candidateLat = candidate?.latitude ?? null;
+  const candidateLng = candidate?.longitude ?? null;
+  const mapFocus = useMemo(
+    () => focus ?? (candidateLat !== null && candidateLng !== null ? { latitude: candidateLat, longitude: candidateLng } : null),
+    [focus, candidateLat, candidateLng],
+  );
   const roadviewStates = useRoadviewAccess(
     candidate ? [{ id: candidate.candidateId, latitude: candidate.latitude, longitude: candidate.longitude }] : [],
   );
@@ -278,7 +285,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             <MapView
               markers={markers}
               activeId={candidate.candidateId}
-              focus={focus}
+              focus={mapFocus}
               onMarkerClick={(id) => {
                 if (id !== candidate.candidateId) navigate(`${listPath}/${id}`);
               }}

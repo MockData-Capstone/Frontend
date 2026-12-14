@@ -228,6 +228,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     void rentDeals.load(item);
     setDealsOpen(true);
   };
+  // 후보지를 고르면 그 위치를 지도 정가운데로 옮긴다
+  const focusCandidate = (candidateId: number) => {
+    const c = (candidates ?? []).find((x) => x.candidateId === candidateId);
+    if (c) setFocus({ latitude: c.latitude, longitude: c.longitude });
+  };
   const closeDeals = () => {
     rentDeals.close();
     setActiveDeal(null);
@@ -565,6 +570,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
                 if (id > 0) {
                   setSelected(id);
+                  focusCandidate(id);
                   // 카드를 접어 뒀으면 펼쳐서 고른 후보지를 보여 준다
                   if (tab !== 'candidates') setSavedCardOpen(true);
                 } else {
@@ -639,7 +645,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                   type="button"
                                   className="saved-card__select"
                                   aria-pressed={isChosen}
-                                  onClick={() => setSelected(c.candidateId)}
+                                  onClick={() => {
+                                    setSelected(c.candidateId);
+                                    focusCandidate(c.candidateId);
+                                  }}
                                 >
                                   <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
                                   <span className="saved-card__text">
