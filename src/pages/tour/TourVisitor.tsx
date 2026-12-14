@@ -59,6 +59,9 @@ type Phase = 'preparing' | 'check' | 'live' | 'denied' | 'unsupported' | 'taken'
 // 호스트를 넘긴 뒤 남은 녹화 조각을 올리며 기다리는 최대 시간. 넘으면 먼저 시청 화면으로 옮기고 올리기는 뒤에서 잇는다
 // (서버는 닫힌 구간의 늦은 조각을 2분 동안 받는다).
 const HANDOVER_UPLOAD_WAIT_MS = 10_000;
+// C12 [집보기 종료] 때 남은 녹화 조각을 올리며 기다리는 최대 시간. 넘으면 먼저 끝내고 올리기는 뒤에서 잇는다
+// (서버는 닫힌 구간의 늦은 조각을 2분 동안 받는다). 휴대폰 업로드가 느리면 밀린 조각을 다 기다리느라 종료가 오래 걸렸다.
+const END_UPLOAD_WAIT_MS = 10_000;
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // 다른 멤버가 이미 집보기 중이다. 그룹에서 한 번에 하나만 할 수 있어 늦게 시작한 쪽은 그 집보기에 참여하게 한다.
@@ -463,13 +466,12 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     mixRef.current?.setInputs(voiceInputs());
   }, [remoteAudio]);
 
-  // 끝났거나 이 화면의 연결이 닫히면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다
-  // (다른 탭·기기가 가져갔으면 위 녹화 effect가 남은 조각을 버린다).
+  // 끝났거나 이 화면의 연결이 닫히면 녹화기를 멈추고 카메라·마이크를 바로 끈다. 남은 조각은 뒤에서 계속 올린다
+  // (C12: 종료 뒤에도 조각을 올리는 동안 카메라가 켜져 있지 않게 한다. 다른 탭·기기가 가져갔으면 위 녹화 effect가 남은 조각을 버린다).
   useEffect(() => {
     if (!stopped) return;
-    const recorder = recorderRef.current;
-    if (recorder) recorder.stop().finally(() => stopStream(stream));
-    else stopStream(stream);
+    void recorderRef.current?.stop();
+    stopStream(stream);
   }, [stopped, stream]);
 
   // TOUR-11 보낸 요청은 1분(expiresAt)이 지나면 무효다. 서버는 따로 알리지 않아 여기서 시간으로 판단한다.
@@ -574,8 +576,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     setBusy(true);
     setError(null);
     try {
-      // 녹화 중이면 남은 조각을 다 올린 뒤에 끝낸다.
-      await recorderRef.current?.stop();
+      // 녹화 중이면 녹화를 멈추고 남은 조각을 최대 10초 올린 뒤에 끝낸다. 다 못 올린 조각은 뒤에서 계속 올린다 (C12).
+      const recorder = recorderRef.current;
+      if (recorder) await Promise.race([recorder.stop(), delay(END_UPLOAD_WAIT_MS)]);
       // 서버가 TOUR_ENDED를 보내면 종료 화면으로 바뀐다.
       await endTour(tour.tourId);
     } catch (err) {

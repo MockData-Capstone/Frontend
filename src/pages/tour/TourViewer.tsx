@@ -403,8 +403,10 @@ export default function TourViewerPage() {
     setHandoffRequest(null);
   };
 
-  const handleLeave = async () => {
-    if (!ended) await leaveTour(tour.tourId).catch(() => {});
+  // C12 나가기 요청의 응답을 기다리지 않고 바로 연결을 닫고 그룹 홈으로 간다. 휴대폰 통신이 느리면 응답을 기다리느라 오래 걸렸다.
+  // 요청은 연결을 닫기 전에 보낸다.
+  const handleLeave = () => {
+    if (!ended) void leaveTour(tour.tourId).catch(() => {});
     connection?.close();
     navigate(homePath);
   };
