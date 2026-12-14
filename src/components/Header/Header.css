@@ -164,3 +164,38 @@
     padding: 8px 12px;
   }
 }
+
+/* 로그인 후 [함께 찾기 · 후보지 · 집보기] 탭 묶음 (그룹 안 상단바와 같은 간격) */
+.site-header__group-tabs {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 24px;
+}
+
+/* 좁은 폭은 그룹 안 상단바(WorkspaceHeader.css)와 같이 맞춘다: [내 그룹] 글자 링크를 숨기고 간격을 줄인다 */
+@media (max-width: 640px) {
+  .site-header__group-tabs {
+    gap: 14px;
+  }
+
+  .site-header--group .site-header__member-link {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header--group {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 340px) {
+  .site-header--group {
+    padding: 0 12px;
+  }
+
+  .site-header--group :is(.site-header__start, .site-header__nav, .site-header__group-tabs) {
+    gap: 10px;
+  }
+}
