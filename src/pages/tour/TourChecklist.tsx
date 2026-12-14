@@ -1,6 +1,6 @@
 import { CHECKLIST_NOTE, type ChecklistItem } from './checklist';
 
-// TOUR-10 현장에서 확인할 것 (읽기 전용). 같은 목록을 화면 3곳에서 쓴다.
+// TOUR-10 체크리스트 (읽기 전용, 예전 이름 "현장에서 확인할 것", C9). 같은 목록을 화면 3곳에서 쓴다.
 // full: 집보기 준비(근거 전체 + 추정치 안내), compact: 시청 카드, dark: 송출 화면 시트 (compact를 어두운 바탕에)
 export default function TourChecklist({
   items,

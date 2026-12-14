@@ -10,6 +10,25 @@
   margin-bottom: 28px;
 }
 
+/* 진행 중 시청 화면: 왼쪽 제목, 오른쪽 참여자·그룹 멤버 버튼 (C8) */
+.tour__heading--bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.tour__heading-text {
+  min-width: 0;
+}
+
+.tour__heading-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .tour__title {
   margin: 0;
   font-size: 28px;
@@ -250,11 +269,33 @@
   cursor: pointer;
 }
 
-/* 오른쪽 참여자·확인 목록·대화 */
+/* 영상 바로 오른쪽 대화 칸 (C7). PC에서는 영상 칸과 위·아래 선을 맞춘다:
+   대화 칸 크기가 줄 높이를 늘리지 않게(contain: size) 하고, 영상 칸 높이만큼 늘린다 */
 .tour__side {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+@media (min-width: 1101px) {
+  .tour__columns {
+    align-items: stretch;
+  }
+
+  .tour__side {
+    contain: size;
+  }
+
+  .tour__side .tour-card--chat {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tour__side .tour-card--chat .chat-messages {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
 }
 
 .tour-card {
@@ -277,47 +318,9 @@
   color: var(--text);
 }
 
-/* 참여자·확인 목록 요약 (2026-12-14). 제목 옆 버튼으로 명단·항목을 팝업에서 본다 */
-.tour-card--summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 12px;
-  padding: 14px 16px;
-}
-
-.tour-card--summary .tour-card__title {
-  margin: 0;
-}
-
-.tour-card--summary .tour-card__hint {
-  grid-column: 1 / -1;
-  margin: 6px 0 0;
-}
-
-.tour-card__more {
-  grid-row: 1;
-  grid-column: 2;
-  height: 32px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-h);
-  white-space: nowrap;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.tour-card__more:hover {
-  background: var(--selected-bg);
-}
-
-.tour-card__more:focus-visible {
-  outline: 2px solid var(--success);
-  outline-offset: 2px;
+/* C9 체크리스트 팝업 본문 */
+.tour-panel__body {
+  padding: 4px 12px 0;
 }
 
 /* 시청 화면 대화 칸 (집보기 설계 B3). 그룹 대화 목록·입력창을 그대로 쓰고 높이만 정한다 */
@@ -348,31 +351,45 @@
   border-top: 1px solid var(--border);
 }
 
-/* PC(두 칸): 오른쪽 칸(요약 + 대화)을 왼쪽 영상 칸 높이에 맞추고 대화 목록이 남는 높이를 채운다.
-   contain: size로 오른쪽 칸 내용이 줄 높이를 키우지 않게 하고, 너무 낮은 화면에서는 480px를 지킨다 */
-@media (min-width: 1101px) {
-  .tour__columns {
-    align-items: stretch;
-  }
+/* 시청 화면 위쪽 버튼으로 여는 목록 팝업 (TourPanelDialog, C8). 틀은 .dialog를 같이 쓴다 */
+.tour-panel {
+  max-width: 420px;
+  padding: 16px 16px 20px;
+}
 
-  .tour-stage {
-    align-self: start;
-  }
+.tour-panel__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 4px 12px;
+}
 
-  .tour__side {
-    contain: size;
-    min-height: 480px;
-  }
+.tour-panel__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-h);
+}
 
-  .tour-card--chat {
-    flex: 1;
-    min-height: 0;
-  }
+.tour-panel__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
 
-  .tour-card--chat .chat-messages {
-    flex: 1;
-    height: auto;
-  }
+.tour-panel__close:hover {
+  background: var(--bg-muted);
+  color: var(--text-h);
 }
 
 /* 참여 전·시작 전·넘겨받기 확인 창 (집보기 설계 C2·C3, 프로토타입 v0.4) */
