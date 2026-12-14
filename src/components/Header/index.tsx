@@ -29,20 +29,15 @@ export default function Header({ search, groupNavigation }: {
         <div className="site-header__start">
           <nav className="site-header__nav">
             {groupNavigation ? (
-              <>
-                <NavLink to="/" end className="site-header__nav-link" aria-label="동네 둘러보기">
-                  동네<span className="site-header__nav-more">둘러보기</span>
-                </NavLink>
-                <div className="site-header__group-tabs" aria-label="그룹 메뉴" role="group">
-                  {groupTabs.map(([path, label]) => groupNavigation.workspaceId === null ? (
-                    <span key={path} className="site-header__nav-link" aria-disabled="true">{label}</span>
-                  ) : (
-                    <NavLink key={path} to={`/workspaces/${groupNavigation.workspaceId}/${path}`} className="site-header__nav-link">
-                      {label}
-                    </NavLink>
-                  ))}
-                </div>
-              </>
+              <div className="site-header__group-tabs" aria-label="그룹 메뉴" role="group">
+                {groupTabs.map(([path, label]) => groupNavigation.workspaceId === null ? (
+                  <span key={path} className="site-header__nav-link" aria-disabled="true">{label}</span>
+                ) : (
+                  <NavLink key={path} to={`/workspaces/${groupNavigation.workspaceId}/${path}`} className="site-header__nav-link">
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
             ) : <NavLink
               to="/"
               end
