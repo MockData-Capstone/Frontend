@@ -84,6 +84,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [doneOpen, setDoneOpen] = useState(false);
   // 실거래 핀은 조건과 상관없이 처음부터 모두 찍는다(조건 밖은 흐리게). 체크를 끄면 조건에 맞는 거래만 남긴다.
   const [showAllDeals, setShowAllDeals] = useState(true);
+  // 추천 카드를 눌러 연 집 정보 창. 첫 추천의 집 정보는 지도 핀용으로 자동으로 받지만 창은 누를 때만 연다
+  const [dealsOpen, setDealsOpen] = useState(false);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
@@ -224,6 +226,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     candidateDeals.clear();
     setFocus({ latitude: item.latitude, longitude: item.longitude });
     void rentDeals.load(item);
+    setDealsOpen(true);
+  };
+  const closeDeals = () => {
+    rentDeals.close();
+    setActiveDeal(null);
+    setDealsOpen(false);
   };
 
   // 떠날 때는 지금 강조된 게 자기일 때만 지운다. 후보지(id > 0)면 그 후보지의 동 경계·실거래 핀을 띄운다.
@@ -416,24 +424,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onGoChat={() => navigate(`${base}/search`)}
                 dealsTargetId={rentDeals.target?.recommendationId ?? null}
                 onLoadDeals={loadDeals}
-                dealsPanel={
-                  rentDeals.target && (
-                    <RentDealPanel
-                      target={rentDeals.target}
-                      data={rentDeals.data}
-                      loading={rentDeals.loading}
-                      error={rentDeals.error}
-                      showAll={showAllDeals}
-                      activeId={candidateTarget ? null : activeDeal}
-                      onShowAll={setShowAllDeals}
-                      onHover={setActiveDeal}
-                      onClose={() => {
-                        rentDeals.close();
-                        setActiveDeal(null);
-                      }}
-                    />
-                  )
-                }
               />
               {recommendations.error && (
                 <p className="search-panel__error" role="alert">
@@ -526,6 +516,30 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             </>
           )}
         </aside>
+        {/* 집 정보: 왼쪽 패널 오른쪽으로 펼쳐지는 창 (모바일은 전체 화면) */}
+        {tab === 'ai' && dealsOpen && rentDeals.target && (
+          <div
+            className="deals-drawer"
+            role="dialog"
+            aria-modal="false"
+            aria-label={`${rentDeals.target.placeName} 집 정보`}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeDeals();
+            }}
+          >
+            <RentDealPanel
+              target={rentDeals.target}
+              data={rentDeals.data}
+              loading={rentDeals.loading}
+              error={rentDeals.error}
+              showAll={showAllDeals}
+              activeId={candidateTarget ? null : activeDeal}
+              onShowAll={setShowAllDeals}
+              onHover={setActiveDeal}
+              onClose={closeDeals}
+            />
+          </div>
+        )}
         <div className="search-layout__main">
           <div className="search-toolbar">
             <ConditionChips

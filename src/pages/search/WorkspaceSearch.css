@@ -40,10 +40,72 @@
 }
 
 .search-layout__body {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: 360px minmax(0, 1fr);
   min-height: 0;
+}
+
+/* 추천 카드를 누르면 왼쪽 패널 오른쪽으로 펼쳐지는 집 정보 창. 지도 위에 겹친다 */
+.deals-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 360px;
+  z-index: 5;
+  width: min(400px, calc(100% - 360px - 24px));
+  overflow-y: auto;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  box-shadow: 6px 0 16px rgba(0, 0, 0, 0.12);
+  animation: deals-drawer-in 0.18s ease-out;
+}
+
+.deals-drawer .rent-deals {
+  min-height: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px;
+  border: none;
+  border-radius: 0;
+}
+
+@keyframes deals-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deals-drawer {
+    animation: none;
+  }
+}
+
+/* 모바일: 오른쪽 공간이 없어 화면 전체를 덮는다 */
+@media (max-width: 768px) {
+  .deals-drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    width: auto;
+    border-left: none;
+  }
+}
+
+/* 집 정보를 여는 추천 카드 */
+.recommendation-card.is-clickable {
+  cursor: pointer;
+}
+
+.recommendation-card.is-viewing {
+  border-color: var(--success);
 }
 
 /* 오른쪽 칸: 조건 칩 줄 + 지도. 대화 패널(왼쪽)은 조건 칩 줄 높이까지 위로 올라간다. */
