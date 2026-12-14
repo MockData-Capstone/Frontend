@@ -23,6 +23,7 @@ import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
 import TourChatCard from './TourChatCard';
 import TourChecklist from './TourChecklist';
+import TourPanelDialog from './TourPanelDialog';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { FullscreenIcon, LeaveIcon, MicIcon, SpeakerIcon } from './icons';
 import { playAllRemoteAudio } from './unlockAudio';
@@ -73,6 +74,8 @@ export default function TourViewerPage() {
   // TOUR-11 호스트가 나에게 넘기려 한다 / 수락해서 송출 화면으로 옮기는 중
   const [handoffRequest, setHandoffRequest] = useState<TourHostHandoff | null>(null);
   const acceptingRef = useRef(false);
+  // C8 위쪽 버튼으로 연 목록 팝업
+  const [listOpen, setListOpen] = useState<'participants' | 'members' | null>(null);
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   // 다른 참여자 목소리. 호스트를 넘기고 송출 화면에서 왔으면 거기서 재생하던 <audio>를 그대로 이어 쓴다 (voiceOutput).
@@ -425,10 +428,9 @@ export default function TourViewerPage() {
   const hostStatus = ['송출 중', hostCamOff && '캠 끔', hostMedia?.mic === false && '마이크 끔']
     .filter(Boolean)
     .join(' · ');
-  const rows: PlayerRow[] = [
-    ...[...tour.participants]
-      .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
-      .map((p) => ({
+  const participantRows: PlayerRow[] = [...tour.participants]
+    .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
+    .map((p) => ({
         userId: p.userId,
         nickname: p.nickname,
         profileImageUrl: profileImageOf(p.userId),
@@ -442,7 +444,10 @@ export default function TourViewerPage() {
               ? withMic(myStatus, micOn)
               : withMic(connectionLabel(p.connectionState), Boolean(micOf(p.userId))),
         tag: p.role === 'VISITOR' ? '호스트' : p.userId === meId ? '나' : '시청자',
-      })),
+      }));
+  // 그룹 멤버 목록: 참여자는 위와 같은 줄, 참여하지 않은 멤버는 "미참여"
+  const memberRows: PlayerRow[] = [
+    ...participantRows,
     ...members
       .filter((m) => !participantIds.has(m.userId))
       .map((m) => ({
@@ -470,24 +475,45 @@ export default function TourViewerPage() {
 
   return (
     <div className="tour">
-      <div className="tour__heading">
-        {/* 후보지 없이 시작한 투어는 이 줄을 숨긴다 */}
-        {tour.candidate && (
-          <p className="tour__candidate">
-            {found && <span className="letter-badge">{found.number}</span>}
-            {found?.candidate.name ?? tour.candidate.name}
-          </p>
-        )}
-        <h1 className="tour__title">실시간 집보기</h1>
-        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지.
-            녹화 중 안내는 참여 전 녹화 동의 창에서 하므로 영상 화면에는 녹화하지 않을 때만 쓴다 (C10) */}
-        {!recording && (
-          <p className="tour__subtitle">
-            {tour.recordingSkipped
-              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
-              : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
-          </p>
-        )}
+      <div className="tour__heading tour__heading--bar">
+        <div className="tour__heading-text">
+          {/* 후보지 없이 시작한 투어는 이 줄을 숨긴다 */}
+          {tour.candidate && (
+            <p className="tour__candidate">
+              {found && <span className="letter-badge">{found.number}</span>}
+              {found?.candidate.name ?? tour.candidate.name}
+            </p>
+          )}
+          <h1 className="tour__title">실시간 집보기</h1>
+          {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지.
+              녹화 중 안내는 참여 전 녹화 동의 창에서 하므로 영상 화면에는 녹화하지 않을 때만 쓴다 (C10) */}
+          {!recording && (
+            <p className="tour__subtitle">
+              {tour.recordingSkipped
+                ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
+                : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+            </p>
+          )}
+        </div>
+        {/* C8 참여자·그룹 멤버 목록은 위쪽 버튼으로 팝업에서 연다 */}
+        <div className="tour__heading-actions">
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            aria-haspopup="dialog"
+            onClick={() => setListOpen('participants')}
+          >
+            참여자 {tour.participantCount}명
+          </button>
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            aria-haspopup="dialog"
+            onClick={() => setListOpen('members')}
+          >
+            그룹 멤버 {members.length}명
+          </button>
+        </div>
       </div>
 
       <div className="tour__columns">
@@ -591,13 +617,6 @@ export default function TourViewerPage() {
         </section>
 
         <aside className="tour__side">
-          <section className="tour-card">
-            <h2 className="tour-card__title">
-              참여자 {tour.participantCount}명 · 그룹 멤버 {members.length}명
-            </h2>
-            <PlayerList rows={rows} />
-          </section>
-
           {tour.candidate && (
             <section className="tour-card">
               <h2 className="tour-card__title">현장에서 확인할 것</h2>
@@ -623,6 +642,20 @@ export default function TourViewerPage() {
         </aside>
       </div>
 
+      <TourPanelDialog
+        open={listOpen === 'participants'}
+        title={`참여자 ${tour.participantCount}명`}
+        onClose={() => setListOpen(null)}
+      >
+        <PlayerList rows={participantRows} />
+      </TourPanelDialog>
+      <TourPanelDialog
+        open={listOpen === 'members'}
+        title={`그룹 멤버 ${members.length}명`}
+        onClose={() => setListOpen(null)}
+      >
+        <PlayerList rows={memberRows} />
+      </TourPanelDialog>
       {!entered && (
         <JoinCheckDialog
           hostNickname={tour.host.nickname}

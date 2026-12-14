@@ -10,6 +10,25 @@
   margin-bottom: 28px;
 }
 
+/* 진행 중 시청 화면: 왼쪽 제목, 오른쪽 참여자·그룹 멤버 버튼 (C8) */
+.tour__heading--bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.tour__heading-text {
+  min-width: 0;
+}
+
+.tour__heading-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .tour__title {
   margin: 0;
   font-size: 28px;
@@ -303,6 +322,47 @@
 .tour-card--chat .chat-composer {
   padding: 10px 12px 12px;
   border-top: 1px solid var(--border);
+}
+
+/* 시청 화면 위쪽 버튼으로 여는 목록 팝업 (TourPanelDialog, C8). 틀은 .dialog를 같이 쓴다 */
+.tour-panel {
+  max-width: 420px;
+  padding: 16px 16px 20px;
+}
+
+.tour-panel__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 4px 12px;
+}
+
+.tour-panel__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.tour-panel__close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.tour-panel__close:hover {
+  background: var(--bg-muted);
+  color: var(--text-h);
 }
 
 /* 참여 전·시작 전·넘겨받기 확인 창 (집보기 설계 C2·C3, 프로토타입 v0.4) */
