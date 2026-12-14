@@ -155,11 +155,22 @@ declare namespace kakao.maps.services {
     road_address?: { address_name: string; building_name?: string } | null;
   }
 
+  // 좌표 → 행정구역. region_type 'B'가 법정동, 'H'가 행정동이다
+  interface RegionCodeResultItem {
+    region_type: 'B' | 'H';
+    region_3depth_name: string;
+  }
+
   class Geocoder {
     constructor();
     addressSearch(
       address: string,
       callback: (result: AddressSearchResultItem[], status: Status) => void,
+    ): void;
+    coord2RegionCode(
+      x: number,
+      y: number,
+      callback: (result: RegionCodeResultItem[], status: Status) => void,
     ): void;
   }
 }

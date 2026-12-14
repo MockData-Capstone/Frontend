@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
@@ -27,6 +27,8 @@ import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
+import CandidateDetailModal from '../candidates/CandidateDetailModal';
+import { useHouseGroups } from './useHouseGroups';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -67,6 +69,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 비교표는 후보지 2곳부터 만든다(백엔드 409 NOT_ENOUGH_CANDIDATES, CMP-01)
   const canCompare = (candidates?.length ?? 0) >= 2;
   const recommendations = useRecommendations(workspace.id, candidates);
+  // 주소로 추가한 집을 그 집이 속한 동의 지역 후보지 카드 안에 넣는다
+  const houseGroups = useHouseGroups(candidates);
   // 차량 진입 1차 판단: 후보지 반경 안에 로드뷰가 있는지
   const roadviewStates = useRoadviewAccess(
     (candidates ?? []).map((c) => ({ id: c.candidateId, latitude: c.latitude, longitude: c.longitude })),
@@ -101,8 +105,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [savedOpen, setSavedOpen] = useState(() => focusId !== null || loadSavedOpen());
   // CAND-03 삭제 확인창을 띄운 후보지
   const [removeTarget, setRemoveTarget] = useState<Candidate | null>(null);
+  // 후보지를 누르면 페이지를 옮기지 않고 상세를 팝업으로 띄운다
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
+  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때, 내가 추천을 눌렀을 때.
+  // 다른 멤버의 분석·후보지 변경은 마커만 바꾸고 내가 보던 지도 위치는 그대로 둔다.
+  const [fitKey, setFitKey] = useState(0);
+  const requestedByMe = useRef(false);
   const lookupCardRef = useRef<HTMLElement>(null);
 
   const base = `/workspaces/${workspace.id}`;
@@ -137,7 +147,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     else if (watching.current && analysis?.status === 'COMPLETED') {
       watching.current = false;
       setDoneOpen(true);
-    } else if (analysis?.status === 'FAILED') watching.current = false;
+      if (requestedByMe.current) {
+        requestedByMe.current = false;
+        setFitKey((k) => k + 1);
+      }
+    } else if (analysis?.status === 'FAILED') {
+      watching.current = false;
+      requestedByMe.current = false;
+    }
   }, [inProgress, analysis?.status]);
 
   const loadSuggestions = () =>
@@ -234,6 +251,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     setShowAllDeals(true);
     candidateDeals.clear();
     setFocus({ latitude: item.latitude, longitude: item.longitude });
+    setFitKey((k) => k + 1);
     void rentDeals.load(item);
     setDealsOpen(true);
   };
@@ -241,6 +259,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const focusCandidate = (candidateId: number) => {
     const c = (candidates ?? []).find((x) => x.candidateId === candidateId);
     if (c) setFocus({ latitude: c.latitude, longitude: c.longitude });
+  };
+  const requestAnalysis = () => {
+    requestedByMe.current = true;
+    void recommendations.requestAnalysis();
+  };
+  // 새 탭으로 열기(Ctrl·가운데 단추)는 그대로 두고, 그냥 누르면 팝업으로 연다
+  const openDetail = (e: ReactMouseEvent, candidateId: number) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setDetailId(candidateId);
   };
   const closeDeals = () => {
     rentDeals.close();
@@ -393,7 +421,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   <button
                     type="button"
                     className="button button--primary button--lg"
-                    onClick={() => void recommendations.requestAnalysis()}
+                    onClick={requestAnalysis}
                     disabled={inProgress || !hasChat}
                     title={!inProgress && !hasChat ? '대화를 나눈 뒤 분석할 수 있어요.' : undefined}
                   >
@@ -457,7 +485,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onAccept={(type) => void accept(type)}
                 onLater={(type) => setLater((list) => [...list, type])}
                 accepting={accepting}
-                onRequest={() => void recommendations.requestAnalysis()}
+                onRequest={requestAnalysis}
                 onGoChat={() => navigate(`${base}/search`)}
                 dealsTargetId={rentDeals.target?.recommendationId ?? null}
                 onLoadDeals={loadDeals}
@@ -483,12 +511,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 {candidates && candidates.length > 0 && (
                   <ul className="candidate-panel__cards">
                     {candidates.map((c, i) => {
+                      // 지역 후보지 안에 묶인 집은 그 지역 카드 안에서 보여 준다
+                      if (houseGroups.grouped.has(c.candidateId)) return null;
                       const { slope, vehicleAccess } = c.location;
                       const estimated = Boolean(slope?.estimated || vehicleAccess?.estimated);
+                      const housesInside = houseGroups.inside[c.candidateId] ?? [];
                       return (
-                        <li key={c.candidateId} className="candidate-panel__item">
+                        <li key={c.candidateId} className={`candidate-panel__item${housesInside.length > 0 ? ' has-houses' : ''}`}>
                           <Link
                             to={`${base}/candidates/${c.candidateId}`}
+                            onClick={(e) => openDetail(e, c.candidateId)}
                             className={`candidate-card${activeMarker === c.candidateId ? ' is-active' : ''}`}
                             onMouseEnter={() => hover(c.candidateId, true)}
                             onMouseLeave={() => hover(c.candidateId, false)}
@@ -524,6 +556,36 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                             </span>
                           </Link>
                           {removeButton(c, 'candidate-card__remove')}
+                          {housesInside.length > 0 && (
+                            <ul className="candidate-card__houses" aria-label={`${c.name} 안의 집`}>
+                              {housesInside.map((house) => {
+                                const number = badgeNumber(candidates.indexOf(house));
+                                const active = activeMarker === house.candidateId;
+                                return (
+                                  <li key={house.candidateId}>
+                                    <Link
+                                      to={`${base}/candidates/${house.candidateId}`}
+                                      onClick={(e) => openDetail(e, house.candidateId)}
+                                      className={`candidate-house${active ? ' is-active' : ''}`}
+                                      onMouseEnter={() => hover(house.candidateId, true)}
+                                      onMouseLeave={() => hover(house.candidateId, false)}
+                                      onFocus={() => hover(house.candidateId, true)}
+                                      onBlur={() => hover(house.candidateId, false)}
+                                    >
+                                      <span className={`letter-badge${active ? ' letter-badge--outline' : ''}`}>{number}</span>
+                                      <span className="candidate-house__name">
+                                        {house.name}
+                                        <span className="house-tag">집</span>
+                                      </span>
+                                      <span className="candidate-house__slope">
+                                        {house.location.analyzing && !house.location.slope ? '분석 중' : slopeSummary(house.location.slope)}
+                                      </span>
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
                         </li>
                       );
                     })}
@@ -619,6 +681,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onRoadviewChange={setRoadviewOpen}
               areas={areas}
               fitAreas={!candidateTarget}
+              fitKey={fitKey}
               dots={dots}
               labels={dongLabels}
               boxMarkers
@@ -723,7 +786,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                 {isChosen && (
                                   <div className="saved-card__item-actions">
                                     {removeButton(c, 'saved-card__remove')}
-                                    <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
+                                    <Link
+                                      to={`${base}/candidates/${c.candidateId}`}
+                                      onClick={(e) => openDetail(e, c.candidateId)}
+                                      className="button button--primary button--sm"
+                                    >
                                       상세 보기
                                     </Link>
                                   </div>
@@ -764,6 +831,20 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       </div>
       {modal === 'vote' && <VoteModal onClose={() => setModal(null)} />}
       {modal === 'compare' && <ComparisonModal onClose={() => setModal(null)} />}
+      {detailId !== null && (
+        <CandidateDetailModal
+          candidateId={detailId}
+          onClose={() => setDetailId(null)}
+          onSelect={setDetailId}
+          onShowOnMap={(id) => {
+            setDetailId(null);
+            setSelected(id);
+            setActiveMarker(id);
+            focusCandidate(id);
+            if (tab !== 'candidates') setSavedCardOpen(true);
+          }}
+        />
+      )}
       <RemoveCandidateDialog
         candidate={removeTarget}
         number={badgeNumber(Math.max(0, (candidates ?? []).findIndex((c) => c.candidateId === removeTarget?.candidateId)))}

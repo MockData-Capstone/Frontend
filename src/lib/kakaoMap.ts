@@ -117,3 +117,14 @@ export async function searchPlaces(appKey: string, keyword: string, size = 10): 
     })),
   ].slice(0, size);
 }
+
+// 좌표가 속한 법정동 이름 (예: "신당동"). 못 찾으면 null. 추천 위치 후보지 이름이 법정동이라 집을 묶을 때 쓴다.
+export async function legalDongOf(appKey: string, latitude: number, longitude: number): Promise<string | null> {
+  await loadKakaoMaps(appKey);
+  return new Promise((resolve) => {
+    new kakao.maps.services.Geocoder().coord2RegionCode(longitude, latitude, (result, status) => {
+      if (status !== 'OK') return resolve(null);
+      resolve(result.find((r) => r.region_type === 'B')?.region_3depth_name || null);
+    });
+  });
+}

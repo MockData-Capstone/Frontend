@@ -42,8 +42,17 @@ export default function CandidateDetailPage() {
   return <CandidateDetail key={candidateId} candidateId={Number(candidateId)} />;
 }
 
+// 그룹 홈에서 후보지를 누르면 페이지를 옮기지 않고 팝업으로 띄운다. 팝업일 때는 목록 링크 대신 닫기·지도에서 보기를 부른 쪽에 맡긴다.
+export interface CandidateDetailModalProps {
+  onClose: () => void;
+  // 지도 마커로 다른 후보지를 고름
+  onSelect: (candidateId: number) => void;
+  // [후보지에서 보기]: 팝업을 닫고 그룹 홈 지도에서 이 후보지를 보여 준다
+  onShowOnMap: (candidateId: number) => void;
+}
+
 // 15 후보지 상세·입지 분석 (UI v0.4 §6). 경사 그래프·도보 시간은 API에 값이 없어 넣지 않았다.
-function CandidateDetail({ candidateId }: { candidateId: number }) {
+export function CandidateDetail({ candidateId, modal }: { candidateId: number; modal?: CandidateDetailModalProps }) {
   const { workspace } = useWorkspace();
   const { me } = useAuth();
   const navigate = useNavigate();
@@ -147,9 +156,15 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
     return (
       <div className="candidate-detail">
         <p className="candidate-detail__hint">다른 멤버가 이 후보지를 삭제했어요.</p>
-        <Link to={listPath} className="button button--secondary">
-          후보지 목록으로
-        </Link>
+        {modal ? (
+          <button type="button" className="button button--secondary" onClick={modal.onClose}>
+            닫기
+          </button>
+        ) : (
+          <Link to={listPath} className="button button--secondary">
+            후보지 목록으로
+          </Link>
+        )}
       </div>
     );
   }
@@ -158,9 +173,15 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
     return (
       <div className="candidate-detail">
         <p className="candidate-detail__error">{error}</p>
-        <Link to={listPath} className="button button--secondary">
-          후보지 목록으로
-        </Link>
+        {modal ? (
+          <button type="button" className="button button--secondary" onClick={modal.onClose}>
+            닫기
+          </button>
+        ) : (
+          <Link to={listPath} className="button button--secondary">
+            후보지 목록으로
+          </Link>
+        )}
       </div>
     );
   }
@@ -224,7 +245,8 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
     setActionError(null);
     try {
       await removeCandidate(candidate.candidateId);
-      navigate(listPath, { replace: true });
+      if (modal) modal.onClose();
+      else navigate(listPath, { replace: true });
     } catch (err) {
       setActionError(getErrorMessage(err, '후보지를 삭제하지 못했어요.'));
       setConfirmRemove(false);
@@ -235,10 +257,12 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
 
   return (
     <div className="candidate-detail">
-      {/* 지도 아래 버튼까지 내려가지 않아도 목록으로 돌아갈 수 있게 맨 위에도 둔다 */}
-      <Link to={listPath} className="candidate-detail__back">
-        ← 후보지 목록
-      </Link>
+      {/* 지도 아래 버튼까지 내려가지 않아도 목록으로 돌아갈 수 있게 맨 위에도 둔다. 팝업이면 팝업 틀의 닫기 단추를 쓴다 */}
+      {!modal && (
+        <Link to={listPath} className="candidate-detail__back">
+          ← 후보지 목록
+        </Link>
+      )}
       <div className="candidate-detail__heading">
         {editing ? (
           <form className="candidate-detail__rename" onSubmit={handleRename}>
@@ -279,6 +303,7 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
       {actionError && <p className="candidate-detail__error">{actionError}</p>}
 
       {searchSlot &&
+        !modal &&
         createPortal(
           <HeaderSearch onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })} />,
           searchSlot,
@@ -291,7 +316,9 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
               activeId={candidate.candidateId}
               focus={mapFocus}
               onMarkerClick={(id) => {
-                if (id !== candidate.candidateId) navigate(`${listPath}/${id}`);
+                if (id === candidate.candidateId) return;
+                if (modal) modal.onSelect(id);
+                else navigate(`${listPath}/${id}`);
               }}
               roadviewAt={roadviewAt}
               onRoadviewChange={(open) => {
@@ -310,9 +337,11 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             >
               {roadviewOpen ? '로드뷰 닫기' : '로드뷰 보기'}
             </button>
-            <Link to={listPath} className="button button--secondary">
-              후보지 목록
-            </Link>
+            {!modal && (
+              <Link to={listPath} className="button button--secondary">
+                후보지 목록
+              </Link>
+            )}
           </div>
         </section>
 
@@ -436,7 +465,11 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
               <button
                 type="button"
                 className="button button--primary"
-                onClick={() => navigate(listPath, { state: { focus: candidate.candidateId } })}
+                onClick={() =>
+                  modal
+                    ? modal.onShowOnMap(candidate.candidateId)
+                    : navigate(listPath, { state: { focus: candidate.candidateId } })
+                }
               >
                 후보지에서 보기
               </button>
