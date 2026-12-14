@@ -165,7 +165,7 @@
   }
 }
 
-/* 로그인 후 그룹 탭 묶음 (그룹 안 상단바와 같은 간격) */
+/* 로그인 후 [함께 찾기 · 후보지 · 집보기] 탭 묶음 (그룹 안 상단바와 같은 간격) */
 .site-header__group-tabs {
   display: flex;
   align-items: center;
@@ -173,20 +173,29 @@
   gap: 24px;
 }
 
+/* 좁은 폭은 그룹 안 상단바(WorkspaceHeader.css)와 같이 맞춘다: [내 그룹] 글자 링크를 숨기고 간격을 줄인다 */
 @media (max-width: 640px) {
   .site-header__group-tabs {
     gap: 14px;
   }
-}
 
-/* 탭은 flex라 글자 사이 공백이 사라지므로 간격을 여백으로 둔다 */
-.site-header__nav-more {
-  margin-left: 0.28em;
-}
-
-/* 휴대폰 폭에서는 탭 이름을 줄인다 (동네 둘러보기 → 동네). 읽기 프로그램은 aria-label로 전체 이름을 읽는다. */
-@media (max-width: 480px) {
-  .site-header__nav-more {
+  .site-header--group .site-header__member-link {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header--group {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 340px) {
+  .site-header--group {
+    padding: 0 12px;
+  }
+
+  .site-header--group :is(.site-header__start, .site-header__nav, .site-header__group-tabs) {
+    gap: 10px;
   }
 }
