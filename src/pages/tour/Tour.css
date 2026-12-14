@@ -269,11 +269,33 @@
   cursor: pointer;
 }
 
-/* 오른쪽 참여자·확인 목록·대화 */
+/* 영상 바로 오른쪽 대화 칸 (C7). PC에서는 영상 칸과 위·아래 선을 맞춘다:
+   대화 칸 크기가 줄 높이를 늘리지 않게(contain: size) 하고, 영상 칸 높이만큼 늘린다 */
 .tour__side {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+@media (min-width: 1101px) {
+  .tour__columns {
+    align-items: stretch;
+  }
+
+  .tour__side {
+    contain: size;
+  }
+
+  .tour__side .tour-card--chat {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tour__side .tour-card--chat .chat-messages {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
 }
 
 .tour-card {

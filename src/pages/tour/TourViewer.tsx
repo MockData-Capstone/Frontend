@@ -640,6 +640,7 @@ export default function TourViewerPage() {
           </div>
         </section>
 
+        {/* C7 대화는 영상 바로 오른쪽에 두고 PC에서는 영상 칸과 위·아래 선을 맞춘다 */}
         <aside className="tour__side">
           {/* 집보기 설계 B3: "실시간 메모" 칸을 그룹 대화와 같은 대화 칸으로 바꿈. 참여한 동안만 보낼 수 있다 */}
           <TourChatCard
