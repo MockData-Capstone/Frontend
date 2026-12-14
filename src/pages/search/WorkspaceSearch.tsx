@@ -103,6 +103,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [removeTarget, setRemoveTarget] = useState<Candidate | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
+  const lookupCardRef = useRef<HTMLElement>(null);
 
   const base = `/workspaces/${workspace.id}`;
   const { analysis, items } = recommendations;
@@ -600,6 +601,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               markers={markers}
               activeId={activeMarker ?? chosen}
               focus={focus}
+              focusCover={lookupCardRef}
               pin={pin}
               onMarkerClick={(id) => {
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
@@ -642,6 +644,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             />
             {lookup && (
               <AddressLookupCard
+                ref={lookupCardRef}
                 className={roadviewOpen ? 'is-behind-roadview' : undefined}
                 place={lookup}
                 workspaceId={workspace.id}

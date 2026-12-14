@@ -103,3 +103,16 @@ test('map recenters into the part the PiP window does not cover', () => {
   // 휴대폰처럼 가로를 꽉 채운 아래쪽 창: 위쪽 빈 곳의 가운데
   assert.deepEqual(pip.visibleCenter({ x: 12, y: 340, w: 319, h: 288 }, { w: 343, h: 640 }), { x: 171.5, y: 170 });
 });
+
+test('a searched address is centered beside the lookup card that floats over the map', () => {
+  // 1024px 화면: 지도(화면 x 360, 폭 664) 오른쪽 아래에 폭 360 카드 → 지도 기준 영역, 그 왼쪽 빈 곳 가운데
+  const map = { x: 360, y: 141, w: 664, h: 627 };
+  const covered = pip.coveredRect(map, { x: 648, y: 322, w: 360, h: 430 });
+  assert.deepEqual(covered, { x: 288, y: 181, w: 360, h: 430 });
+  // 카드는 불러오며 위로 자라므로 세로 전체를 가린다고 보고 왼쪽 빈 곳 가운데로
+  assert.deepEqual(pip.visibleCenter({ ...covered, y: 0, h: map.h }, { w: map.w, h: map.h }), { x: 144, y: 313.5 });
+  // 좁은 화면에서는 카드가 지도 아래에 있어 겹치지 않는다
+  assert.equal(pip.coveredRect({ x: 0, y: 110, w: 390, h: 380 }, { x: 12, y: 502, w: 366, h: 358 }), null);
+  // 지도 밖으로 나간 부분은 잘라 낸다
+  assert.deepEqual(pip.coveredRect({ x: 0, y: 0, w: 500, h: 400 }, { x: 400, y: 300, w: 200, h: 200 }), { x: 400, y: 300, w: 100, h: 100 });
+});

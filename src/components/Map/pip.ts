@@ -70,6 +70,16 @@ export function isFull(rect: Rect, root: Box) {
   return rect.w >= root.w - MARGIN * 2 - 1 && rect.h >= root.h - MARGIN * 2 - 1;
 }
 
+// 지도 위에 떠 있는 상자(화면 좌표)가 지도(화면 좌표)를 가리는 부분을 지도 기준 좌표로. 겹치지 않으면 null
+// (좁은 화면에서 카드가 지도 아래로 내려가 있을 때).
+export function coveredRect(map: Rect, cover: Rect): Rect | null {
+  const x = Math.max(cover.x, map.x) - map.x;
+  const y = Math.max(cover.y, map.y) - map.y;
+  const w = Math.min(cover.x + cover.w, map.x + map.w) - map.x - x;
+  const h = Math.min(cover.y + cover.h, map.y + map.h) - map.y - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
 // 지도에서 PiP 창에 가리지 않는 부분의 가운데 (창이 오른쪽에 있으면 왼쪽 빈 곳, 아래에 있으면 위쪽 빈 곳)
 export function visibleCenter(rect: Rect | null, root: Box): { x: number; y: number } {
   const center = { x: root.w / 2, y: root.h / 2 };
