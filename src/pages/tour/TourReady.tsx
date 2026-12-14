@@ -10,7 +10,7 @@ import { badgeNumber } from '../candidates/format';
 import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
 import { buildChecklist } from './checklist';
 import TourChecklist from './TourChecklist';
-// 후보지 고르기(.candidate-picker)는 조건 확정 화면의 것을 그대로 쓴다.
+// 후보지 고르기(.candidate-picker)는 조건 확정 화면의 것을 쓰고, 줄 모양만 Tour.css에서 바꾼다.
 import '../Conditions.css';
 import './Tour.css';
 
@@ -115,7 +115,7 @@ function TourReadyForm({
                   className="candidate-picker__item"
                   onClick={() => setSelected(c.candidateId)}
                 >
-                  <span className={`letter-badge${checked ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
+                  <span className="letter-badge">{badgeNumber(i)}</span>
                   {c.name}
                   <span className="candidate-picker__meta">
                     찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
