@@ -61,12 +61,30 @@ export interface RoadviewTarget {
   name?: string;
 }
 
+export interface MapPin {
+  latitude: number;
+  longitude: number;
+  // 화면 낭독기용 이름
+  name: string;
+}
+
+// 집핏 핀: 브랜드 색 물방울 안에 로고(집) 모양
+const PIN_SVG = `<svg width="36" height="46" viewBox="0 0 36 46" aria-hidden="true">
+  <path d="M18 44.5S2 28.6 2 17.5a16 16 0 0 1 32 0C34 28.6 18 44.5 18 44.5Z" fill="currentColor" stroke="#fff" stroke-width="2"/>
+  <g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(8 7.5) scale(.833)">
+    <path d="M3 11.5 12 4l9 7.5"/>
+    <path d="M5 10v9a1 1 0 0 0 1 1h3v-5h6v5h3a1 1 0 0 0 1-1v-9"/>
+  </g>
+</svg>`;
+
 interface MapViewProps {
   // 배열이 바뀔 때마다 마커를 다시 그리고 지도 범위를 다시 맞춘다 — 부모에서 useMemo로 넘길 것.
   markers: MapMarker[];
   activeId?: number | null;
   // 검색한 곳 등으로 지도를 옮긴다. 새 객체를 넘길 때마다 옮긴다.
   focus?: { latitude: number; longitude: number } | null;
+  // 검색한 집 주소에 꽂는 집핏 핀 (LOC-03). 마커와 달리 지도 범위를 다시 맞추지 않고 누를 수도 없다.
+  pin?: MapPin | null;
   onMarkerClick?: (id: number) => void;
   onMarkerHover?: (id: number, hovering: boolean) => void;
   // [지도|경사도|로드뷰] 세그먼트와 확대·축소 버튼
@@ -163,6 +181,7 @@ function KakaoMapView({
   markers,
   activeId = null,
   focus = null,
+  pin = null,
   onMarkerClick,
   onMarkerHover,
   controls = false,
@@ -463,6 +482,24 @@ function KakaoMapView({
     map.setLevel(4);
     map.setCenter(new kakao.maps.LatLng(focus.latitude, focus.longitude));
   }, [map, focus]);
+
+  useEffect(() => {
+    if (!map || !pin) return;
+    const el = document.createElement('div');
+    el.className = 'map-pin';
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `검색한 주소 ${pin.name}`);
+    el.innerHTML = PIN_SVG;
+    // 핀 끝이 좌표를 가리키고, 후보지·추천 마커보다 위에 보이게 한다
+    const overlay = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(pin.latitude, pin.longitude),
+      content: el,
+      yAnchor: 1,
+      zIndex: 5,
+    });
+    overlay.setMap(map);
+    return () => overlay.setMap(null);
+  }, [map, pin]);
 
   // 경사도: 지형도(음영기복) 타일 / 로드뷰: 로드뷰가 있는 길을 파랗게 겹치고, 지도를 누르면 그 자리 로드뷰를 연다
   useEffect(() => {

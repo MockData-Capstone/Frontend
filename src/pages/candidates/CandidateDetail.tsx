@@ -24,6 +24,7 @@ import {
   formatMeters,
   formatPercent,
   gradeLabel,
+  isHouseCandidate,
   noiseLabel,
   sunlightLabel,
   toMarkers,
@@ -260,7 +261,10 @@ function CandidateDetail({ candidateId }: { candidateId: number }) {
             </button>
           </form>
         ) : (
-          <h1 className="candidate-detail__title">{candidate.name}</h1>
+          <h1 className="candidate-detail__title">
+            {candidate.name}
+            {isHouseCandidate(candidate) && <span className="house-tag">집</span>}
+          </h1>
         )}
         {subtitle && <p className="candidate-detail__subtitle">{subtitle}</p>}
       </div>

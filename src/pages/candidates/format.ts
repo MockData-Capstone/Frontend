@@ -94,6 +94,11 @@ export function recommendationNumbers(items: Recommendation[], candidates: Candi
   return numbers;
 }
 
+// 검색한 집 주소로 추가한 후보지(추천 위치 없이 추가)인지. 화면에 "집" 표시를 붙인다.
+export function isHouseCandidate(candidate: { recommendationId?: number | null }): boolean {
+  return candidate.recommendationId === null;
+}
+
 export function toMarkers(candidates: Candidate[]): MapMarker[] {
   return candidates.map((c, i) => ({
     id: c.candidateId,

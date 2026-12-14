@@ -1,4 +1,4 @@
-import type { LocationInfo, MemberProfile, VoteSummary } from './index';
+import type { LocationInfo, MemberProfile, SlopeGrade, VehicleAccess, VoteSummary } from './index';
 
 export interface CursorPage<T> { items: T[]; nextCursor: string | null; hasNext: boolean }
 export interface ChatMessage {
@@ -6,6 +6,19 @@ export interface ChatMessage {
   sender: MemberProfile | null; content: string | null; deleted: boolean; createdAt: string;
   // 집보기 화면에서 보낸 메시지(집보기 대화)면 그 집보기, 그룹 화면에서 보냈으면 null (CHAT-01)
   tour?: ChatTourTag | null;
+  // 대화에 공유한 집 주소 카드면 그 카드, 일반 메시지면 null (LOC-03)
+  place?: SharedPlace | null;
+}
+// 대화에 공유한 집 주소 카드 — Backend chat/dto/SharedPlaceDto. 공유한 때의 경사·차량 진입을 그대로 담는다. 판정이 없으면 null
+export interface SharedPlace {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  vehicleAccess: VehicleAccess | null;
+  widthMeters: number | null;
+  slopeAveragePercent: number | null;
+  slopeGrade: SlopeGrade | null;
 }
 // 집보기 대화 표시. visitor는 집보기를 시작한 사람(호스트를 넘겨도 그대로), candidate는 후보지 없이 시작했으면 null
 export interface ChatTourTag {
@@ -72,6 +85,8 @@ export interface Suggestion {
 }
 export interface ComparisonRow {
   candidateId: number; name: string; latitude: number | null; longitude: number | null;
+  // null이면 검색한 집 주소로 추가한 후보지
+  recommendationId?: number | null;
   slope: LocationInfo['slope']; vehicleAccess: LocationInfo['vehicleAccess']; votes: VoteSummary;
   // 후보지를 막 추가해 입지를 아직 분석하는 중이면 true (CAND-01). 이때 빈 입지 항목은 "분석 중"이다.
   locationAnalyzing?: boolean;

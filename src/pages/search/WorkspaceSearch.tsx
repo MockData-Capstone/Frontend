@@ -25,7 +25,7 @@ import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
-import { badgeNumber, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
+import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -36,6 +36,8 @@ import { useCandidateDeals } from './useCandidateDeals';
 import { useDongAreas } from './useDongAreas';
 import { useRentDeals } from './useRentDeals';
 import { useWorkspaceCandidates } from './useWorkspaceCandidates';
+import AddressLookupCard from './AddressLookupCard';
+import type { PlaceResult } from '../../lib/kakaoMap';
 import '../candidates/CandidateList.css';
 import './WorkspaceSearch.css';
 
@@ -76,6 +78,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(focusId);
   const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  // 상단바 검색에서 고른 집 주소(번지·건물·장소). 지도 위 카드로 경사·차량 진입을 보여 준다. 동 전체(지역)는 지도만 옮긴다.
+  const [lookup, setLookup] = useState<PlaceResult | null>(null);
+  const pin = useMemo(
+    () => (lookup ? { latitude: lookup.latitude, longitude: lookup.longitude, name: lookup.name } : null),
+    [lookup],
+  );
   const [modal, setModal] = useState<'vote' | 'compare' | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [later, setLater] = useState<Suggestion['type'][]>([]);
@@ -312,7 +320,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       {/* 장소 검색은 상단바 [집보기] 오른쪽 돋보기 단추로 둔다. 그 자리만큼 대화 패널이 위까지 올라간다. */}
       {searchSlot &&
         createPortal(
-          <HeaderSearch onSelect={(place) => setFocus({ latitude: place.latitude, longitude: place.longitude })} />,
+          <HeaderSearch
+            onSelect={(place) => {
+              setFocus({ latitude: place.latitude, longitude: place.longitude });
+              setLookup(place.category === '지역' ? null : place);
+            }}
+          />,
           searchSlot,
         )}
       <div className="search-layout__body">
@@ -337,7 +350,24 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
           {tab === 'chat' && (
             <>
-              <ChatMessageList chat={chat} meId={meId} workspaceId={workspace.id} tourPanelHost={tourPanelHost} />
+              <ChatMessageList
+                chat={chat}
+                meId={meId}
+                workspaceId={workspace.id}
+                tourPanelHost={tourPanelHost}
+                onOpenPlace={(place) => {
+                  // 공유받은 집 주소도 검색한 것처럼 핀을 꽂고 카드를 연다(후보지로 추가할 수 있게)
+                  setFocus({ latitude: place.latitude, longitude: place.longitude });
+                  setLookup({
+                    id: `shared:${place.latitude},${place.longitude}`,
+                    name: place.name,
+                    category: '주소',
+                    address: place.address,
+                    latitude: place.latitude,
+                    longitude: place.longitude,
+                  });
+                }}
+              />
               <div className="search-panel__bottom">
                 <div className="search-panel__info">
                   <ConditionBox workspaceId={workspace.id} extracted={analysis?.conditions ?? null} />
@@ -466,7 +496,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                               <span className={`letter-badge${activeMarker === c.candidateId ? ' letter-badge--outline' : ''}`}>
                                 {badgeNumber(i)}
                               </span>
-                              <span className="candidate-card__name">{c.name}</span>
+                              <span className="candidate-card__name">
+                                {c.name}
+                                {isHouseCandidate(c) && <span className="house-tag">집</span>}
+                              </span>
                             </span>
                             {c.placeName !== c.name && <span className="candidate-card__place">{c.placeName}</span>}
                             {c.location.analyzing && !slope ? (
@@ -540,6 +573,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               markers={markers}
               activeId={activeMarker ?? chosen}
               focus={focus}
+              pin={pin}
               onMarkerClick={(id) => {
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
                 if (id > 0) {
@@ -568,7 +602,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               controls
               autoHideLayerNotice
               info={
-                items.length > 0 || (count ?? 0) > 0
+                // 검색한 집 주소를 보는 동안에는 핀을 가리지 않게 안내 상자를 숨긴다
+                !lookup && (items.length > 0 || (count ?? 0) > 0)
                   ? {
                       title: `AI 추천 ${recommendedCount}곳 / 저장한 후보지 ${count ?? 0}곳`,
                       detail: '재분석해도 저장한 후보지는 유지돼요.',
@@ -576,9 +611,24 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   : null
               }
             />
+            {lookup && (
+              <AddressLookupCard
+                className={roadviewOpen ? 'is-behind-roadview' : undefined}
+                place={lookup}
+                workspaceId={workspace.id}
+                onClose={() => setLookup(null)}
+                onShare={chat.send}
+                onAdded={(candidate) => {
+                  setLookup(null);
+                  setSelected(candidate.candidateId);
+                  if (tab !== 'candidates') setSavedCardOpen(true);
+                  showToast(`${candidate.name}을(를) 후보지에 추가했어요.`);
+                }}
+              />
+            )}
             {tab !== 'candidates' && (
               <section
-                className={`saved-card${savedOpen ? '' : ' is-collapsed'}${roadviewOpen ? ' is-behind-roadview' : ''}`}
+                className={`saved-card${savedOpen ? '' : ' is-collapsed'}${roadviewOpen ? ' is-behind-roadview' : ''}${lookup ? ' is-behind-lookup' : ''}`}
                 aria-labelledby="saved-card-title"
               >
                 {/* 접으면 제목 줄만 남아 지도를 가리지 않는다. 제목 줄 전체가 접기·펼치기 단추다 */}
@@ -621,7 +671,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                 >
                                   <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
                                   <span className="saved-card__text">
-                                    <span className="saved-card__name">{c.name}</span>
+                                    <span className="saved-card__name">
+                                      {c.name}
+                                      {isHouseCandidate(c) && <span className="house-tag">집</span>}
+                                    </span>
                                     {c.location.analyzing && !c.location.slope ? (
                                       <Analyzing label="입지 분석 중" compact />
                                     ) : (

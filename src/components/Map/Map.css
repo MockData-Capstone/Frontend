@@ -602,3 +602,16 @@
     max-width: calc(100% - 32px);
   }
 }
+
+/* 검색한 집 주소에 꽂는 집핏 핀 (LOC-03) */
+.map-pin {
+  width: 36px;
+  height: 46px;
+  color: var(--brand);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+  pointer-events: none;
+}
+
+.map-pin svg {
+  display: block;
+}
