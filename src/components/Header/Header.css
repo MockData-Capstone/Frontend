@@ -165,20 +165,6 @@
   }
 }
 
-/* 로그인 후 그룹 탭 묶음 (그룹 안 상단바와 같은 간격) */
-.site-header__group-tabs {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  gap: 24px;
-}
-
-@media (max-width: 640px) {
-  .site-header__group-tabs {
-    gap: 14px;
-  }
-}
-
 /* 탭은 flex라 글자 사이 공백이 사라지므로 간격을 여백으로 둔다 */
 .site-header__nav-more {
   margin-left: 0.28em;

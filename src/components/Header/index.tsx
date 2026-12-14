@@ -11,7 +11,6 @@ import './Header.css';
 // [내 그룹]은 늘 그룹 선택 화면(/workspaces)으로 간다. 그룹 안 상단바(WorkspaceHeader)도 같은 링크를 쓴다.
 // 상단바 바로 아래에 실시간 끊김 안내 띠(알림 연결이 3초 넘게 끊겼을 때)를 둔다.
 // search: 탭 오른쪽에 둘 장소 검색 (지도가 있는 동네 찾기만 넘긴다)
-// groupNavigation: 로그인 후 [동네 둘러보기 · 함께 찾기 · 후보지 · 집보기] 탭을 그린다 (동네 찾기, 내 그룹 화면)
 const groupTabs = [
   ['search', '함께 찾기'],
   ['candidates', '후보지'],
@@ -26,17 +25,12 @@ export default function Header({ search, groupNavigation }: {
 
   return (
     <>
-      <header className={`site-header${groupNavigation ? ' site-header--group' : ''}`}>
+      <header className="site-header">
         <div className="site-header__start">
           <nav className="site-header__nav">
             {groupNavigation ? (
               <>
-                <NavLink
-                  to="/"
-                  end
-                  className={({ isActive }) => `site-header__nav-link${isActive ? ' is-active' : ''}`}
-                  aria-label="동네 둘러보기"
-                >
+                <NavLink to="/" end className="site-header__nav-link" aria-label="동네 둘러보기">
                   동네<span className="site-header__nav-more">둘러보기</span>
                 </NavLink>
                 <div className="site-header__group-tabs" aria-label="그룹 메뉴" role="group">
