@@ -59,6 +59,9 @@ type Phase = 'preparing' | 'check' | 'live' | 'denied' | 'unsupported' | 'taken'
 // 호스트를 넘긴 뒤 남은 녹화 조각을 올리며 기다리는 최대 시간. 넘으면 먼저 시청 화면으로 옮기고 올리기는 뒤에서 잇는다
 // (서버는 닫힌 구간의 늦은 조각을 2분 동안 받는다).
 const HANDOVER_UPLOAD_WAIT_MS = 10_000;
+// C12 [집보기 종료] 때 남은 녹화 조각을 올리며 기다리는 최대 시간. 넘으면 먼저 끝내고 올리기는 뒤에서 잇는다
+// (서버는 닫힌 구간의 늦은 조각을 2분 동안 받는다). 휴대폰 업로드가 느리면 밀린 조각을 다 기다리느라 종료가 오래 걸렸다.
+const END_UPLOAD_WAIT_MS = 10_000;
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // 다른 멤버가 이미 집보기 중이다. 그룹에서 한 번에 하나만 할 수 있어 늦게 시작한 쪽은 그 집보기에 참여하게 한다.
@@ -153,7 +156,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // TOUR-10 다른 멤버가 먼저 시작했을 때 그 멤버 이름
   const [takenBy, setTakenBy] = useState<string | null>(null);
   // TOUR-10 볼 후보지의 번호·확인 목록. 이 화면은 그룹 연결 밖이라 통지를 못 받아서,
-  // 시작할 때·[확인 목록]을 열 때·끝났을 때 새로 불러와 그사이 지워졌는지 확인한다.
+  // 시작할 때·[체크리스트]를 열 때·끝났을 때 새로 불러와 그사이 지워졌는지 확인한다.
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatesLoad, setCandidatesLoad] = useState(0);
@@ -463,13 +466,12 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     mixRef.current?.setInputs(voiceInputs());
   }, [remoteAudio]);
 
-  // 끝났거나 이 화면의 연결이 닫히면 카메라·마이크를 바로 끈다. 녹화 중이었으면 남은 조각을 먼저 올린다
-  // (다른 탭·기기가 가져갔으면 위 녹화 effect가 남은 조각을 버린다).
+  // 끝났거나 이 화면의 연결이 닫히면 녹화기를 멈추고 카메라·마이크를 바로 끈다. 남은 조각은 뒤에서 계속 올린다
+  // (C12: 종료 뒤에도 조각을 올리는 동안 카메라가 켜져 있지 않게 한다. 다른 탭·기기가 가져갔으면 위 녹화 effect가 남은 조각을 버린다).
   useEffect(() => {
     if (!stopped) return;
-    const recorder = recorderRef.current;
-    if (recorder) recorder.stop().finally(() => stopStream(stream));
-    else stopStream(stream);
+    void recorderRef.current?.stop();
+    stopStream(stream);
   }, [stopped, stream]);
 
   // TOUR-11 보낸 요청은 1분(expiresAt)이 지나면 무효다. 서버는 따로 알리지 않아 여기서 시간으로 판단한다.
@@ -574,8 +576,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
     setBusy(true);
     setError(null);
     try {
-      // 녹화 중이면 남은 조각을 다 올린 뒤에 끝낸다.
-      await recorderRef.current?.stop();
+      // 녹화 중이면 녹화를 멈추고 남은 조각을 최대 10초 올린 뒤에 끝낸다. 다 못 올린 조각은 뒤에서 계속 올린다 (C12).
+      const recorder = recorderRef.current;
+      if (recorder) await Promise.race([recorder.stop(), delay(END_UPLOAD_WAIT_MS)]);
       // 서버가 TOUR_ENDED를 보내면 종료 화면으로 바뀐다.
       await endTour(tour.tourId);
     } catch (err) {
@@ -694,7 +697,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
                   aria-expanded={sheetOpen}
                   onClick={toggleSheet}
                 >
-                  확인 목록{checklist ? ` ${checklist.length}` : ''}
+                  체크리스트{checklist ? ` ${checklist.length}` : ''}
                 </button>
               )}
               <button
@@ -710,12 +713,11 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         </div>
       )}
 
-      {broadcasting && (
+      {/* 녹화 중 안내는 시작 전 확인 창에서 하므로 영상 화면에는 녹화되지 않을 때만 쓴다 (C10) */}
+      {broadcasting && !(recording?.status === 'RECORDING' && recordingMimeType) && (
         <p className="broadcast__notice">
           {recording?.status === 'RECORDING'
-            ? recordingMimeType
-              ? `집보기가 끝날 때까지 녹화돼요. 영상은 암호화해 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 촬영 전에 중개사·임대인의 동의를 확인해 주세요.`
-              : '이 브라우저는 녹화를 지원하지 않아 이 기기에서는 녹화되지 않아요.'
+            ? '이 브라우저는 녹화를 지원하지 않아 이 기기에서는 녹화되지 않아요.'
             : tour?.recordingSkipped
               ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 촬영 전에 중개사·임대인의 동의를 확인해 주세요.'
               : '촬영 전에 중개사·임대인의 동의를 확인해 주세요. 지금은 녹화하지 않아요.'}
@@ -766,9 +768,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         )}
         {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
         {broadcasting && sheetOpen && (
-          <div className="broadcast__sheet" role="dialog" aria-label="현장에서 확인할 것">
+          <div className="broadcast__sheet" role="dialog" aria-label="체크리스트">
             <div className="broadcast__sheet-head">
-              <p className="broadcast__sheet-title">현장에서 확인할 것</p>
+              <p className="broadcast__sheet-title">체크리스트</p>
               <button type="button" className="broadcast__sheet-close" onClick={() => setSheetOpen(false)}>
                 닫기
               </button>
@@ -780,7 +782,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
                 {candidates
                   ? CANDIDATE_REMOVED_TEXT
                   : candidatesFailed
-                    ? '확인 목록을 불러오지 못했어요. 닫았다가 다시 열어 주세요.'
+                    ? '체크리스트를 불러오지 못했어요. 닫았다가 다시 열어 주세요.'
                     : '불러오는 중...'}
               </p>
             )}

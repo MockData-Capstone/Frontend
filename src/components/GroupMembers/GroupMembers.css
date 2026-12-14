@@ -1,0 +1,121 @@
+/* [그룹 전환] 아이콘(.group-select__trigger)과 같은 44px 아이콘 버튼 */
+.group-members__trigger {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.group-members__button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--text-h);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.group-members__button:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -2px;
+}
+
+/* 아이콘 오른쪽 위 인원수 */
+.group-members__badge {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  font: 700 10px/16px var(--sans);
+  color: #fff;
+  text-align: center;
+  background: var(--success);
+  border-radius: 999px;
+}
+
+.group-members__tooltip {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  display: none;
+  padding: 4px 8px;
+  font: 12px/1.5 var(--sans);
+  color: var(--bg);
+  white-space: nowrap;
+  background: var(--accent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.group-members__button:focus-visible .group-members__tooltip {
+  display: block;
+}
+
+@media (hover: hover) {
+  .group-members__button:hover {
+    background: var(--code-bg);
+  }
+
+  .group-members__button:hover .group-members__tooltip {
+    display: block;
+  }
+}
+
+.group-members__status {
+  margin: 0;
+  color: var(--text);
+}
+
+.group-members__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(320px, 45vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.group-members__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.group-members__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  color: var(--text-h);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-members__role,
+.group-members__online {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.group-members__role {
+  color: var(--danger);
+}
+
+.group-members__online {
+  color: var(--success);
+}

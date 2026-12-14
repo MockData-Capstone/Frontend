@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
+import GroupMembers from '../../components/GroupMembers';
 import { useWorkspaceMessages } from '../../app/providers/useWorkspaceSocket';
 import Analyzing from '../../components/Analyzing';
 import { ChatComposer, ChatMessageList } from '../../components/Chat';
@@ -19,7 +20,7 @@ import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
 import { getErrorMessage } from '../../lib/authApi';
 import { removeCandidate } from '../../lib/candidateApi';
-import { dealDotLabel, dealPrice, dongMapLabel, isDongRecommendation } from '../../lib/rentDealApi';
+import { dealDotLabel, dealPrice, isDongRecommendation } from '../../lib/rentDealApi';
 import { acceptSuggestion, applyChanges, conditionChanges, getSuggestions, savedConditionChanges, talkedSince, withGroupCondition } from '../../lib/conditionApi';
 import { POLICY_DOCS } from '../../lib/policy';
 import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
@@ -91,6 +92,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [doneOpen, setDoneOpen] = useState(false);
   // 실거래 핀은 조건과 상관없이 처음부터 모두 찍는다(조건 밖은 흐리게). 체크를 끄면 조건에 맞는 거래만 남긴다.
   const [showAllDeals, setShowAllDeals] = useState(true);
+  // 추천 카드를 눌러 연 집 정보 창. 첫 추천의 집 정보는 지도 핀용으로 자동으로 받지만 창은 누를 때만 연다
+  const [dealsOpen, setDealsOpen] = useState(false);
   const [activeDeal, setActiveDeal] = useState<number | null>(null);
   // 로드뷰 창이 열려 있으면 지도 위 저장한 후보지 카드를 숨긴다(카드가 지도 밖에 겹쳐 있어 로드뷰 창을 덮는다).
   const [roadviewOpen, setRoadviewOpen] = useState(false);
@@ -213,18 +216,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       ),
     [mapDeals, candidateTarget, showAllDeals],
   );
-  // 단독·다가구 동 시세: 동 중심에 "신당동 / 원룸 월세 30만"
-  // 동 가운데에 그 동 단독·다가구 시세. 라벨은 가운데 바로 아래에 붙고, 동 추천 마커는 바로 위에 선다
-  const dongLabels = useMemo<MapLabel[]>(
-    () =>
-      shownStats.flatMap(({ stat }): MapLabel[] => {
-        const text = dongMapLabel(stat);
-        return text && stat.latitude !== null && stat.longitude !== null
-          ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong, text }]
-          : [];
-      }),
-    [shownStats],
-  );
+  // 동 가운데 바로 아래에 동 이름만 붙인다. 시세는 목록에 있으니 지도에는 쓰지 않고,
+  // 같은 이름의 마커(동 추천·후보지)가 이미 있으면 상자가 둘로 보이지 않게 라벨을 그리지 않는다.
+  const dongLabels = useMemo<MapLabel[]>(() => {
+    const markerNames = new Set(markers.map((m) => m.name));
+    return shownStats.flatMap(({ stat }): MapLabel[] =>
+      !markerNames.has(stat.dong) && stat.latitude !== null && stat.longitude !== null
+        ? [{ id: stat.dong, latitude: stat.latitude, longitude: stat.longitude, title: stat.dong }]
+        : [],
+    );
+  }, [shownStats, markers]);
   const loadDeals = (recommendationId: number) => {
     const item = items.find((i) => i.recommendationId === recommendationId);
     if (!item || item.latitude === null || item.longitude === null) return;
@@ -233,6 +234,17 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     candidateDeals.clear();
     setFocus({ latitude: item.latitude, longitude: item.longitude });
     void rentDeals.load(item);
+    setDealsOpen(true);
+  };
+  // 후보지를 고르면 그 위치를 지도 정가운데로 옮긴다
+  const focusCandidate = (candidateId: number) => {
+    const c = (candidates ?? []).find((x) => x.candidateId === candidateId);
+    if (c) setFocus({ latitude: c.latitude, longitude: c.longitude });
+  };
+  const closeDeals = () => {
+    rentDeals.close();
+    setActiveDeal(null);
+    setDealsOpen(false);
   };
 
   // 떠날 때는 지금 강조된 게 자기일 때만 지운다. 후보지(id > 0)면 그 후보지의 동 경계·실거래 핀을 띄운다.
@@ -331,21 +343,25 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       <div className="search-layout__body">
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
-            <div className="search-panel__title-row">
-              <h1 className="candidate-panel__title">{title}</h1>
-              <GroupSelect workspace={workspace} tab={tab} />
+            {/* 제목 줄을 없애 대화 칸을 넓힌다. 제목은 화면 읽기용으로만 두고, 탭 줄 오른쪽에 [멤버]·[그룹 전환] 아이콘 */}
+            <h1 className="search-panel__sr-title">{title}</h1>
+            <div className="search-panel__tab-row">
+              <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">
+                <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
+                  대화
+                </Link>
+                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
+                  후보지 {count ?? ''}
+                </Link>
+                <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
+                  ZIPFIT AI
+                </Link>
+              </nav>
+              <div className="search-panel__icons">
+                <GroupMembers workspaceId={workspace.id} memberCount={workspace.memberCount} />
+                <GroupSelect workspace={workspace} tab={tab} />
+              </div>
             </div>
-            <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">
-              <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
-                대화
-              </Link>
-              <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
-                후보지 {count ?? ''}
-              </Link>
-              <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
-                ZIPFIT AI
-              </Link>
-            </nav>
           </div>
 
           {tab === 'chat' && (
@@ -431,7 +447,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 adding={recommendations.adding}
                 activeId={activeMarker !== null && activeMarker < 0 ? -activeMarker : null}
                 onHover={(recommendationId, hovering) => hover(-recommendationId, hovering)}
-                onAdd={(recommendationId) => void recommendations.add(recommendationId)}
+                onAdd={(recommendationId) => {
+                  // 추가하면 후보지 탭으로 넘어가 방금 추가한 후보지를 보여 준다
+                  void recommendations.add(recommendationId).then((added) => {
+                    if (added) navigate(`${base}/candidates`);
+                  });
+                }}
                 onAccept={(type) => void accept(type)}
                 onLater={(type) => setLater((list) => [...list, type])}
                 accepting={accepting}
@@ -439,24 +460,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onGoChat={() => navigate(`${base}/search`)}
                 dealsTargetId={rentDeals.target?.recommendationId ?? null}
                 onLoadDeals={loadDeals}
-                dealsPanel={
-                  rentDeals.target && (
-                    <RentDealPanel
-                      target={rentDeals.target}
-                      data={rentDeals.data}
-                      loading={rentDeals.loading}
-                      error={rentDeals.error}
-                      showAll={showAllDeals}
-                      activeId={candidateTarget ? null : activeDeal}
-                      onShowAll={setShowAllDeals}
-                      onHover={setActiveDeal}
-                      onClose={() => {
-                        rentDeals.close();
-                        setActiveDeal(null);
-                      }}
-                    />
-                  )
-                }
               />
               {recommendations.error && (
                 <p className="search-panel__error" role="alert">
@@ -552,6 +555,30 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
             </>
           )}
         </aside>
+        {/* 집 정보: 왼쪽 패널 오른쪽으로 펼쳐지는 창 (모바일은 전체 화면) */}
+        {tab === 'ai' && dealsOpen && rentDeals.target && (
+          <div
+            className="deals-drawer"
+            role="dialog"
+            aria-modal="false"
+            aria-label={`${rentDeals.target.placeName} 집 정보`}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeDeals();
+            }}
+          >
+            <RentDealPanel
+              target={rentDeals.target}
+              data={rentDeals.data}
+              loading={rentDeals.loading}
+              error={rentDeals.error}
+              showAll={showAllDeals}
+              activeId={candidateTarget ? null : activeDeal}
+              onShowAll={setShowAllDeals}
+              onHover={setActiveDeal}
+              onClose={closeDeals}
+            />
+          </div>
+        )}
         <div className="search-layout__main">
           <div className="search-toolbar">
             <ConditionChips
@@ -578,6 +605,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
                 if (id > 0) {
                   setSelected(id);
+                  focusCandidate(id);
                   // 카드를 접어 뒀으면 펼쳐서 고른 후보지를 보여 준다
                   if (tab !== 'candidates') setSavedCardOpen(true);
                 } else {
@@ -591,6 +619,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               fitAreas={!candidateTarget}
               dots={dots}
               labels={dongLabels}
+              boxMarkers
               activeDotId={activeDeal}
               onDotClick={(id) => {
                 // 지도 점을 누르면 ZIPFIT AI 탭의 같은 거래를 강조하고 보이게 한다. 후보지 핀은 그 점만 강조한다(목록이 없다).
@@ -667,7 +696,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                   type="button"
                                   className="saved-card__select"
                                   aria-pressed={isChosen}
-                                  onClick={() => setSelected(c.candidateId)}
+                                  onClick={() => {
+                                    setSelected(c.candidateId);
+                                    focusCandidate(c.candidateId);
+                                  }}
                                 >
                                   <span className={`letter-badge${isChosen ? ' letter-badge--outline' : ''}`}>{badgeNumber(i)}</span>
                                   <span className="saved-card__text">

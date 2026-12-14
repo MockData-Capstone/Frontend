@@ -23,12 +23,14 @@ export default function RemoveCandidateDialog({
       title="후보지를 삭제할까요?"
       description={
         candidate && (
-          <>
+          <span className="remove-candidate">
             <span className="remove-candidate__name">
               <span className="letter-badge">{number}</span> {candidate.name}
             </span>
-            이 후보지의 투표도 함께 삭제돼요. 삭제한 후보지는 후보지 목록과 비교표에서 빠지고, 되돌릴 수 없어요.
-          </>
+            <span className="remove-candidate__note">
+              이 후보지의 투표도 함께 삭제돼요. 삭제한 후보지는 후보지 목록과 비교표에서 빠지고, 되돌릴 수 없어요.
+            </span>
+          </span>
         )
       }
       confirmLabel="삭제"

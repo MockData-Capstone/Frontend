@@ -160,7 +160,7 @@ export default function AnalysisDoneDialog({
       )}
       <div className="analysis-done__actions">
         <button type="button" className="button button--primary button--lg button--block" onClick={onShow} disabled={applying}>
-          추천 · 추가 제안 보기
+          후보지 보기
         </button>
         {canApply && (
           <button type="button" className="button button--outline button--block" onClick={() => void apply()} disabled={applying}>

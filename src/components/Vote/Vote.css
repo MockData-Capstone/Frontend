@@ -26,7 +26,7 @@
 .vote-modal__candidate + .vote-modal__candidate { border-top: 1px solid var(--border); }
 .vote-modal__candidate:hover { background: var(--selected-bg); }
 .vote-modal__candidate-heading { display: flex; align-items: center; gap: 10px; }
-.vote-modal__badge { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 999px; background: var(--danger); color: var(--bg); font-size: 14px; font-weight: 700; line-height: 22px; }
+.vote-modal__badge { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 5px; background: #fff; border: 1px solid var(--success); color: var(--text-h); font-size: 14px; font-weight: 700; line-height: 22px; }
 .vote-modal__candidate h3 { margin: 0; font-size: 15px; font-weight: 700; line-height: 23px; overflow-wrap: anywhere; }
 .vote-modal__split { margin-left: auto; flex: none; color: var(--text); font-size: 12px; line-height: 18px; }
 .vote-modal__result { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }

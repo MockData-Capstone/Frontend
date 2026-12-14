@@ -43,13 +43,13 @@ export interface MapDot {
   dim?: boolean;
 }
 
-// 지도 위 글 상자 (예: 동 이름과 원룸 시세). 누를 수 없다.
+// 지도 위 글 상자 (예: 동 이름, 아래 줄 text는 있으면 붙인다). 누를 수 없다.
 export interface MapLabel {
   id: string;
   latitude: number;
   longitude: number;
   title: string;
-  text: string;
+  text?: string;
 }
 
 export type MapLayer = 'map' | 'terrain' | 'roadview';
@@ -106,6 +106,8 @@ interface MapViewProps {
   onDotClick?: (id: number) => void;
   // 동 단위 시세 같은 글 상자. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
   labels?: MapLabel[];
+  // 이름 마커를 꼬리 없는 흰 상자(동 라벨과 같은 모양)로 그린다. 좌표 바로 아래에 붙는다 (위치추천 지도)
+  boxMarkers?: boolean;
 }
 
 const APP_KEY: string | undefined = import.meta.env.VITE_KAKAO_JS_KEY;
@@ -195,6 +197,7 @@ function KakaoMapView({
   activeDotId = null,
   onDotClick,
   labels = NO_LABELS,
+  boxMarkers = false,
 }: MapViewProps & { appKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -285,8 +288,19 @@ function KakaoMapView({
       const classes = ['map-marker'];
       if (marker.tone === 'muted') classes.push('map-marker--muted');
       if (marker.name) classes.push('map-marker--named');
+      const box = boxMarkers && Boolean(marker.name);
+      if (box) classes.push('map-marker--box');
       el.className = classes.join(' ');
-      if (marker.name) {
+      if (box) {
+        // 동 라벨과 같은 흰 상자: 테두리만 있는 번호 + 굵은 이름
+        const letter = document.createElement('span');
+        letter.className = 'map-marker__letter';
+        letter.textContent = marker.label;
+        const name = document.createElement('strong');
+        name.textContent = marker.name ?? '';
+        el.append(letter, name);
+        el.setAttribute('aria-label', `${marker.label} ${marker.name}`);
+      } else if (marker.name) {
         const letter = document.createElement('span');
         letter.className = 'map-marker__letter';
         letter.textContent = marker.label;
@@ -301,12 +315,12 @@ function KakaoMapView({
       el.addEventListener('click', () => handleClick(marker.id));
       el.addEventListener('mouseenter', () => handleHover(marker.id, true));
       el.addEventListener('mouseleave', () => handleHover(marker.id, false));
-      // 이름 마커는 말풍선 꼬리가 좌표를 가리키도록 아래쪽을 기준점으로 둔다
+      // 이름 마커는 말풍선 꼬리가 좌표를 가리키도록 아래쪽을 기준점으로 둔다. 상자 마커는 좌표 바로 아래에 붙인다
       const overlay = new kakao.maps.CustomOverlay({
         position,
         content: el,
         clickable: true,
-        ...(marker.name ? { yAnchor: 1.15 } : {}),
+        ...(box ? { yAnchor: 0 } : marker.name ? { yAnchor: 1.15 } : {}),
       });
       overlay.setMap(map);
       registry.set(marker.id, { el, overlay });
@@ -321,7 +335,7 @@ function KakaoMapView({
       registry.forEach(({ overlay }) => overlay.setMap(null));
       registry.clear();
     };
-  }, [map, markers]);
+  }, [map, markers, boxMarkers]);
 
   // 추천 범위 동 경계. 마커보다 아래에 깔리고, 그리면 지도 범위를 경계 전체에 맞춘다.
   useEffect(() => {
@@ -440,9 +454,12 @@ function KakaoMapView({
       el.className = 'map-label';
       const title = document.createElement('strong');
       title.textContent = label.title;
-      const text = document.createElement('span');
-      text.textContent = label.text;
-      el.append(title, text);
+      el.append(title);
+      if (label.text) {
+        const text = document.createElement('span');
+        text.textContent = label.text;
+        el.append(text);
+      }
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(label.latitude, label.longitude),
         content: el,
