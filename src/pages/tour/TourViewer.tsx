@@ -479,14 +479,15 @@ export default function TourViewerPage() {
           </p>
         )}
         <h1 className="tour__title">실시간 집보기</h1>
-        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
-        <p className="tour__subtitle">
-          {recording
-            ? `집보기가 끝날 때까지 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.`
-            : tour.recordingSkipped
+        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지.
+            녹화 중 안내는 참여 전 녹화 동의 창에서 하므로 영상 화면에는 녹화하지 않을 때만 쓴다 (C10) */}
+        {!recording && (
+          <p className="tour__subtitle">
+            {tour.recordingSkipped
               ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
               : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
-        </p>
+          </p>
+        )}
       </div>
 
       <div className="tour__columns">
