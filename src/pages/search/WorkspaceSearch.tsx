@@ -106,6 +106,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [detailId, setDetailId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
+  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때, 내가 추천을 눌렀을 때.
+  // 다른 멤버의 분석·후보지 변경은 마커만 바꾸고 내가 보던 지도 위치는 그대로 둔다.
+  const [fitKey, setFitKey] = useState(0);
+  const requestedByMe = useRef(false);
   const lookupCardRef = useRef<HTMLElement>(null);
 
   const base = `/workspaces/${workspace.id}`;
@@ -140,7 +144,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     else if (watching.current && analysis?.status === 'COMPLETED') {
       watching.current = false;
       setDoneOpen(true);
-    } else if (analysis?.status === 'FAILED') watching.current = false;
+      if (requestedByMe.current) {
+        requestedByMe.current = false;
+        setFitKey((k) => k + 1);
+      }
+    } else if (analysis?.status === 'FAILED') {
+      watching.current = false;
+      requestedByMe.current = false;
+    }
   }, [inProgress, analysis?.status]);
 
   const loadSuggestions = () =>
@@ -237,6 +248,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     setShowAllDeals(true);
     candidateDeals.clear();
     setFocus({ latitude: item.latitude, longitude: item.longitude });
+    setFitKey((k) => k + 1);
     void rentDeals.load(item);
     setDealsOpen(true);
   };
@@ -244,6 +256,10 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const focusCandidate = (candidateId: number) => {
     const c = (candidates ?? []).find((x) => x.candidateId === candidateId);
     if (c) setFocus({ latitude: c.latitude, longitude: c.longitude });
+  };
+  const requestAnalysis = () => {
+    requestedByMe.current = true;
+    void recommendations.requestAnalysis();
   };
   // 새 탭으로 열기(Ctrl·가운데 단추)는 그대로 두고, 그냥 누르면 팝업으로 연다
   const openDetail = (e: ReactMouseEvent, candidateId: number) => {
@@ -402,7 +418,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   <button
                     type="button"
                     className="button button--primary button--lg"
-                    onClick={() => void recommendations.requestAnalysis()}
+                    onClick={requestAnalysis}
                     disabled={inProgress || !hasChat}
                     title={!inProgress && !hasChat ? '대화를 나눈 뒤 분석할 수 있어요.' : undefined}
                   >
@@ -466,7 +482,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onAccept={(type) => void accept(type)}
                 onLater={(type) => setLater((list) => [...list, type])}
                 accepting={accepting}
-                onRequest={() => void recommendations.requestAnalysis()}
+                onRequest={requestAnalysis}
                 onGoChat={() => navigate(`${base}/search`)}
                 dealsTargetId={rentDeals.target?.recommendationId ?? null}
                 onLoadDeals={loadDeals}
@@ -629,6 +645,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onRoadviewChange={setRoadviewOpen}
               areas={areas}
               fitAreas={!candidateTarget}
+              fitKey={fitKey}
               dots={dots}
               labels={dongLabels}
               boxMarkers
