@@ -252,6 +252,8 @@ function TourChatPanel({ id, title, anchor, host, children }: {
     observer.observe(host);
     observer.observe(list);
     observer.observe(anchor);
+    // 모서리를 끌어 크기를 바꾸면 지도 칸 안에 들어오게 위치를 다시 맞춘다
+    observer.observe(panel);
     list.addEventListener('scroll', position, { passive: true });
     return () => {
       observer.disconnect();
