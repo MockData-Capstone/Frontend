@@ -153,7 +153,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
   // TOUR-10 다른 멤버가 먼저 시작했을 때 그 멤버 이름
   const [takenBy, setTakenBy] = useState<string | null>(null);
   // TOUR-10 볼 후보지의 번호·확인 목록. 이 화면은 그룹 연결 밖이라 통지를 못 받아서,
-  // 시작할 때·[확인 목록]을 열 때·끝났을 때 새로 불러와 그사이 지워졌는지 확인한다.
+  // 시작할 때·[체크리스트]를 열 때·끝났을 때 새로 불러와 그사이 지워졌는지 확인한다.
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [candidatesFailed, setCandidatesFailed] = useState(false);
   const [candidatesLoad, setCandidatesLoad] = useState(0);
@@ -694,7 +694,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
                   aria-expanded={sheetOpen}
                   onClick={toggleSheet}
                 >
-                  확인 목록{checklist ? ` ${checklist.length}` : ''}
+                  체크리스트{checklist ? ` ${checklist.length}` : ''}
                 </button>
               )}
               <button
@@ -771,9 +771,9 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         )}
         {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
         {broadcasting && sheetOpen && (
-          <div className="broadcast__sheet" role="dialog" aria-label="현장에서 확인할 것">
+          <div className="broadcast__sheet" role="dialog" aria-label="체크리스트">
             <div className="broadcast__sheet-head">
-              <p className="broadcast__sheet-title">현장에서 확인할 것</p>
+              <p className="broadcast__sheet-title">체크리스트</p>
               <button type="button" className="broadcast__sheet-close" onClick={() => setSheetOpen(false)}>
                 닫기
               </button>
@@ -785,7 +785,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
                 {candidates
                   ? CANDIDATE_REMOVED_TEXT
                   : candidatesFailed
-                    ? '확인 목록을 불러오지 못했어요. 닫았다가 다시 열어 주세요.'
+                    ? '체크리스트를 불러오지 못했어요. 닫았다가 다시 열어 주세요.'
                     : '불러오는 중...'}
               </p>
             )}

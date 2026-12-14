@@ -296,6 +296,16 @@
   color: var(--text);
 }
 
+/* C9 (a) 영상·대화 아래 체크리스트 */
+.tour-checklist-card {
+  margin-top: 24px;
+}
+
+/* C9 (b) 체크리스트 팝업 본문 */
+.tour-panel__body {
+  padding: 4px 12px 0;
+}
+
 /* 시청 화면 대화 칸 (집보기 설계 B3). 그룹 대화 목록·입력창을 그대로 쓰고 높이만 정한다 */
 .tour-card--chat {
   display: flex;
