@@ -11,9 +11,8 @@
 
 .page--workspace-list .site-header__group-tabs > :not(:first-child)::before {
   content: '';
-  height: 1em;
+  width: 1px;
   margin-right: 12px;
-  border-left: 1px solid var(--border);
 }
 
 .page--workspace-list .site-header__group-tabs [aria-disabled='true'] {
