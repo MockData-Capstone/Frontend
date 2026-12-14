@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
 import PlayerList, { type PlayerRow } from '../../components/PlayerList';
@@ -74,12 +74,8 @@ export default function TourViewerPage() {
   // TOUR-11 호스트가 나에게 넘기려 한다 / 수락해서 송출 화면으로 옮기는 중
   const [handoffRequest, setHandoffRequest] = useState<TourHostHandoff | null>(null);
   const acceptingRef = useRef(false);
-  // C8·C9 위쪽 버튼으로 연 팝업
+  // C8·C9 위쪽 버튼으로 연 팝업 (참여자·그룹 멤버·체크리스트)
   const [listOpen, setListOpen] = useState<'participants' | 'members' | 'checklist' | null>(null);
-  // C9 체크리스트 배치 비교용 (임시): 기본은 화면 아래(a), 주소에 ?checklist=modal을 붙이면 위쪽 버튼 팝업(b).
-  // 팀이 한쪽을 고르면 다른 쪽과 함께 지운다.
-  const [searchParams] = useSearchParams();
-  const checklistInModal = searchParams.get('checklist') === 'modal';
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   // 다른 참여자 목소리. 호스트를 넘기고 송출 화면에서 왔으면 거기서 재생하던 <audio>를 그대로 이어 쓴다 (voiceOutput).
@@ -420,16 +416,6 @@ export default function TourViewerPage() {
     else video?.webkitEnterFullscreen?.();
   };
 
-  // C9 체크리스트 (예전 "현장에서 확인할 것"). 화면 아래(a)와 팝업(b)에서 같은 내용을 쓴다
-  const checklistBody = checklist ? (
-    <TourChecklist items={checklist} variant="compact" />
-  ) : (
-    <p className="tour-card__hint">
-      {candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '체크리스트를 불러오지 못했어요.' : '불러오는 중...'}
-    </p>
-  );
-  const checklistHint = <p className="tour-card__hint">입지 분석의 추정치예요. 호스트가 현장에서 확인해요.</p>;
-
   const participantIds = new Set(tour.participants.map((p) => p.userId));
   const profileImageOf = (userId: number) =>
     members.find((m) => m.userId === userId)?.profileImageUrl ?? null;
@@ -527,7 +513,7 @@ export default function TourViewerPage() {
           >
             그룹 멤버 {members.length}명
           </button>
-          {tour.candidate && checklistInModal && (
+          {tour.candidate && (
             <button
               type="button"
               className="button button--secondary button--sm"
@@ -653,15 +639,6 @@ export default function TourViewerPage() {
         </aside>
       </div>
 
-      {/* C9 (a) 체크리스트를 영상·대화 아래에 둔다 */}
-      {tour.candidate && !checklistInModal && (
-        <section className="tour-card tour-checklist-card">
-          <h2 className="tour-card__title">체크리스트</h2>
-          {checklistHint}
-          {checklistBody}
-        </section>
-      )}
-
       <TourPanelDialog
         open={listOpen === 'participants'}
         title={`참여자 ${tour.participantCount}명`}
@@ -676,15 +653,21 @@ export default function TourViewerPage() {
       >
         <PlayerList rows={memberRows} />
       </TourPanelDialog>
-      {/* C9 (b) 체크리스트를 위쪽 버튼 팝업으로 연다 */}
+      {/* C9 체크리스트(예전 "현장에서 확인할 것")는 위쪽 버튼 팝업으로 연다 */}
       <TourPanelDialog
         open={listOpen === 'checklist' && Boolean(tour.candidate)}
         title="체크리스트"
         onClose={() => setListOpen(null)}
       >
         <div className="tour-panel__body">
-          {checklistHint}
-          {checklistBody}
+          <p className="tour-card__hint">입지 분석의 추정치예요. 호스트가 현장에서 확인해요.</p>
+          {checklist ? (
+            <TourChecklist items={checklist} variant="compact" />
+          ) : (
+            <p className="tour-card__hint">
+              {candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '체크리스트를 불러오지 못했어요.' : '불러오는 중...'}
+            </p>
+          )}
         </div>
       </TourPanelDialog>
       {!entered && (

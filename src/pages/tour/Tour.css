@@ -318,12 +318,7 @@
   color: var(--text);
 }
 
-/* C9 (a) 영상·대화 아래 체크리스트 */
-.tour-checklist-card {
-  margin-top: 24px;
-}
-
-/* C9 (b) 체크리스트 팝업 본문 */
+/* C9 체크리스트 팝업 본문 */
 .tour-panel__body {
   padding: 4px 12px 0;
 }
