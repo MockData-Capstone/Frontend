@@ -41,6 +41,9 @@ const STATS_INTERVAL_MS = 2000;
 const VIDEO_STALL_MS = 5000;
 // TURN 자격증명이 만료되기 이만큼 전에 새로 받는다 (NFR-009)
 const ICE_REFRESH_MARGIN_MS = 60_000;
+// 요청(offer)을 보내고 이 시간 안에 답이 없거나, 답은 왔는데 이 시간까지 연결되지 않으면 다시 요청한다
+const ANSWER_TIMEOUT_MS = 10_000;
+const CONNECT_TIMEOUT_MS = 20_000;
 
 // 받는 기기 종류. 손가락으로 누르는 화면(휴대폰·태블릿)이면 MOBILE. 연결별 화질을 정할 때 쓴다 (SIG-07)
 export function detectDevice(
@@ -184,6 +187,8 @@ interface Peer {
   pendingCandidates: RTCIceCandidateInit[];
   // 내가 연결을 요청했는지. 연결에 실패하면 요청한 쪽이 다시 요청한다
   offerer: boolean;
+  // 요청한 연결이 제때 맺어지는지 지켜보는 타이머
+  timer?: ReturnType<typeof setTimeout>;
   // 상대에게서 받는 목소리·영상
   audio: MediaStream | null;
   video: MediaStream | null;
@@ -303,7 +308,10 @@ export class TourConnection {
     clearInterval(this.linkTimer);
     this.socket?.close(1000);
     this.socket = null;
-    this.peers.forEach(({ pc }) => pc.close());
+    this.peers.forEach(({ pc, timer }) => {
+      clearTimeout(timer);
+      pc.close();
+    });
     this.peers.clear();
     this.listeners.clear();
     this.eventListeners.clear();
@@ -400,7 +408,10 @@ export class TourConnection {
     clearTimeout(this.iceTimer);
     clearInterval(this.statsTimer);
     clearInterval(this.linkTimer);
-    this.peers.forEach(({ pc }) => pc.close());
+    this.peers.forEach(({ pc, timer }) => {
+      clearTimeout(timer);
+      pc.close();
+    });
     this.peers.clear();
     this.signaling = 'closed';
     this.emit();
@@ -589,13 +600,16 @@ export class TourConnection {
   }
 
   private createPeer(userId: number, offerer: boolean): RTCPeerConnection {
-    this.peers.get(userId)?.pc.close();
+    const previous = this.peers.get(userId);
+    clearTimeout(previous?.timer);
+    previous?.pc.close();
     const pc = new RTCPeerConnection({
       iceServers: this.iceServers,
       iceTransportPolicy: this.options.forceRelay ? 'relay' : 'all',
     });
     const peer: Peer = { pc, pendingCandidates: [], offerer, audio: null, video: null };
     this.peers.set(userId, peer);
+    if (offerer) this.watchOffer(userId, peer);
     this.links.delete(userId);
     // 연결 중이던 것을 새 연결로 바꾸면 그 사이 영상이 끊기므로 끊김으로 센다.
     const metrics = this.metricsOf(userId);
@@ -622,10 +636,24 @@ export class TourConnection {
     return pc;
   }
 
+  // 협상 메시지가 사라지면 failed까지 가지 않아 그대로 멈춘다. 요청한 쪽이 시간 안에 연결되지 않으면 다시 요청한다.
+  // 양쪽 요청이 엇갈린 채 남아도 userId가 큰 쪽이 다시 요청하면 작은 쪽이 받는다 (acceptsOffer).
+  private watchOffer(userId: number, peer: Peer) {
+    // 시그널링에 다시 접속하는 중이면 보내지 않는다. 다시 들어가면(JOINED) 모두에게 새로 요청한다.
+    const retry = () => {
+      if (this.peers.get(userId) === peer && this.signaling === 'joined') void this.offerTo(userId);
+    };
+    peer.timer = setTimeout(() => {
+      if (peer.pc.signalingState === 'have-local-offer') retry();
+      else peer.timer = setTimeout(retry, CONNECT_TIMEOUT_MS - ANSWER_TIMEOUT_MS);
+    }, ANSWER_TIMEOUT_MS);
+  }
+
   private onPeerState(userId: number, state: RTCPeerConnectionState) {
     const metrics = this.metricsOf(userId);
     const now = Date.now();
     if (state === 'connected') {
+      clearTimeout(this.peers.get(userId)?.timer);
       const lostAt = this.lostAt.get(userId);
       if (lostAt !== undefined) {
         metrics.lastReconnectMs = now - lostAt;
@@ -651,6 +679,7 @@ export class TourConnection {
   private closePeer(userId: number) {
     const peer = this.peers.get(userId);
     if (!peer) return;
+    clearTimeout(peer.timer);
     peer.pc.close();
     this.peers.delete(userId);
     this.links.delete(userId);

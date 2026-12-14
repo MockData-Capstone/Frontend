@@ -453,3 +453,68 @@ test('a viewer marks the host video stalled after 5 s without new frames and cle
   assert.equal(stalled(), false);
   connection.close();
 });
+
+// 협상 메시지가 사라진 경우: 요청한 쪽이 시간 안에 연결되지 않으면 다시 요청한다.
+const offersTo = (socket, userId) => socket.ofType('OFFER').filter((m) => m.targetUserId === userId).length;
+const joinTimed = async (t, selfUserId, peers) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const socket = connect();
+  socket.receive('JOINED', { selfUserId, hostUserId: 1, visitorUserId: 1, peers: peers.map((userId) => ({ userId })), mediaStates: [] });
+  await flush();
+  return socket;
+};
+const tick = async (t, ms) => { t.mock.timers.tick(ms); await flush(); };
+
+test('an offer with no answer is sent again every 10 seconds', async (t) => {
+  const socket = await joinTimed(t, 2, [1]);
+  const first = pcFor(socket, 1);
+  await tick(t, 9_999);
+  assert.equal(offersTo(socket, 1), 1);
+  await tick(t, 1);
+  assert.equal(offersTo(socket, 1), 2);
+  assert.equal(first.closed, true);
+  await tick(t, 10_000);
+  assert.equal(offersTo(socket, 1), 3);
+});
+
+test('an answered offer that does not connect is sent again after 20 seconds', async (t) => {
+  const socket = await joinTimed(t, 2, [1]);
+  socket.receive('ANSWER', { fromUserId: 1, sdp: 'answer' });
+  await flush();
+  await tick(t, 10_000);
+  assert.equal(offersTo(socket, 1), 1);
+  await tick(t, 10_000);
+  assert.equal(offersTo(socket, 1), 2);
+});
+
+test('no new offer once connected or after the other person leaves', async (t) => {
+  const socket = await joinTimed(t, 2, [1, 3]);
+  socket.receive('ANSWER', { fromUserId: 1, sdp: 'answer' });
+  await flush();
+  pcFor(socket, 1).connect();
+  socket.receive('PEER_LEFT', { userId: 3 });
+  await tick(t, 60_000);
+  assert.equal(socket.ofType('OFFER').length, 2);
+});
+
+test('no new offer while the signaling socket is reconnecting', async (t) => {
+  const socket = await joinTimed(t, 2, [1]);
+  socket.readyState = 3;
+  socket.onclose({ code: 1006 });
+  const before = pcs.length;
+  await tick(t, 60_000);
+  assert.equal(pcs.length, before);
+});
+
+test('when offers cross, the larger userId offers again and the smaller one only answers', async (t) => {
+  // 나(2)는 1보다 크고 3보다 작다: 1의 요청은 버리고 다시 요청하며, 3의 요청은 받아 내 타이머를 푼다.
+  const socket = await joinTimed(t, 2, [1, 3]);
+  socket.receive('OFFER', { fromUserId: 1, sdp: 'offer:audio,video' });
+  socket.receive('OFFER', { fromUserId: 3, sdp: 'offer:audio,video' });
+  await flush();
+  await tick(t, 10_000);
+  assert.equal(offersTo(socket, 1), 2);
+  await tick(t, 30_000);
+  assert.equal(offersTo(socket, 3), 1);
+});
+
