@@ -8,7 +8,7 @@ import './GroupSelect.css';
 
 type Group = Pick<WorkspaceSummary, 'id' | 'name'>;
 
-// 그룹 홈 왼쪽 패널 제목 옆 [그룹 설정] 단추. 다른 화면으로 가지 않고 대화할 그룹을 고르는 팝업을 연다.
+// 그룹 홈 왼쪽 패널 제목 옆 [그룹 전환] 단추. 대화할 그룹을 고르는 팝업을 연다.
 // 고르면 보던 탭 그대로 그 그룹으로 간다. 이름·멤버 관리 화면은 [내 그룹] → 카드의 [설정]으로 간다.
 export default function GroupSelect({
   workspace,
@@ -45,18 +45,26 @@ export default function GroupSelect({
 
   return (
     <>
-      <button
-        type="button"
-        className="group-select__button"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setSelected(workspace.id);
-          setFailed(false);
-          setOpen(true);
-        }}
-      >
-        그룹 설정
-      </button>
+      <div className="group-select__trigger">
+        <button
+          type="button"
+          className="group-select__button"
+          aria-label="그룹 전환"
+          aria-haspopup="dialog"
+          onClick={() => {
+            setSelected(workspace.id);
+            setFailed(false);
+            setOpen(true);
+          }}
+        >
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="7.5" cy="8.2" r="3.6" />
+            <path d="M2 17.8a5.5 5.5 0 0 1 11 0v.4a.5.5 0 0 1-.5.5h-10a.5.5 0 0 1-.5-.5z" />
+            <path d="M11 4.5a3.7 3.7 0 1 1 1.5 6.7h1a6.5 6.5 0 0 1 6.5 6.5.5.5 0 0 1-.5.5H15" />
+          </svg>
+          <span className="group-select__tooltip" aria-hidden="true">그룹 전환</span>
+        </button>
+      </div>
       <Dialog
         open={open}
         title="대화할 그룹을 선택하세요"
