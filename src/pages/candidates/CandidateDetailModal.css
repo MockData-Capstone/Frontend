@@ -1,0 +1,75 @@
+/* 후보지 상세 팝업. 화면 위에 띄우고 안쪽만 스크롤한다 */
+.candidate-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.candidate-modal__panel {
+  position: relative;
+  width: min(1080px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  outline: none;
+}
+
+.candidate-modal__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--text-h);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.candidate-modal__close:hover {
+  background: var(--bg-muted);
+}
+
+.candidate-modal__close:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -2px;
+}
+
+/* 팝업 안에서는 페이지 바깥 여백을 줄이고, 제목이 닫기 단추와 겹치지 않게 오른쪽을 비운다 */
+.candidate-modal .candidate-detail {
+  margin: 0;
+  padding: 24px;
+}
+
+.candidate-modal .candidate-detail__heading {
+  padding-right: 44px;
+}
+
+@media (max-width: 768px) {
+  .candidate-modal {
+    padding: 0;
+  }
+
+  .candidate-modal__panel {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+  }
+
+  .candidate-modal .candidate-detail {
+    padding: 16px;
+  }
+}

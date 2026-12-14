@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useHeaderSearchSlot } from '../../app/providers/HeaderSearchSlotContext';
@@ -27,6 +27,7 @@ import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
+import CandidateDetailModal from '../candidates/CandidateDetailModal';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -101,6 +102,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [savedOpen, setSavedOpen] = useState(() => focusId !== null || loadSavedOpen());
   // CAND-03 삭제 확인창을 띄운 후보지
   const [removeTarget, setRemoveTarget] = useState<Candidate | null>(null);
+  // 후보지를 누르면 페이지를 옮기지 않고 상세를 팝업으로 띄운다
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
   const lookupCardRef = useRef<HTMLElement>(null);
@@ -241,6 +244,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const focusCandidate = (candidateId: number) => {
     const c = (candidates ?? []).find((x) => x.candidateId === candidateId);
     if (c) setFocus({ latitude: c.latitude, longitude: c.longitude });
+  };
+  // 새 탭으로 열기(Ctrl·가운데 단추)는 그대로 두고, 그냥 누르면 팝업으로 연다
+  const openDetail = (e: ReactMouseEvent, candidateId: number) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setDetailId(candidateId);
   };
   const closeDeals = () => {
     rentDeals.close();
@@ -489,6 +498,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                         <li key={c.candidateId} className="candidate-panel__item">
                           <Link
                             to={`${base}/candidates/${c.candidateId}`}
+                            onClick={(e) => openDetail(e, c.candidateId)}
                             className={`candidate-card${activeMarker === c.candidateId ? ' is-active' : ''}`}
                             onMouseEnter={() => hover(c.candidateId, true)}
                             onMouseLeave={() => hover(c.candidateId, false)}
@@ -723,7 +733,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                                 {isChosen && (
                                   <div className="saved-card__item-actions">
                                     {removeButton(c, 'saved-card__remove')}
-                                    <Link to={`${base}/candidates/${c.candidateId}`} className="button button--primary button--sm">
+                                    <Link
+                                      to={`${base}/candidates/${c.candidateId}`}
+                                      onClick={(e) => openDetail(e, c.candidateId)}
+                                      className="button button--primary button--sm"
+                                    >
                                       상세 보기
                                     </Link>
                                   </div>
@@ -764,6 +778,20 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       </div>
       {modal === 'vote' && <VoteModal onClose={() => setModal(null)} />}
       {modal === 'compare' && <ComparisonModal onClose={() => setModal(null)} />}
+      {detailId !== null && (
+        <CandidateDetailModal
+          candidateId={detailId}
+          onClose={() => setDetailId(null)}
+          onSelect={setDetailId}
+          onShowOnMap={(id) => {
+            setDetailId(null);
+            setSelected(id);
+            setActiveMarker(id);
+            focusCandidate(id);
+            if (tab !== 'candidates') setSavedCardOpen(true);
+          }}
+        />
+      )}
       <RemoveCandidateDialog
         candidate={removeTarget}
         number={badgeNumber(Math.max(0, (candidates ?? []).findIndex((c) => c.candidateId === removeTarget?.candidateId)))}
