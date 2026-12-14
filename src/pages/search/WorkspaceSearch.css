@@ -168,6 +168,24 @@
   height: 44px;
 }
 
+/* PC: 탭 줄 위아래 여백과, 탭 줄과 대화 사이 여백을 줄여 대화 칸을 넓힌다 (모바일은 그대로) */
+@media (min-width: 769px) {
+  .search-panel .candidate-panel__head {
+    padding-top: 8px;
+  }
+
+  .search-panel .candidate-panel__tab {
+    padding-bottom: 8px;
+  }
+
+  .search-panel__icons {
+    margin-bottom: 2px;
+  }
+
+  .search-panel .chat-messages {
+    padding-top: 6px;
+  }
+}
 
 /* 대화 목록이 남은 높이를 쓰고, 아래 칸은 패널의 절반까지만 차지한다 */
 .search-panel__bottom {
