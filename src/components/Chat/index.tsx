@@ -4,9 +4,10 @@ import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/use
 import { bundleTitle, groupTourMessages, type ChatEntry } from '../../lib/tourChat';
 import { chatDayKey, formatChatClock, formatChatDay, formatChatTime } from '../../lib/time';
 import type { MemberProfile } from '../../types';
-import type { ChatMessage } from '../../types/search';
+import type { ChatMessage, SharedPlace } from '../../types/search';
 import Avatar from '../Avatar';
 import MemberProfileModal from '../MemberProfileModal';
+import SharedPlaceCard from '../SharedPlaceCard';
 import './Chat.css';
 
 // 11 그룹 홈의 대화 (CHAT-01·02, UI v0.4 §6). 목록과 입력창을 따로 내보낸다 — 11 왼쪽 패널에서 둘 사이에
@@ -31,6 +32,7 @@ export function ChatMessageList({
   emptyText = DEFAULT_EMPTY_TEXT,
   dayDividers = bundleTours,
   tourPanelHost,
+  onOpenPlace,
 }: {
   chat: Chat;
   meId: number | null;
@@ -43,6 +45,8 @@ export function ChatMessageList({
   // 날짜 구분선을 넣고 말풍선 시각에서 날짜를 뺀다. 기본은 그룹 대화(bundleTours)일 때만
   dayDividers?: boolean;
   tourPanelHost?: HTMLElement | null;
+  // 공유한 집 주소 카드의 [지도에서 보기]. 없으면(집보기 화면) 버튼을 두지 않는다
+  onOpenPlace?: (place: SharedPlace) => void;
 }) {
   // 상대 프로필을 누르면 프로필 팝업을 연다 (MEM-07).
   const [profileTarget, setProfileTarget] = useState<MemberProfile | null>(null);
@@ -131,6 +135,7 @@ export function ChatMessageList({
           showSender={showSender}
           clockOnly={dayDividers}
           onOpenProfile={setProfileTarget}
+          onOpenPlace={onOpenPlace}
         />
       );
     });
@@ -278,12 +283,14 @@ function MessageItem({
   showSender,
   clockOnly,
   onOpenProfile,
+  onOpenPlace,
 }: {
   message: ChatMessage;
   mine: boolean;
   showSender: boolean;
   clockOnly: boolean;
   onOpenProfile: (member: MemberProfile) => void;
+  onOpenPlace?: (place: SharedPlace) => void;
 }) {
   return (
     <li className={`chat-message${mine ? ' chat-message--mine' : ''}`}>
@@ -300,9 +307,13 @@ function MessageItem({
       )}
       <div className="chat-message__row">
         {/* 작성자가 탈퇴하면 서버가 작성자와 내용을 지우고 deleted로 준다 (AUTH-06) */}
-        <p className={`chat-message__bubble${message.deleted ? ' is-deleted' : ''}`}>
-          {message.deleted ? '탈퇴한 사용자의 메시지입니다' : message.content}
-        </p>
+        {message.place && !message.deleted ? (
+          <SharedPlaceCard place={message.place} onOpen={onOpenPlace} />
+        ) : (
+          <p className={`chat-message__bubble${message.deleted ? ' is-deleted' : ''}`}>
+            {message.deleted ? '탈퇴한 사용자의 메시지입니다' : message.content}
+          </p>
+        )}
         <time className="chat-message__meta" dateTime={message.createdAt}>
           {clockOnly ? formatChatClock(message.createdAt) : formatChatTime(message.createdAt)}
         </time>
@@ -359,7 +370,13 @@ function PendingItem({
   return (
     <li className="chat-message chat-message--mine">
       <div className="chat-message__row">
-        <p className="chat-message__bubble is-pending">{item.content}</p>
+        {item.place ? (
+          <div className="chat-message__pending-place">
+            <SharedPlaceCard place={item.place} />
+          </div>
+        ) : (
+          <p className="chat-message__bubble is-pending">{item.content}</p>
+        )}
         {item.status === 'sending' && <span className="chat-message__meta">보내는 중…</span>}
       </div>
       {item.status === 'failed' && (

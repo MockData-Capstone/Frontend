@@ -18,6 +18,20 @@ after(async () => {
 const { toAddressResults } = await server.ssrLoadModule('/src/lib/kakaoMap.ts');
 const { analyzeAddress } = await server.ssrLoadModule('/src/lib/locationApi.ts');
 const { api } = await server.ssrLoadModule('/src/lib/api.ts');
+const { addCandidateByAddress } = await server.ssrLoadModule('/src/lib/candidateApi.ts');
+const { shareText, toSharedPlace } = await server.ssrLoadModule('/src/pages/search/sharedPlace.ts');
+const { isHouseCandidate } = await server.ssrLoadModule('/src/pages/candidates/format.ts');
+
+const analyzed = (overrides = {}) => ({
+  query: '명덕로 100', address: '대구 남구 대명동 1234-5', roadAddress: '대구 남구 명덕로 100', placeName: '대명빌라',
+  latitude: 35.8501, longitude: 128.5802, destinations: [],
+  location: {
+    slope: { averagePercent: 3.46, maxPercent: 8, grade: 'GENTLE', destination: null, source: null, estimated: true },
+    vehicleAccess: { access: 'POSSIBLE', reason: null, source: null, confidence: 'LOW', widthMeters: 4.2, estimated: true },
+    sunlight: null, noise: null,
+  },
+  ...overrides,
+});
 
 test('detailed addresses become "주소" results named after the building or road address', () => {
   const { addresses, regions } = toAddressResults([
@@ -66,4 +80,46 @@ test('analyzeAddress sends the address and optional workspace to GET /api/locati
     { url: '/api/locations/analysis', params: { address: '대구 남구 명덕로 104', workspaceId: undefined } },
     { url: '/api/locations/analysis', params: { address: '대구 남구 명덕로 104', workspaceId: 7 } },
   ]);
+});
+
+test('addCandidateByAddress posts { address } to the candidate API', async () => {
+  const requests = [];
+  api.defaults.adapter = async (config) => {
+    requests.push({ method: config.method, url: config.url, data: JSON.parse(config.data) });
+    return { data: { candidateId: 3, recommendationId: null }, status: 201, statusText: 'Created', headers: {}, config };
+  };
+
+  const candidate = await addCandidateByAddress(7, '대구 남구 명덕로 100');
+
+  assert.equal(candidate.candidateId, 3);
+  assert.deepEqual(requests, [{ method: 'post', url: '/api/workspaces/7/candidates', data: { address: '대구 남구 명덕로 100' } }]);
+});
+
+test('a shared place card keeps the building name, road address and the verdicts shown', () => {
+  assert.deepEqual(toSharedPlace(analyzed()), {
+    name: '대명빌라', address: '대구 남구 명덕로 100', latitude: 35.8501, longitude: 128.5802,
+    vehicleAccess: 'POSSIBLE', widthMeters: 4.2, slopeAveragePercent: 3.46, slopeGrade: 'GENTLE',
+  });
+  assert.equal(shareText(analyzed()), '📍 대명빌라(대구 남구 명덕로 100) · 차량 진입 가능(골목 폭 약 4.2m) · 경사 평균 3.5%·완만');
+});
+
+test('without a building name or verdicts the card uses the address and leaves verdicts empty', () => {
+  const data = analyzed({ placeName: null, roadAddress: null, location: { slope: null, vehicleAccess: null, sunlight: null, noise: null } });
+  const place = toSharedPlace(data);
+  assert.equal(place.name, '대구 남구 대명동 1234-5');
+  assert.equal(place.address, '대구 남구 대명동 1234-5');
+  assert.equal(place.vehicleAccess, null);
+  assert.equal(place.slopeAveragePercent, null);
+  assert.equal(shareText(data), '📍 대구 남구 대명동 1234-5 · 차량 진입 정보 없음 · 경사 정보 없음');
+});
+
+test('a very long building name is cut to the server limit (100)', () => {
+  assert.equal(toSharedPlace(analyzed({ placeName: '가'.repeat(150) })).name.length, 100);
+});
+
+test('only candidates added without a recommendation are marked as a house', () => {
+  assert.equal(isHouseCandidate({ recommendationId: null }), true);
+  assert.equal(isHouseCandidate({ recommendationId: 12 }), false);
+  // 예전 비교표 응답처럼 값이 없으면 동 단위로 본다
+  assert.equal(isHouseCandidate({}), false);
 });

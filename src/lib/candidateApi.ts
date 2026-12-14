@@ -1,8 +1,14 @@
 import { api } from './api';
 import type { Candidate } from '../types';
 
+// CAND-01 추천 위치를 후보지로 추가 — POST /api/workspaces/{workspaceId}/candidates
 export async function addCandidate(workspaceId: number, recommendationId: number): Promise<Candidate> {
   return (await api.post<Candidate>(`/api/workspaces/${workspaceId}/candidates`, { recommendationId })).data;
+}
+
+// CAND-01 LOC-03 주소 검색으로 확인한 집 주소를 후보지로 추가 (같은 API, 본문이 { address })
+export async function addCandidateByAddress(workspaceId: number, address: string): Promise<Candidate> {
+  return (await api.post<Candidate>(`/api/workspaces/${workspaceId}/candidates`, { address })).data;
 }
 
 // CAND-02 후보지 목록 (입지 정보·투표 집계 요약 포함) — GET /api/workspaces/{workspaceId}/candidates

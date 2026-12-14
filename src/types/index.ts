@@ -207,7 +207,8 @@ export interface Candidate {
   latitude: number;
   longitude: number;
   kakaoPlaceId: string | null;
-  recommendationId: number;
+  // 추가할 때 쓴 추천 위치(동 단위). 검색한 집 주소로 추가했으면 null (CAND-01, LOC-03)
+  recommendationId: number | null;
   addedBy: MemberProfile | null;
   createdAt: string;
   location: LocationInfo;

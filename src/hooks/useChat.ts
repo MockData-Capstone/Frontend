@@ -6,7 +6,7 @@ import {
 } from '../app/providers/useWorkspaceSocket';
 import { getErrorMessage } from '../lib/authApi';
 import { getMessages, mergeMessages } from '../lib/chatApi';
-import type { ChatMessage } from '../types/search';
+import type { ChatMessage, SharedPlace } from '../types/search';
 
 // Backend ChatMessage.CONTENT_MAX_LENGTH
 export const CHAT_MAX_LENGTH = 1000;
@@ -19,6 +19,8 @@ const OFFLINE_TIMEOUT_MS = 30000;
 export interface PendingMessage {
   clientMessageId: string;
   content: string;
+  // 집 주소 카드를 공유했으면 그 카드
+  place?: SharedPlace;
   status: 'sending' | 'failed';
   error: string | null;
 }
@@ -33,8 +35,8 @@ export interface Chat {
   loadingOlder: boolean;
   loadOlder: () => void;
   reload: () => void;
-  // 보낼 수 없는 내용(빈 칸·1000자 초과)이면 false
-  send: (content: string) => boolean;
+  // 보낼 수 없는 내용(빈 칸·1000자 초과)이면 false. place를 주면 집 주소 카드로 보낸다(content는 카드 한 줄 요약)
+  send: (content: string, place?: SharedPlace) => boolean;
   retry: (item: PendingMessage) => void;
   discard: (clientMessageId: string) => void;
 }
@@ -112,9 +114,14 @@ export function useChat(workspaceId: number, meId: number | null, tourId: number
   // 재접속은 1·2·4·8초 간격이라, 끊긴 동안까지 10초에 넣으면 다시 붙기 전에 실패로 바뀌었다.
   // 그래도 30초 넘게 붙지 않으면 실패로 보여 [다시 보내기]를 고를 수 있게 한다.
   const transmit = useCallback(
-    (clientMessageId: string, content: string) => {
+    (clientMessageId: string, content: string, place?: SharedPlace) => {
       settle(clientMessageId);
-      const data = tourId === null ? { clientMessageId, content } : { clientMessageId, content, tourId };
+      const data = {
+        clientMessageId,
+        content,
+        ...(tourId === null ? {} : { tourId }),
+        ...(place ? { place } : {}),
+      };
       const sent = sendMessage({ type: 'CHAT_SEND', data });
       timers.current.set(
         clientMessageId,
@@ -128,12 +135,12 @@ export function useChat(workspaceId: number, meId: number | null, tourId: number
   );
 
   const send = useCallback(
-    (text: string) => {
+    (text: string, place?: SharedPlace) => {
       const content = text.trim();
       if (!content || content.length > CHAT_MAX_LENGTH) return false;
       const clientMessageId = newClientMessageId();
-      setPending((list) => [...list, { clientMessageId, content, status: 'sending', error: null }]);
-      transmit(clientMessageId, content);
+      setPending((list) => [...list, { clientMessageId, content, place, status: 'sending', error: null }]);
+      transmit(clientMessageId, content, place);
       return true;
     },
     [transmit],
@@ -147,7 +154,7 @@ export function useChat(workspaceId: number, meId: number | null, tourId: number
             p.clientMessageId === item.clientMessageId ? { ...p, status: 'sending', error: null } : p,
         ),
       );
-      transmit(item.clientMessageId, item.content);
+      transmit(item.clientMessageId, item.content, item.place);
     },
     [transmit],
   );
@@ -229,7 +236,7 @@ export function useChat(workspaceId: number, meId: number | null, tourId: number
     // 서버가 이미 저장한 메시지면 새로 저장하지 않고 그 메시지를 다시 돌려준다.
     pending
       .filter((item) => item.status === 'sending')
-      .forEach((item) => transmit(item.clientMessageId, item.content));
+      .forEach((item) => transmit(item.clientMessageId, item.content, item.place));
   });
 
   return {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getErrorMessage } from '../../lib/authApi';
 import { analyzeAddress } from '../../lib/locationApi';
 import { formatMeters, formatPercent, gradeLabel, vehicleLabel } from '../../pages/candidates/format';
@@ -13,7 +13,16 @@ type State =
 // LOC-03 주소 검색: 검색해서 고른 집 주소의 경사도·차량 진입성.
 // 추천 위치는 동 단위라 그 값으로는 집을 고를 수 없어서, 실제 주소로 다시 계산한 값을 보여 준다.
 // 주소가 바뀌면 화면에서 key를 바꿔 새로 그린다(이전 결과가 잠깐 남지 않게).
-export default function AddressLocation({ address, workspaceId }: { address: string; workspaceId?: number }) {
+// actions가 있으면 분석이 끝난 뒤 결과 아래에 그린다(그룹 화면의 [후보지로 추가]·[대화에 공유]).
+export default function AddressLocation({
+  address,
+  workspaceId,
+  actions,
+}: {
+  address: string;
+  workspaceId?: number;
+  actions?: (data: AddressLocationData) => ReactNode;
+}) {
   const [state, setState] = useState<State>({ status: 'loading' });
 
   useEffect(() => {
@@ -94,6 +103,7 @@ export default function AddressLocation({ address, workspaceId }: { address: str
       </dl>
 
       {estimated && <p className="address-location__note">추정치예요. 현장에서 한 번 더 확인해 주세요.</p>}
+      {actions?.(data)}
     </section>
   );
 }

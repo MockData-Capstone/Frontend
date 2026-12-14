@@ -1,0 +1,104 @@
+/* 대화에 공유한 집 주소 카드 (LOC-03). 말풍선 자리에 들어간다 */
+.shared-place {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+  max-width: 100%;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.chat-message--mine .shared-place {
+  background: var(--selected-bg);
+  border-color: transparent;
+}
+
+
+.shared-place__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+
+.shared-place__pin {
+  flex: none;
+  margin-top: 1px;
+  color: var(--brand);
+}
+
+.shared-place__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.shared-place__title strong {
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.shared-place__items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.shared-place__items > div {
+  display: flex;
+  gap: 8px;
+}
+
+.shared-place__items dt {
+  flex: none;
+  width: 60px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.shared-place__items dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.shared-place__items dd.is-possible {
+  color: var(--success);
+}
+
+.shared-place__items dd.is-impossible {
+  color: var(--danger);
+}
+
+.shared-place__open {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.shared-place__open:hover {
+  border-color: var(--brand);
+}
+
+.shared-place__open:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 2px;
+}
