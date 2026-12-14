@@ -330,23 +330,25 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
       <div className="search-layout__body">
         <aside className="candidate-panel search-panel">
           <div className="candidate-panel__head">
-            <div className="search-panel__title-row">
-              <h1 className="candidate-panel__title">{title}</h1>
-              {/* 제목과 [그룹 전환] 사이에 멤버 프로필·인원수 */}
-              <GroupMembers workspaceId={workspace.id} memberCount={workspace.memberCount} />
-              <GroupSelect workspace={workspace} tab={tab} />
+            {/* 제목 줄을 없애 대화 칸을 넓힌다. 제목은 화면 읽기용으로만 두고, 탭 줄 오른쪽에 [멤버]·[그룹 전환] 아이콘 */}
+            <h1 className="search-panel__sr-title">{title}</h1>
+            <div className="search-panel__tab-row">
+              <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">
+                <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
+                  대화
+                </Link>
+                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
+                  후보지 {count ?? ''}
+                </Link>
+                <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
+                  ZIPFIT AI
+                </Link>
+              </nav>
+              <div className="search-panel__icons">
+                <GroupMembers workspaceId={workspace.id} memberCount={workspace.memberCount} />
+                <GroupSelect workspace={workspace} tab={tab} />
+              </div>
             </div>
-            <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">
-              <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
-                대화
-              </Link>
-              <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
-                후보지 {count ?? ''}
-              </Link>
-              <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
-                ZIPFIT AI
-              </Link>
-            </nav>
           </div>
 
           {tab === 'chat' && (

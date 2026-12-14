@@ -123,6 +123,44 @@
   gap: 12px;
 }
 
+/* 제목 줄 대신: 화면 읽기용 제목 + 탭 줄 오른쪽 아이콘 */
+.search-panel__sr-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.search-panel__tab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-panel__tab-row .candidate-panel__tabs {
+  align-self: flex-end;
+  min-width: 0;
+}
+
+.search-panel__icons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+/* 아이콘 줄에서는 [그룹 전환] 칸을 아이콘 크기로 고정한다 */
+.search-panel__icons .group-select__trigger {
+  align-self: auto;
+  height: 44px;
+}
+
 /* 대화 목록이 남은 높이를 쓰고, 아래 칸은 패널의 절반까지만 차지한다 */
 .search-panel__bottom {
   display: flex;
