@@ -271,12 +271,11 @@
   box-sizing: border-box;
   width: min(344px, 100%);
   height: min(424px, calc(100% - 60px));
-  /* 오른쪽 아래 모서리를 끌어 크기를 바꾼다. 지도 칸을 넘지 않는다 */
+  /* 네 변과 네 모서리(.chat-tour-panel__grip)를 끌어 크기를 바꾼다. 지도 칸을 넘지 않는다 */
   min-width: 260px;
   min-height: 220px;
   max-width: calc(100% - 16px);
   max-height: calc(100% - 60px);
-  resize: both;
   overflow: hidden;
   visibility: hidden;
   color: var(--text-h);
@@ -285,6 +284,48 @@
   border-radius: 10px;
   pointer-events: auto;
 }
+
+/* 크기 조절 손잡이. 보이지 않고, 올리면 커서만 바뀐다 */
+.chat-tour-panel__grip {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.chat-tour-panel__grip--n,
+.chat-tour-panel__grip--s {
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.chat-tour-panel__grip--n { top: 0; }
+.chat-tour-panel__grip--s { bottom: 0; }
+
+.chat-tour-panel__grip--e,
+.chat-tour-panel__grip--w {
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.chat-tour-panel__grip--e { right: 0; }
+.chat-tour-panel__grip--w { left: 0; }
+
+.chat-tour-panel__grip--ne,
+.chat-tour-panel__grip--nw,
+.chat-tour-panel__grip--se,
+.chat-tour-panel__grip--sw {
+  width: 16px;
+  height: 16px;
+}
+
+.chat-tour-panel__grip--ne { top: 0; right: 0; cursor: nesw-resize; }
+.chat-tour-panel__grip--sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.chat-tour-panel__grip--nw { top: 0; left: 0; cursor: nwse-resize; }
+.chat-tour-panel__grip--se { bottom: 0; right: 0; cursor: nwse-resize; }
 
 .chat-tour-panel h2 {
   margin: 0;

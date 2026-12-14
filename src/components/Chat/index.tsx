@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CHAT_MAX_LENGTH, type Chat, type PendingMessage } from '../../hooks/useChat';
 import { bundleTitle, groupTourMessages, type ChatEntry } from '../../lib/tourChat';
@@ -227,6 +227,12 @@ export function ChatMessageList({
   );
 }
 
+// 크기 조절 손잡이: 네 변과 네 모서리. 위·왼쪽을 끌면 창 위치도 같이 옮긴다.
+const GRIPS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const;
+type Grip = (typeof GRIPS)[number];
+const PANEL_MIN_WIDTH = 260;
+const PANEL_MIN_HEIGHT = 220;
+
 function TourChatPanel({ id, title, anchor, host, children }: {
   id: string;
   title: string;
@@ -235,6 +241,9 @@ function TourChatPanel({ id, title, anchor, host, children }: {
   children: ReactNode;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+  // 사용자가 끌어서 옮긴 만큼(위·왼쪽 손잡이). 기본 위치는 대화 줄 오른쪽이다.
+  const shift = useRef({ x: 0, y: 0 });
+  const positionRef = useRef<() => void>(() => {});
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -247,17 +256,19 @@ function TourChatPanel({ id, title, anchor, host, children }: {
       const map = host.getBoundingClientRect();
       const topLimit = 48;
       const bottomLimit = Math.max(topLimit, map.height - panel.offsetHeight - 12);
-      panel.style.left = `${row.right - map.left + 4}px`;
-      panel.style.top = `${Math.min(bottomLimit, Math.max(topLimit, row.top - map.top - 8))}px`;
+      const left = row.right - map.left + 4 + shift.current.x;
+      panel.style.left = `${Math.max(8, Math.min(left, map.width - panel.offsetWidth - 8))}px`;
+      panel.style.top = `${Math.min(bottomLimit, Math.max(topLimit, row.top - map.top - 8 + shift.current.y))}px`;
       panel.style.visibility = row.bottom > viewport.top && row.top < viewport.bottom ? 'visible' : 'hidden';
     };
+    positionRef.current = position;
 
     position();
     const observer = new ResizeObserver(position);
     observer.observe(host);
     observer.observe(list);
     observer.observe(anchor);
-    // 모서리를 끌어 크기를 바꾸면 지도 칸 안에 들어오게 위치를 다시 맞춘다
+    // 크기를 바꾸면 지도 칸 안에 들어오게 위치를 다시 맞춘다
     observer.observe(panel);
     list.addEventListener('scroll', position, { passive: true });
     return () => {
@@ -266,10 +277,57 @@ function TourChatPanel({ id, title, anchor, host, children }: {
     };
   }, [anchor, host]);
 
+  const startResize = (grip: Grip) => (e: ReactPointerEvent<HTMLDivElement>) => {
+    const panel = panelRef.current;
+    if (!panel || e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const start = { px: e.clientX, py: e.clientY, w: panel.offsetWidth, h: panel.offsetHeight, sx: shift.current.x, sy: shift.current.y };
+    const map = host.getBoundingClientRect();
+    const maxW = map.width - 16;
+    const maxH = map.height - 60;
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.px;
+      const dy = ev.clientY - start.py;
+      let w = start.w;
+      let h = start.h;
+      if (grip.includes('e')) w = clamp(start.w + dx, PANEL_MIN_WIDTH, maxW);
+      if (grip.includes('w')) w = clamp(start.w - dx, PANEL_MIN_WIDTH, maxW);
+      if (grip.includes('s')) h = clamp(start.h + dy, PANEL_MIN_HEIGHT, maxH);
+      if (grip.includes('n')) h = clamp(start.h - dy, PANEL_MIN_HEIGHT, maxH);
+      // 위·왼쪽 손잡이는 반대편 변이 제자리에 있도록 늘어난 만큼 창을 옮긴다
+      shift.current = {
+        x: grip.includes('w') ? start.sx - (w - start.w) : shift.current.x,
+        y: grip.includes('n') ? start.sy - (h - start.h) : shift.current.y,
+      };
+      panel.style.width = `${w}px`;
+      panel.style.height = `${h}px`;
+      positionRef.current();
+    };
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+
   return (
     <section ref={panelRef} className="chat-tour-panel" id={id} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{title}</h2>
       <ol className="chat-messages__list chat-tour-panel__messages">{children}</ol>
+      {GRIPS.map((grip) => (
+        <div
+          key={grip}
+          className={`chat-tour-panel__grip chat-tour-panel__grip--${grip}`}
+          aria-hidden="true"
+          onPointerDown={startResize(grip)}
+        />
+      ))}
     </section>
   );
 }

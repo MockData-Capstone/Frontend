@@ -103,6 +103,9 @@ interface MapViewProps {
   areas?: MapArea[];
   // false면 경계를 그려도 지도를 옮기지 않는다 (후보지에 마우스를 올려 볼 때)
   fitAreas?: boolean;
+  // 주면 이 값이 바뀔 때만(처음 포함) 마커·동 경계에 지도 범위를 맞춘다. 다른 멤버가 일으킨 추천·후보지 변경으로
+  // 내가 보던 지도가 움직이지 않게 한다. 주지 않으면 마커·경계가 바뀔 때마다 맞춘다.
+  fitKey?: number;
   // 범위 안 실거래가 점. 배열이 바뀔 때마다 다시 그린다 — 부모에서 useMemo로 넘길 것.
   dots?: MapDot[];
   activeDotId?: number | null;
@@ -197,6 +200,7 @@ function KakaoMapView({
   info = null,
   areas = NO_AREAS,
   fitAreas = true,
+  fitKey,
   dots = NO_DOTS,
   activeDotId = null,
   onDotClick,
@@ -228,6 +232,9 @@ function KakaoMapView({
   );
 
   useEffect(() => () => clearTimeout(layerNoticeTimeout.current), []);
+
+  // fitKey마다 마커·경계에 한 번씩 맞춘다. 데이터가 나중에 오면 그때 맞춘다(NaN은 아직 맞춘 적 없음).
+  const fitted = useRef({ markers: NaN, areas: NaN });
 
   const selectLayer = (nextLayer: MapLayer) => {
     setLayer(nextLayer);
@@ -330,16 +337,16 @@ function KakaoMapView({
       registry.set(marker.id, { el, overlay });
       bounds.extend(position);
     }
-    if (markers.length === 1) {
-      map.setCenter(new kakao.maps.LatLng(markers[0].latitude, markers[0].longitude));
-    } else if (markers.length > 1) {
-      map.setBounds(bounds, 90, 90, 90, 90);
+    if (markers.length > 0 && (fitKey === undefined || fitted.current.markers !== fitKey)) {
+      if (fitKey !== undefined) fitted.current.markers = fitKey;
+      if (markers.length === 1) map.setCenter(new kakao.maps.LatLng(markers[0].latitude, markers[0].longitude));
+      else map.setBounds(bounds, 90, 90, 90, 90);
     }
     return () => {
       registry.forEach(({ overlay }) => overlay.setMap(null));
       registry.clear();
     };
-  }, [map, markers, boxMarkers]);
+  }, [map, markers, boxMarkers, fitKey]);
 
   // 추천 범위 동 경계. 마커보다 아래에 깔리고, 그리면 지도 범위를 경계 전체에 맞춘다.
   useEffect(() => {
@@ -366,12 +373,15 @@ function KakaoMapView({
       polygon.setMap(map);
       registry.push({ id: area.id, polygon });
     }
-    if (fitAreas && areas.some((area) => area.rings.length > 0)) map.setBounds(bounds, 60, 60, 60, 60);
+    if (fitAreas && areas.some((area) => area.rings.length > 0) && (fitKey === undefined || fitted.current.areas !== fitKey)) {
+      if (fitKey !== undefined) fitted.current.areas = fitKey;
+      map.setBounds(bounds, 60, 60, 60, 60);
+    }
     return () => {
       registry.forEach(({ polygon }) => polygon.setMap(null));
       registry.length = 0;
     };
-  }, [map, areas, fitAreas]);
+  }, [map, areas, fitAreas, fitKey]);
 
   useEffect(() => {
     areaRefs.current.forEach(({ id, polygon }) => {
