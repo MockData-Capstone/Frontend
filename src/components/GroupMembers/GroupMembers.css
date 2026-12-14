@@ -2,7 +2,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 4px;
+  min-width: 0;
+  /* 제목 바로 오른쪽에 붙고, [그룹 설정]은 오른쪽 끝에 남는다. 제목(21px) 줄 가운데에 맞춘다 */
+  margin: 3px auto 0 0;
 }
 
 .group-members__avatars {
@@ -23,6 +25,7 @@
 }
 
 .group-members__count {
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
