@@ -52,43 +52,37 @@ export default function ConditionBox({
       return !current;
     });
 
-  // 접으면 대화창이 넓어지도록 한 줄 띠로 줄인다. 접힌 상태에서도 조건을 한 줄로 미리 보여준다.
   return (
     <section className={`condition-box${open ? ' is-open' : ''}`} aria-labelledby="condition-box-title">
-      <button
-        type="button"
-        className="condition-box__head"
-        aria-expanded={open}
-        aria-controls="condition-box-body"
-        onClick={toggle}
-      >
+      <div className="condition-box__head">
         <h2 id="condition-box-title" className="condition-box__title">
           함께 정한 조건
         </h2>
-        {items.length > 0 && <span className="condition-box__tag">{confirmed ? '확정' : '대화 분석'}</span>}
-        {!open && (
-          <span className="condition-box__preview">
-            {items.length > 0 ? items.join(' · ') : '아직 정한 조건이 없어요'}
-          </span>
+        {(confirmed || items.length > 0) && (
+          <span className="condition-box__tag">{confirmed ? '확정' : '대화 분석'}</span>
         )}
-        <span className="condition-box__toggle">
-          {open ? '접기' : '펼치기'}
+        <button
+          type="button"
+          className="condition-box__toggle"
+          aria-label={open ? '함께 정한 조건 접기' : '함께 정한 조건 펼치기'}
+          aria-expanded={open}
+          aria-controls="condition-box-body"
+          onClick={toggle}
+        >
           <span className="condition-box__chevron" aria-hidden="true" />
-        </span>
-      </button>
-      {open && (
-        <div id="condition-box-body" className="condition-box__body">
-          {items.length > 0 ? (
-            <ul className="condition-box__chips">
-              {items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="condition-box__empty">대화를 나눈 뒤 [대화 분석하기]를 누르면 여기에 조건을 정리해요.</p>
-          )}
-        </div>
-      )}
+        </button>
+      </div>
+      <div id="condition-box-body" className="condition-box__body" hidden={!open}>
+        {items.length > 0 ? (
+          <ul className="condition-box__chips">
+            {items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="condition-box__empty">대화를 나눈 뒤 [대화 분석하기]를 누르면 여기에 조건을 정리해요.</p>
+        )}
+      </div>
     </section>
   );
 }
