@@ -55,6 +55,10 @@
   left: 360px;
   z-index: 5;
   width: min(400px, calc(100% - 360px - 24px));
+  /* 오른쪽 아래 모서리를 끌어 폭을 바꾼다 (지도 오른쪽 24px은 남긴다) */
+  min-width: min(320px, calc(100% - 360px - 24px));
+  max-width: calc(100% - 360px - 24px);
+  resize: horizontal;
   overflow-y: auto;
   background: var(--bg);
   border-left: 1px solid var(--border);
@@ -95,6 +99,9 @@
     inset: 0;
     z-index: 1000;
     width: auto;
+    min-width: 0;
+    max-width: none;
+    resize: none;
     border-left: none;
   }
 }
@@ -160,6 +167,7 @@
   align-self: auto;
   height: 44px;
 }
+
 
 /* 대화 목록이 남은 높이를 쓰고, 아래 칸은 패널의 절반까지만 차지한다 */
 .search-panel__bottom {
