@@ -5,6 +5,7 @@ import './Dialog.css';
 // 팝업 틀 (Guidelines 3절 "팝업 공통").
 // - 버튼은 오른쪽 아래, 왼쪽이 [취소], 오른쪽이 실행 버튼.
 // - 바깥 클릭, Esc, [취소]로 닫힌다. 실행 중(busy)에는 닫히지 않는다.
+// - onConfirm이 없으면 안내만 하는 팝업이라 [닫기](cancelLabel) 하나만 둔다.
 // - 열리면 첫 입력칸(없으면 [취소])에 포커스, Tab은 팝업 안에서만 돈다, 닫히면 연 버튼으로 포커스를 돌려준다.
 export interface DialogProps {
   open: boolean;
@@ -12,13 +13,14 @@ export interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   cancelLabel?: string;
-  confirmLabel: string;
+  // 안내만 하는 팝업은 confirmLabel·onConfirm을 빼고 cancelLabel을 '닫기'로 준다
+  confirmLabel?: string;
   // 요청 중 문구 (예: "삭제하는 중")
   busyLabel?: string;
   tone?: 'primary' | 'danger';
   busy?: boolean;
   confirmDisabled?: boolean;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onClose: () => void;
 }
 
@@ -125,14 +127,16 @@ function DialogPanel({
           <button ref={cancelRef} type="button" className="button button--secondary" onClick={onClose} disabled={busy}>
             {cancelLabel}
           </button>
-          <button
-            type="button"
-            className={`button ${tone === 'danger' ? 'button--danger' : 'button--primary'}`}
-            onClick={onConfirm}
-            disabled={busy || confirmDisabled}
-          >
-            {busy && busyLabel ? busyLabel : confirmLabel}
-          </button>
+          {onConfirm && (
+            <button
+              type="button"
+              className={`button ${tone === 'danger' ? 'button--danger' : 'button--primary'}`}
+              onClick={onConfirm}
+              disabled={busy || confirmDisabled}
+            >
+              {busy && busyLabel ? busyLabel : confirmLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

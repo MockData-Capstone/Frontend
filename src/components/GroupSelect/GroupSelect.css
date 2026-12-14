@@ -1,18 +1,58 @@
-.group-select__button {
+.group-select__trigger {
+  position: relative;
   flex: none;
-  padding: 6px 14px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
+  align-self: stretch;
+  width: 44px;
+}
+
+.group-select__button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translateY(-50%);
   color: var(--text-h);
-  background: #fff;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  background: transparent;
+  border: 0;
   cursor: pointer;
 }
 
-.group-select__button:hover {
-  background: var(--bg-muted);
+.group-select__button:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: -2px;
+}
+
+.group-select__tooltip {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 2;
+  display: none;
+  padding: 4px 8px;
+  font: 12px/1.5 var(--sans);
+  color: var(--bg);
+  white-space: nowrap;
+  background: var(--accent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.group-select__button:focus-visible .group-select__tooltip {
+  display: block;
+}
+
+@media (hover: hover) {
+  .group-select__button:hover {
+    background: var(--code-bg);
+  }
+
+  .group-select__button:hover .group-select__tooltip {
+    display: block;
+  }
 }
 
 .group-select__list {

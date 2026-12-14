@@ -332,9 +332,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           <div className="candidate-panel__head">
             <div className="search-panel__title-row">
               <h1 className="candidate-panel__title">{title}</h1>
-              {/* 제목과 [그룹 설정] 사이에 멤버 프로필·인원수 */}
+              {/* 제목과 [그룹 전환] 사이에 멤버 프로필·인원수 */}
               <GroupMembers workspaceId={workspace.id} memberCount={workspace.memberCount} />
-              {/* [그룹 설정] → 대화할 그룹을 고르는 팝업 */}
               <GroupSelect workspace={workspace} tab={tab} />
             </div>
             <nav className="candidate-panel__tabs" aria-label="그룹 홈 탭">

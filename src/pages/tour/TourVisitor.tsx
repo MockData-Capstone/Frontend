@@ -30,7 +30,7 @@ import {
 import { buildChecklist } from './checklist';
 import ConnectionStats from './ConnectionStats';
 import DeviceCheck from './DeviceCheck';
-import { ChatPeek, ChatSheet } from './BroadcastChat';
+import { ChatOverlay, ChatPeek } from './BroadcastChat';
 import {
   activeRecording,
   broadcastClosedNotice,
@@ -762,13 +762,7 @@ function TourVisitor({ workspaceId, candidateId }: { workspaceId: number; candid
         )}
         {broadcasting && !sheetOpen && !chatOpen && !message && <ChatPeek chat={chat} meId={meId} onOpen={toggleChat} />}
         {broadcasting && chatOpen && tour && (
-          <ChatSheet
-            chat={chat}
-            meId={meId}
-            workspaceId={workspaceId}
-            tour={tour}
-            onClose={toggleChat}
-          />
+          <ChatOverlay chat={chat} meId={meId} />
         )}
         {/* 영상 위에만 덮어 송출은 이어지고 아래 컨트롤도 그대로 누를 수 있다 */}
         {broadcasting && sheetOpen && (

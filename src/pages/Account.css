@@ -295,3 +295,27 @@
   font-size: 13px;
   color: var(--text);
 }
+
+/* 탈퇴 실패 안내: [탈퇴하기] 바로 위에 눈에 띄게 */
+.withdraw-info__error {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 6px;
+}
+
+.withdraw-info__error p {
+  margin: 0;
+}
+
+.withdraw-info__error-link {
+  justify-self: start;
+  font-size: 13px;
+  color: var(--danger);
+}

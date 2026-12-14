@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
-import PlayerList, { type PlayerRow } from '../../components/PlayerList';
+import type { PlayerRow } from '../../components/PlayerList';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
@@ -22,7 +22,8 @@ import JoinCheckDialog from './JoinCheckDialog';
 import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
 import TourChatCard from './TourChatCard';
-import TourChecklist from './TourChecklist';
+import TourChecklistCard from './TourChecklistCard';
+import TourMembersCard from './TourMembersCard';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { FullscreenIcon, LeaveIcon, MicIcon, SpeakerIcon } from './icons';
 import { playAllRemoteAudio } from './unlockAudio';
@@ -593,25 +594,13 @@ export default function TourViewerPage() {
         </section>
 
         <aside className="tour__side">
-          <section className="tour-card">
-            <h2 className="tour-card__title">
-              참여자 {tour.participantCount}명 · 그룹 멤버 {members.length}명
-            </h2>
-            <PlayerList rows={rows} />
-          </section>
+          <TourMembersCard participantCount={tour.participantCount} memberCount={members.length} rows={rows} />
 
           {tour.candidate && (
-            <section className="tour-card">
-              <h2 className="tour-card__title">현장에서 확인할 것</h2>
-              <p className="tour-card__hint">입지 분석의 추정치예요. 호스트가 현장에서 확인해요.</p>
-              {checklist ? (
-                <TourChecklist items={checklist} variant="compact" />
-              ) : (
-                <p className="tour-card__hint">
-                  {candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '확인 목록을 불러오지 못했어요.' : '불러오는 중...'}
-                </p>
-              )}
-            </section>
+            <TourChecklistCard
+              items={checklist}
+              status={candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '확인 목록을 불러오지 못했어요.' : '불러오는 중...'}
+            />
           )}
 
           {/* 집보기 설계 B3: "실시간 메모" 칸을 그룹 대화와 같은 대화 칸으로 바꿈. 참여한 동안만 보낼 수 있다 */}

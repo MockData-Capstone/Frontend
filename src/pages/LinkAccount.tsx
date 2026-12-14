@@ -40,7 +40,8 @@ export default function LinkAccount() {
     try {
       const tokens = await linkSocialAccount(link!.provider, link!.linkToken, password);
       signIn(tokens);
-      navigate('/', { replace: true });
+      // 그룹이 있으면 메인이 마지막으로 있던 그룹의 함께 찾기(그룹 대화)로 보낸다
+      navigate('/', { replace: true, state: { toRecentGroup: true } });
     } catch (err) {
       const code = getErrorCode(err);
       if (code === 'INVALID_CREDENTIALS') {

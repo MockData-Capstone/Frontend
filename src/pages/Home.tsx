@@ -13,6 +13,7 @@ import { emptyCondition } from '../lib/conditionApi';
 import { pendingInvite } from '../lib/invite';
 import { lastWorkspaceId, pickEntryWorkspace } from '../lib/lastWorkspace';
 import { getMyWorkspaces } from '../lib/workspaceApi';
+import type { WorkspaceSummary } from '../types';
 import type { HouseCondition } from '../types/search';
 import { badgeNumber } from './candidates/format';
 import './Home.css';
@@ -40,9 +41,9 @@ export default function Home() {
   return <HomeEntry key={location.key} loggedIn={Boolean(accessToken)} />;
 }
 
-// 주소로 처음 들어왔거나 상단바 zipfit 로고를 눌러 왔을 때 그룹에 속해 있으면, 마지막으로 있던 그룹
+// 주소로 처음 들어왔거나, 로그인 직후이거나, 상단바 zipfit 로고를 눌러 왔을 때 그룹에 속해 있으면, 마지막으로 있던 그룹
 // (없거나 이제 내 그룹이 아니면 최근 활동한 그룹)의 함께 찾기(왼쪽 대화)로 바로 보낸다.
-// 앱 안에서 [동네 찾기]를 눌러 온 경우는 그대로 동네 찾기를 보여 준다(location.key가 'default'면 첫 진입·새로고침).
+// 내 그룹 화면의 [지도 둘러보기]처럼 앱 안에서 일부러 온 경우는 지도를 보여 준다(location.key가 'default'면 첫 진입·새로고침).
 function HomeEntry({ loggedIn }: { loggedIn: boolean }) {
   const location = useLocation();
   const firstEntry = location.key === 'default';
@@ -80,10 +81,9 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [browse, setBrowse] = useState<HouseCondition>(emptyCondition);
-  // 로그인했으면 상단바에 그룹 탭(함께 찾기·후보지·집보기)을 그린다. 마지막으로 있던 그룹(없으면 최근 활동한 그룹)으로 간다.
-  const [groupNavigation, setGroupNavigation] = useState<{ workspaceId: number | null } | undefined>(
-    loggedIn ? { workspaceId: null } : undefined,
-  );
+  // 로그인했으면 상단바에 [함께 찾기 · 후보지 · 집보기]를 그린다. 그룹이 있으면 마지막으로 있던 그룹(없으면 최근 활동한 그룹),
+  // 없으면 이 화면이 함께 찾기다. 내 그룹 화면의 [지도 둘러보기]로 온 그룹 멤버에게는 그 그룹 대화로 돌아가는 버튼을 보여 준다.
+  const [entryGroup, setEntryGroup] = useState<WorkspaceSummary | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
     let cancelled = false;
     getMyWorkspaces()
       .then((items) => {
-        if (!cancelled) setGroupNavigation({ workspaceId: pickEntryWorkspace(items, lastWorkspaceId())?.id ?? null });
+        if (!cancelled) setEntryGroup(pickEntryWorkspace(items, lastWorkspaceId()));
       })
       .catch(() => {});
     return () => {
@@ -133,7 +133,7 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
   return (
     <div className="page page--home">
       <Header
-        groupNavigation={groupNavigation}
+        groupNavigation={loggedIn ? { workspaceId: entryGroup?.id ?? null } : undefined}
         search={
           <HeaderSearch
             onSearchState={(state) => {
@@ -215,7 +215,14 @@ function HomeMap({ loggedIn }: { loggedIn: boolean }) {
           </div>
 
           <div className="home-panel__actions">
-            {loggedIn ? (
+            {loggedIn && entryGroup ? (
+              <>
+                <Link to={`/workspaces/${entryGroup.id}/search`} className="button button--primary">
+                  {entryGroup.name} 대화로 돌아가기
+                </Link>
+                <p className="home-panel__note">다른 그룹은 [내 그룹]에서 고를 수 있어요.</p>
+              </>
+            ) : loggedIn ? (
               <>
                 <Link to="/workspaces" className="button button--primary">
                   내 그룹에서 함께 찾기
