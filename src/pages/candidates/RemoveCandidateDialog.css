@@ -9,7 +9,6 @@
   display: block;
   margin-top: 4px;
   padding: 12px 14px;
-  background: var(--bg-muted);
   border: 1px solid var(--border);
   border-radius: 8px;
   /* 낱말 중간에서 줄이 바뀌지 않게 한다. */
@@ -31,11 +30,14 @@
   line-height: 1.55;
 }
 
-/* 버튼 순서와 오른쪽 정렬은 그대로, 두 버튼의 폭만 맞춘다. */
+/* 버튼 순서와 오른쪽 정렬은 그대로, 두 버튼을 작게 같은 폭으로 맞춘다. */
 .dialog:has(.remove-candidate) .dialog__actions {
   margin-top: 8px;
 }
 
 .dialog:has(.remove-candidate) .dialog__actions .button {
-  min-width: 96px;
+  min-width: 72px;
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 14px;
 }
