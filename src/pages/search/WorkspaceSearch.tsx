@@ -28,6 +28,7 @@ import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
 import CandidateDetailModal from '../candidates/CandidateDetailModal';
+import { useHouseGroups } from './useHouseGroups';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
 import AiFeed from './AiFeed';
 import AnalysisDoneDialog from './AnalysisDoneDialog';
@@ -68,6 +69,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 비교표는 후보지 2곳부터 만든다(백엔드 409 NOT_ENOUGH_CANDIDATES, CMP-01)
   const canCompare = (candidates?.length ?? 0) >= 2;
   const recommendations = useRecommendations(workspace.id, candidates);
+  // 주소로 추가한 집을 그 집이 속한 동의 지역 후보지 카드 안에 넣는다
+  const houseGroups = useHouseGroups(candidates);
   // 차량 진입 1차 판단: 후보지 반경 안에 로드뷰가 있는지
   const roadviewStates = useRoadviewAccess(
     (candidates ?? []).map((c) => ({ id: c.candidateId, latitude: c.latitude, longitude: c.longitude })),
@@ -508,10 +511,13 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 {candidates && candidates.length > 0 && (
                   <ul className="candidate-panel__cards">
                     {candidates.map((c, i) => {
+                      // 지역 후보지 안에 묶인 집은 그 지역 카드 안에서 보여 준다
+                      if (houseGroups.grouped.has(c.candidateId)) return null;
                       const { slope, vehicleAccess } = c.location;
                       const estimated = Boolean(slope?.estimated || vehicleAccess?.estimated);
+                      const housesInside = houseGroups.inside[c.candidateId] ?? [];
                       return (
-                        <li key={c.candidateId} className="candidate-panel__item">
+                        <li key={c.candidateId} className={`candidate-panel__item${housesInside.length > 0 ? ' has-houses' : ''}`}>
                           <Link
                             to={`${base}/candidates/${c.candidateId}`}
                             onClick={(e) => openDetail(e, c.candidateId)}
@@ -550,6 +556,36 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                             </span>
                           </Link>
                           {removeButton(c, 'candidate-card__remove')}
+                          {housesInside.length > 0 && (
+                            <ul className="candidate-card__houses" aria-label={`${c.name} 안의 집`}>
+                              {housesInside.map((house) => {
+                                const number = badgeNumber(candidates.indexOf(house));
+                                const active = activeMarker === house.candidateId;
+                                return (
+                                  <li key={house.candidateId}>
+                                    <Link
+                                      to={`${base}/candidates/${house.candidateId}`}
+                                      onClick={(e) => openDetail(e, house.candidateId)}
+                                      className={`candidate-house${active ? ' is-active' : ''}`}
+                                      onMouseEnter={() => hover(house.candidateId, true)}
+                                      onMouseLeave={() => hover(house.candidateId, false)}
+                                      onFocus={() => hover(house.candidateId, true)}
+                                      onBlur={() => hover(house.candidateId, false)}
+                                    >
+                                      <span className={`letter-badge${active ? ' letter-badge--outline' : ''}`}>{number}</span>
+                                      <span className="candidate-house__name">
+                                        {house.name}
+                                        <span className="house-tag">집</span>
+                                      </span>
+                                      <span className="candidate-house__slope">
+                                        {house.location.analyzing && !house.location.slope ? '분석 중' : slopeSummary(house.location.slope)}
+                                      </span>
+                                    </Link>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
                         </li>
                       );
                     })}
