@@ -69,18 +69,21 @@ export function useRecommendations(workspaceId: number, candidates: Candidate[] 
   }, [workspaceId, refresh]);
 
   const add = useCallback(
-    async (recommendationId: number) => {
+    // 추가했으면 true. 이미 추가됐거나 추가하는 중이거나 실패하면 false
+    async (recommendationId: number): Promise<boolean> => {
       const item = visibleItems.find((entry) => entry.recommendationId === recommendationId);
-      if (!item || item.addedAsCandidate) return;
+      if (!item || item.addedAsCandidate) return false;
       const key = item.latitude === null || item.longitude === null
         ? `${workspaceId}:recommendation:${recommendationId}`
         : `${workspaceId}:${item.latitude}:${item.longitude}`;
-      if (pendingAdds.current.has(key)) return;
+      if (pendingAdds.current.has(key)) return false;
       pendingAdds.current.add(key);
       setAdding((list) => [...list, recommendationId]);
       setError(null);
+      let added = false;
       try {
         await addCandidate(workspaceId, recommendationId);
+        added = true;
       } catch (err) {
         setError(getErrorMessage(err, '후보지로 추가하지 못했어요.'));
       } finally {
@@ -88,6 +91,7 @@ export function useRecommendations(workspaceId: number, candidates: Candidate[] 
         pendingAdds.current.delete(key);
         setAdding((list) => list.filter((id) => id !== recommendationId));
       }
+      return added;
     },
     [workspaceId, refresh, visibleItems],
   );

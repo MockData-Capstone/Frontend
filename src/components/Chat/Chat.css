@@ -271,6 +271,12 @@
   box-sizing: border-box;
   width: min(344px, 100%);
   height: min(424px, calc(100% - 60px));
+  /* 오른쪽 아래 모서리를 끌어 크기를 바꾼다. 지도 칸을 넘지 않는다 */
+  min-width: 260px;
+  min-height: 220px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 60px);
+  resize: both;
   overflow: hidden;
   visibility: hidden;
   color: var(--text-h);

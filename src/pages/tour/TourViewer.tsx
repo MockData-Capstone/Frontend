@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../app/providers/useAuth';
 import { useWorkspace } from '../../app/providers/useWorkspace';
-import type { PlayerRow } from '../../components/PlayerList';
+import PlayerList, { type PlayerRow } from '../../components/PlayerList';
 import { useToast } from '../../components/Toast/useToast';
 import { getErrorCode, getErrorMessage } from '../../lib/authApi';
 import { devFlags } from '../../lib/devFlags';
@@ -22,8 +22,8 @@ import JoinCheckDialog from './JoinCheckDialog';
 import { micErrorMessage, openMic } from './mic';
 import { RecordingConsentDialog, RecordingIndicator } from './RecordingConsent';
 import TourChatCard from './TourChatCard';
-import TourChecklistCard from './TourChecklistCard';
-import TourMembersCard from './TourMembersCard';
+import TourChecklist from './TourChecklist';
+import TourPanelDialog from './TourPanelDialog';
 import { CANDIDATE_REMOVED_TEXT, findTourCandidate } from './tourCandidate';
 import { FullscreenIcon, LeaveIcon, MicIcon, SpeakerIcon } from './icons';
 import { playAllRemoteAudio } from './unlockAudio';
@@ -37,7 +37,7 @@ import './Tour.css';
 // 호스트 영상과 참여자 모두의 목소리를 P2P(안 되면 TURN)로 받는다. 참여 전 확인 창에서 마이크를 켜고 들어올 수 있고,
 // 들어온 뒤에도 [마이크 켜기]로 켠다(집보기 설계 C3·C7). 받는 소리는 [소리 끄기]로 끈다. [나가기]는 그룹 홈(11)으로 가고(흐름도 23→11),
 // 끝난 뒤 안내의 버튼은 본 후보지 상세로 간다 (TOUR-10에서 UI명세 Q10의 "후보지 목록"을 바꿈. 후보지가 없으면 목록).
-// 볼 후보지와 현장에서 확인할 것은 그룹 후보지 목록에서 찾고, 그룹 연결 통지로 이름 변경·삭제를 바로 반영한다.
+// 볼 후보지와 체크리스트는 그룹 후보지 목록에서 찾고, 그룹 연결 통지로 이름 변경·삭제를 바로 반영한다.
 // 호스트가 나에게 넘기려 하면 넘겨받기 확인 창을 띄우고, 수락하면 연결을 끊지 않고 송출 화면으로 옮긴다 (TOUR-11).
 // 내가 호스트를 넘기고 송출 화면에서 왔으면 그 연결과 켜 둔 마이크를 그대로 쓴다.
 export default function TourViewerPage() {
@@ -74,6 +74,8 @@ export default function TourViewerPage() {
   // TOUR-11 호스트가 나에게 넘기려 한다 / 수락해서 송출 화면으로 옮기는 중
   const [handoffRequest, setHandoffRequest] = useState<TourHostHandoff | null>(null);
   const acceptingRef = useRef(false);
+  // C8·C9 위쪽 버튼으로 연 팝업 (참여자·그룹 멤버·체크리스트)
+  const [listOpen, setListOpen] = useState<'participants' | 'members' | 'checklist' | null>(null);
   const { showToast } = useToast();
   const snapshot = useTourSnapshot(connection);
   // 다른 참여자 목소리. 호스트를 넘기고 송출 화면에서 왔으면 거기서 재생하던 <audio>를 그대로 이어 쓴다 (voiceOutput).
@@ -405,8 +407,10 @@ export default function TourViewerPage() {
     setHandoffRequest(null);
   };
 
-  const handleLeave = async () => {
-    if (!ended) await leaveTour(tour.tourId).catch(() => {});
+  // C12 나가기 요청의 응답을 기다리지 않고 바로 연결을 닫고 그룹 홈으로 간다. 휴대폰 통신이 느리면 응답을 기다리느라 오래 걸렸다.
+  // 요청은 연결을 닫기 전에 보낸다.
+  const handleLeave = () => {
+    if (!ended) void leaveTour(tour.tourId).catch(() => {});
     connection?.close();
     navigate(homePath);
   };
@@ -430,10 +434,9 @@ export default function TourViewerPage() {
   const hostStatus = ['송출 중', hostCamOff && '캠 끔', hostMedia?.mic === false && '마이크 끔']
     .filter(Boolean)
     .join(' · ');
-  const rows: PlayerRow[] = [
-    ...[...tour.participants]
-      .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
-      .map((p) => ({
+  const participantRows: PlayerRow[] = [...tour.participants]
+    .sort((a, b) => Number(b.role === 'VISITOR') - Number(a.role === 'VISITOR'))
+    .map((p) => ({
         userId: p.userId,
         nickname: p.nickname,
         profileImageUrl: profileImageOf(p.userId),
@@ -447,7 +450,10 @@ export default function TourViewerPage() {
               ? withMic(myStatus, micOn)
               : withMic(connectionLabel(p.connectionState), Boolean(micOf(p.userId))),
         tag: p.role === 'VISITOR' ? '호스트' : p.userId === meId ? '나' : '시청자',
-      })),
+      }));
+  // 그룹 멤버 목록: 참여자는 위와 같은 줄, 참여하지 않은 멤버는 "미참여"
+  const memberRows: PlayerRow[] = [
+    ...participantRows,
     ...members
       .filter((m) => !participantIds.has(m.userId))
       .map((m) => ({
@@ -475,26 +481,55 @@ export default function TourViewerPage() {
 
   return (
     <div className="tour">
-      <div className="tour__heading">
-        {/* 후보지 없이 시작한 투어는 이 줄을 숨긴다 */}
-        {tour.candidate && (
-          <p className="tour__candidate">
-            {found && <span className="letter-badge">{found.number}</span>}
-            {found?.candidate.name ?? tour.candidate.name}
-          </p>
-        )}
-        <h1 className="tour__title">실시간 집보기</h1>
-        <p className="tour__subtitle">
-          {workspace.name} · {tour.host.nickname} 님이 현장에서 영상을 보내고 있어요.
-        </p>
-        {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지 */}
-        <p className="tour__subtitle">
-          {recording
-            ? `집보기가 끝날 때까지 녹화 중이에요. 영상은 그룹 멤버만 볼 수 있고 ${recording.retentionDays}일 뒤 자동으로 지워져요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.`
-            : tour.recordingSkipped
-              ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
-              : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
-        </p>
+      <div className="tour__heading tour__heading--bar">
+        <div className="tour__heading-text">
+          {/* 후보지 없이 시작한 투어는 이 줄을 숨긴다 */}
+          {tour.candidate && (
+            <p className="tour__candidate">
+              {found && <span className="letter-badge">{found.number}</span>}
+              {found?.candidate.name ?? tour.candidate.name}
+            </p>
+          )}
+          <h1 className="tour__title">실시간 집보기</h1>
+          {/* 이용약관 제9조: 집보기는 끝날 때까지 녹화하고, 개인 화면 녹화·캡처 공유는 금지.
+              녹화 중 안내는 참여 전 녹화 동의 창에서 하므로 영상 화면에는 녹화하지 않을 때만 쓴다 (C10) */}
+          {!recording && (
+            <p className="tour__subtitle">
+              {tour.recordingSkipped
+                ? '저장 공간이 부족해 이번 집보기는 녹화되지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'
+                : '지금은 녹화하지 않아요. 화면을 따로 녹화하거나 캡처해서 공유하지 마세요.'}
+            </p>
+          )}
+        </div>
+        {/* C8 참여자·그룹 멤버 목록은 위쪽 버튼으로 팝업에서 연다 */}
+        <div className="tour__heading-actions">
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            aria-haspopup="dialog"
+            onClick={() => setListOpen('participants')}
+          >
+            참여자 {tour.participantCount}명
+          </button>
+          <button
+            type="button"
+            className="button button--secondary button--sm"
+            aria-haspopup="dialog"
+            onClick={() => setListOpen('members')}
+          >
+            그룹 멤버 {members.length}명
+          </button>
+          {tour.candidate && (
+            <button
+              type="button"
+              className="button button--secondary button--sm"
+              aria-haspopup="dialog"
+              onClick={() => setListOpen('checklist')}
+            >
+              체크리스트{checklist ? ` ${checklist.length}` : ''}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="tour__columns">
@@ -597,16 +632,8 @@ export default function TourViewerPage() {
           </div>
         </section>
 
+        {/* C7 대화는 영상 바로 오른쪽에 두고 PC에서는 영상 칸과 위·아래 선을 맞춘다 */}
         <aside className="tour__side">
-          <TourMembersCard participantCount={tour.participantCount} memberCount={members.length} rows={rows} />
-
-          {tour.candidate && (
-            <TourChecklistCard
-              items={checklist}
-              status={candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '확인 목록을 불러오지 못했어요.' : '불러오는 중...'}
-            />
-          )}
-
           {/* 집보기 설계 B3: "실시간 메모" 칸을 그룹 대화와 같은 대화 칸으로 바꿈. 참여한 동안만 보낼 수 있다 */}
           <TourChatCard
             workspaceId={workspace.id}
@@ -618,6 +645,37 @@ export default function TourViewerPage() {
         </aside>
       </div>
 
+      <TourPanelDialog
+        open={listOpen === 'participants'}
+        title={`참여자 ${tour.participantCount}명`}
+        onClose={() => setListOpen(null)}
+      >
+        <PlayerList rows={participantRows} />
+      </TourPanelDialog>
+      <TourPanelDialog
+        open={listOpen === 'members'}
+        title={`그룹 멤버 ${members.length}명`}
+        onClose={() => setListOpen(null)}
+      >
+        <PlayerList rows={memberRows} />
+      </TourPanelDialog>
+      {/* C9 체크리스트(예전 "현장에서 확인할 것")는 위쪽 버튼 팝업으로 연다 */}
+      <TourPanelDialog
+        open={listOpen === 'checklist' && Boolean(tour.candidate)}
+        title="체크리스트"
+        onClose={() => setListOpen(null)}
+      >
+        <div className="tour-panel__body">
+          <p className="tour-card__hint">입지 분석의 추정치예요. 호스트가 현장에서 확인해요.</p>
+          {checklist ? (
+            <TourChecklist items={checklist} variant="compact" />
+          ) : (
+            <p className="tour-card__hint">
+              {candidates ? CANDIDATE_REMOVED_TEXT : candidatesError ? '체크리스트를 불러오지 못했어요.' : '불러오는 중...'}
+            </p>
+          )}
+        </div>
+      </TourPanelDialog>
       {!entered && (
         <JoinCheckDialog
           hostNickname={tour.host.nickname}
