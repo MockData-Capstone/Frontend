@@ -59,7 +59,8 @@ function AccountContent({ me }: { me: MeResponse }) {
   // 탈퇴 팝업의 "안내를 확인했어요" 체크 — 체크해야 [탈퇴하기]가 켜진다
   const [withdrawChecked, setWithdrawChecked] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  // 탈퇴 실패 안내는 팝업 안 [탈퇴하기] 바로 위에 띄운다 (팝업을 닫으면 안내를 놓친다)
+  const [withdrawError, setWithdrawError] = useState<{ message: string; needsHandoff: boolean } | null>(null);
 
   const trimmed = nickname.trim();
   const nicknameChanged = trimmed !== me.nickname;
@@ -145,12 +146,13 @@ function AccountContent({ me }: { me: MeResponse }) {
       await signOut().catch(() => {});
       navigate('/', { replace: true });
     } catch (err) {
-      setWithdrawOpen(false);
-      setWithdrawError(
-        getErrorCode(err) === 'HOST_DELEGATION_REQUIRED'
-          ? '호스트인 그룹에 다른 멤버가 있어요. 그룹 설정에서 호스트를 넘긴 뒤 탈퇴해주세요.'
+      const needsHandoff = getErrorCode(err) === 'HOST_DELEGATION_REQUIRED';
+      setWithdrawError({
+        message: needsHandoff
+          ? '호스트인 그룹에 다른 멤버가 있어 탈퇴할 수 없어요. 그룹 설정에서 호스트를 넘긴 뒤 다시 탈퇴해주세요.'
           : getErrorMessage(err, '탈퇴하지 못했어요.'),
-      );
+        needsHandoff,
+      });
     } finally {
       setWithdrawing(false);
     }
@@ -260,17 +262,13 @@ function AccountContent({ me }: { me: MeResponse }) {
               탈퇴하면 계정과 프로필이 바로 지워지고(이메일·가입일 등 일부는 1년 보관), 보낸 대화는 내용 없이 '탈퇴한 사용자의 메시지'로 남아요. 다른 멤버가 있는
               그룹의 호스트라면 먼저 호스트를 넘겨주세요.
             </p>
-            {withdrawError && (
-              <p className="field__error" role="alert">
-                {withdrawError}
-              </p>
-            )}
           </div>
           <button
             type="button"
             className="button button--outline account-withdraw__button"
             onClick={() => {
               setWithdrawChecked(false);
+              setWithdrawError(null);
               setWithdrawOpen(true);
             }}
           >
@@ -329,6 +327,16 @@ function AccountContent({ me }: { me: MeResponse }) {
           <Link to={`${POLICY_DOCS.privacy.path}#privacy-retention`} className="withdraw-info__link">
             개인정보 처리방침에서 자세히 보기
           </Link>
+          {withdrawError && (
+            <div className="withdraw-info__error" role="alert">
+              <p>{withdrawError.message}</p>
+              {withdrawError.needsHandoff && (
+                <Link to="/workspaces" className="withdraw-info__error-link">
+                  내 그룹 보러 가기
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </Dialog>
     </div>
