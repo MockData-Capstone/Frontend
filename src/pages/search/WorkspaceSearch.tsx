@@ -836,13 +836,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           candidateId={detailId}
           onClose={() => setDetailId(null)}
           onSelect={setDetailId}
-          onShowOnMap={(id) => {
-            setDetailId(null);
-            setSelected(id);
-            setActiveMarker(id);
-            focusCandidate(id);
-            if (tab !== 'candidates') setSavedCardOpen(true);
-          }}
         />
       )}
       <RemoveCandidateDialog

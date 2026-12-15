@@ -42,13 +42,11 @@ export default function CandidateDetailPage() {
   return <CandidateDetail key={candidateId} candidateId={Number(candidateId)} />;
 }
 
-// 그룹 홈에서 후보지를 누르면 페이지를 옮기지 않고 팝업으로 띄운다. 팝업일 때는 목록 링크 대신 닫기·지도에서 보기를 부른 쪽에 맡긴다.
+// 그룹 홈에서 후보지를 누르면 페이지를 옮기지 않고 팝업으로 띄운다. 팝업일 때는 목록 링크 대신 닫기를 부른 쪽에 맡긴다.
 export interface CandidateDetailModalProps {
   onClose: () => void;
   // 지도 마커로 다른 후보지를 고름
   onSelect: (candidateId: number) => void;
-  // [후보지에서 보기]: 팝업을 닫고 그룹 홈 지도에서 이 후보지를 보여 준다
-  onShowOnMap: (candidateId: number) => void;
 }
 
 // 15 후보지 상세·입지 분석 (UI v0.4 §6). 경사 그래프·도보 시간은 API에 값이 없어 넣지 않았다.
@@ -465,13 +463,9 @@ export function CandidateDetail({ candidateId, modal }: { candidateId: number; m
               <button
                 type="button"
                 className="button button--primary"
-                onClick={() =>
-                  modal
-                    ? modal.onShowOnMap(candidate.candidateId)
-                    : navigate(listPath, { state: { focus: candidate.candidateId } })
-                }
+                onClick={() => navigate(`/workspaces/${workspace.id}/tour/ready?candidateId=${candidate.candidateId}`)}
               >
-                후보지에서 보기
+                집보기
               </button>
               <button
                 type="button"
