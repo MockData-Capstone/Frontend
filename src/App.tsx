@@ -118,7 +118,7 @@ function App() {
         }
       >
         <Route index element={<WorkspaceIndexRedirect />} />
-        {/* 06 그룹 홈: [대화 | 후보지 | ZIPFIT AI] 탭. 후보지 탭(08)은 주소만 다르고 같은 화면이다 */}
+        {/* 06 그룹 홈: [대화 | ZIPFIT AI | 후보지] 탭. 후보지 탭(08)은 주소만 다르고 같은 화면이다 */}
         <Route path="search" element={<WorkspaceSearch />} />
         <Route path="candidates" element={<WorkspaceSearch tab="candidates" />} />
         {/* 10 조건 확정 · 매물 검색 링크 */}

@@ -45,7 +45,7 @@ import './WorkspaceSearch.css';
 
 export type GroupTab = 'chat' | 'candidates' | 'ai';
 
-// 06 그룹 홈 (UI v0.4.3). 왼쪽 패널은 [대화 | 후보지 N | ZIPFIT AI] 탭, 가운데는 지도, 오른쪽 위에 저장한 후보지 카드.
+// 06 그룹 홈 (UI v0.4.3). 왼쪽 패널은 [대화 | ZIPFIT AI | 후보지 N] 탭, 가운데는 지도, 오른쪽 위에 저장한 후보지 카드.
 // - 대화(06): 멤버 대화 · 대화에서 논의 중인 조건 · [대화 분석하기] · 입력창 (CHAT-01·02, REC-01)
 // - 후보지(08): 후보지 카드(평균 경사·차량 진입) · [후보지 비교] [조건 검토·확정] (CAND, CMP). 투표는 12-15 사용자 결정으로 화면에서 뺐다
 // - ZIPFIT AI(06-A): 공유 분석 결과 — 추출 조건 · 추천 이유 · 추가 제안 (REC-01~03)
@@ -377,11 +377,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
                   대화
                 </Link>
-                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
-                  후보지 {count ?? ''}
-                </Link>
                 <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
                   ZIPFIT AI
+                </Link>
+                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
+                  후보지 {count ?? ''}
                 </Link>
               </nav>
               <div className="search-panel__icons">
