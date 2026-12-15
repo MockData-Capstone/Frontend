@@ -31,10 +31,16 @@ export default function TourReady() {
       <TourInProgressBanner workspaceId={workspace.id} meId={meId} tour={tour} />
       <div className="tour-ready">
         <div className="tour-ready__heading">
-          <h1 className="tour-ready__title">집보기 준비</h1>
-          <p className="tour-ready__subtitle">
-            볼 후보지와 현장에서 확인할 것을 정하고, 갈 사람이 시작해요. 다른 멤버는 실시간 영상으로 함께 봐요.
-          </p>
+          <div className="tour-ready__heading-text">
+            <h1 className="tour-ready__title">집보기 준비</h1>
+            <p className="tour-ready__subtitle">
+              볼 후보지와 현장에서 확인할 것을 정하고, 갈 사람이 시작해요. 다른 멤버는 실시간 영상으로 함께 봐요.
+            </p>
+          </div>
+          {/* 녹화 목록은 집보기 중 화면에만 있어서, 집보기를 하지 않을 때도 들어갈 수 있게 여기에 둔다 */}
+          <Link to={`/workspaces/${workspace.id}/tour/recordings`} className="button button--secondary">
+            녹화된 집보기
+          </Link>
         </div>
         <div className="tour-ready__columns">
           <TourReadyForm
