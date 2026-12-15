@@ -82,7 +82,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 지도 마커 id는 후보지 candidateId, 추천 위치 -recommendationId (둘이 겹치지 않게)
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(focusId);
-  const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [focus, setFocus] = useState<{ latitude: number; longitude: number; level?: number; rings?: [number, number][][] } | null>(null);
   // 상단바 검색에서 고른 집 주소(번지·건물·장소). 지도 위 카드로 경사·차량 진입을 보여 준다. 동 전체(지역)는 지도만 옮긴다.
   const [lookup, setLookup] = useState<PlaceResult | null>(null);
   const pin = useMemo(
@@ -109,7 +109,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [detailId, setDetailId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
-  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때, 내가 추천을 눌렀을 때.
+  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때. 내가 추천을 누르면 그 동에 맞춘다(focus).
   // 다른 멤버의 분석·후보지 변경은 마커만 바꾸고 내가 보던 지도 위치는 그대로 둔다.
   const [fitKey, setFitKey] = useState(0);
   const requestedByMe = useRef(false);
@@ -251,8 +251,9 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     setActiveDeal(null);
     setShowAllDeals(true);
     candidateDeals.clear();
-    setFocus({ latitude: item.latitude, longitude: item.longitude });
-    setFitKey((k) => k + 1);
+    // 동 전체가 보이게 맞춘다. 동 경계를 아직 못 받았으면(역 단위 추천 등) 동 하나쯤 보이는 레벨 6으로 옮긴다
+    const rings = dongAreas.find((a) => a.recommendationId === recommendationId)?.stat.boundary ?? undefined;
+    setFocus({ latitude: item.latitude, longitude: item.longitude, level: 6, rings });
     void rentDeals.load(item);
     setDealsOpen(true);
   };
@@ -639,7 +640,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               markers={markers}
               activeId={activeMarker ?? chosen}
               focus={focus}
-              focusCover={lookupCardRef}
+              focusCover={tab === 'ai' && dealsOpen ? dealsDrawerRef : lookupCardRef}
               pin={pin}
               onMarkerClick={(id) => {
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
