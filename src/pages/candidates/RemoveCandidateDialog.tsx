@@ -28,7 +28,7 @@ export default function RemoveCandidateDialog({
               <span className="letter-badge">{number}</span> {candidate.name}
             </span>
             <span className="remove-candidate__note">
-              이 후보지의 투표도 함께 삭제돼요. 삭제한 후보지는 후보지 목록과 비교표에서 빠지고, 되돌릴 수 없어요.
+              삭제한 후보지는 후보지 목록과 비교표에서 빠지고, 되돌릴 수 없어요.
             </span>
           </span>
         )

@@ -20,7 +20,8 @@ export default function CandidateDetailModal({
     const opener = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      // 상세 위에 띄운 확인창(매물 검색·삭제 등 공통 Dialog)이 있으면 Esc는 그 창만 닫는다
+      if (e.key === 'Escape' && !document.querySelector('.dialog-backdrop')) onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
     const { overflow } = document.body.style;

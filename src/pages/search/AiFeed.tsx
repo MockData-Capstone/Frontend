@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { countConditions } from '../../lib/conditionFormat';
 import type { Analysis, ExtractedConditions, Recommendation, Suggestion } from '../../types/search';
 import RecommendationList from './RecommendationList';
@@ -17,7 +16,7 @@ export default function AiFeed({
   suggestions,
   hasChat,
   inProgress,
-  conditionsPath,
+  onShowConditions,
   adding,
   activeId,
   onHover,
@@ -42,7 +41,8 @@ export default function AiFeed({
   suggestions: Suggestion[];
   hasChat: boolean;
   inProgress: boolean;
-  conditionsPath: string;
+  // [그룹 조건 확인]: 그룹 조건 창을 띄운다
+  onShowConditions: () => void;
   adding: number[];
   activeId: number | null;
   onHover: (recommendationId: number, hovering: boolean) => void;
@@ -119,7 +119,7 @@ export default function AiFeed({
           <p className="ai-feed__bubble is-ai">
             <strong>{conditionCount > 0 ? `조건 ${conditionCount}개를 정리했어요.` : '정해 둔 조건이 없어요.'}</strong>
             <br />
-            {grouped ? '보증금·월세·방 구조 등은 상단 그룹 조건을 따라요.' : '검토 후 확정할 수 있어요.'}
+            {grouped ? '보증금·월세·방 구조 등은 상단 그룹 조건을 따라요.' : '상단 조건 칩에서 그룹 조건으로 정할 수 있어요.'}
             {/* 추천 위치는 AI가 대화의 지역·목적지·편의시설로만 고른다. 조건을 바꿔도 위치는 그대로고, 집 정보만 다시 계산한다. */}
             {items.length > 0 && (
               <span className="ai-feed__note">
@@ -173,10 +173,10 @@ export default function AiFeed({
           </li>
         ))}
       </ol>
-      <div className="ai-feed__next" role="group" aria-label={grouped ? '다음 · 그룹 조건 확인' : '다음 · 추출 조건 검토'}>
-        <Link to={conditionsPath} className="button button--primary button--lg button--block">
-          {grouped ? '그룹 조건 확인' : '추출 조건 검토'}
-        </Link>
+      <div className="ai-feed__next" role="group" aria-label="다음 · 그룹 조건 확인">
+        <button type="button" className="button button--primary button--lg button--block" aria-haspopup="dialog" onClick={onShowConditions}>
+          그룹 조건 확인
+        </button>
         <button type="button" className="button button--outline button--block" onClick={onGoChat}>
           멤버 대화에 조건 보충
         </button>

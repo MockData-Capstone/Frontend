@@ -14,7 +14,6 @@ import GroupSelect from '../../components/GroupSelect';
 import MapView, { type MapArea, type MapDot, type MapLabel, type MapMarker } from '../../components/Map';
 import HeaderSearch from '../../components/HeaderSearch';
 import { useToast } from '../../components/Toast/useToast';
-import VoteModal from '../../components/Vote';
 import { useChat } from '../../hooks/useChat';
 import { useGroupConditions } from '../../hooks/useGroupConditions';
 import { useRoadviewAccess } from '../../hooks/useRoadviewAccess';
@@ -27,6 +26,8 @@ import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
+import DealsDrawer from './DealsDrawer';
+import GroupConditionsDialog from './GroupConditionsDialog';
 import CandidateDetailModal from '../candidates/CandidateDetailModal';
 import { useHouseGroups } from './useHouseGroups';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
@@ -46,9 +47,9 @@ import './WorkspaceSearch.css';
 
 export type GroupTab = 'chat' | 'candidates' | 'ai';
 
-// 06 그룹 홈 (UI v0.4.3). 왼쪽 패널은 [대화 | 후보지 N | ZIPFIT AI] 탭, 가운데는 지도, 오른쪽 위에 저장한 후보지 카드.
+// 06 그룹 홈 (UI v0.4.3). 왼쪽 패널은 [대화 | ZIPFIT AI | 후보지 N] 탭, 가운데는 지도, 오른쪽 위에 저장한 후보지 카드.
 // - 대화(06): 멤버 대화 · 대화에서 논의 중인 조건 · [대화 분석하기] · 입력창 (CHAT-01·02, REC-01)
-// - 후보지(08): 후보지 카드(평균 경사·차량 진입·투표) · [후보지 비교] [투표하기] [조건 검토·확정] (CAND, VOTE, CMP)
+// - 후보지(08): 후보지 카드(평균 경사·차량 진입) · [후보지 비교] (CAND, CMP). 조건 확정 화면은 12-15 사용자 결정으로 버튼을 뺐다(조건은 지도 위 칩). 투표는 12-15 사용자 결정으로 화면에서 뺐다
 // - ZIPFIT AI(06-A): 공유 분석 결과 — 추출 조건 · 추천 이유 · 추가 제안 (REC-01~03)
 // 상단 조건 칩은 그룹 조건(COND-01)을 바로 고친다. 분석이 끝나면 완료 팝업(06-B)을 띄운다.
 export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' }) {
@@ -82,14 +83,16 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   // 지도 마커 id는 후보지 candidateId, 추천 위치 -recommendationId (둘이 겹치지 않게)
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
   const [selected, setSelected] = useState<number | null>(focusId);
-  const [focus, setFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [focus, setFocus] = useState<{ latitude: number; longitude: number; level?: number; rings?: [number, number][][] } | null>(null);
   // 상단바 검색에서 고른 집 주소(번지·건물·장소). 지도 위 카드로 경사·차량 진입을 보여 준다. 동 전체(지역)는 지도만 옮긴다.
   const [lookup, setLookup] = useState<PlaceResult | null>(null);
   const pin = useMemo(
     () => (lookup ? { latitude: lookup.latitude, longitude: lookup.longitude, name: lookup.name } : null),
     [lookup],
   );
-  const [modal, setModal] = useState<'vote' | 'compare' | null>(null);
+  const [modal, setModal] = useState<'compare' | null>(null);
+  // ZIPFIT AI 탭 [그룹 조건 확인] 창
+  const [conditionsOpen, setConditionsOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
@@ -109,11 +112,12 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [detailId, setDetailId] = useState<number | null>(null);
   const [removing, setRemoving] = useState(false);
   const watching = useRef(false);
-  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때, 내가 추천을 눌렀을 때.
+  // 지도를 마커·동 경계에 맞추는 때: 처음 열 때, 내가 [대화 분석하기]를 눌러 끝났을 때. 내가 추천을 누르면 그 동에 맞춘다(focus).
   // 다른 멤버의 분석·후보지 변경은 마커만 바꾸고 내가 보던 지도 위치는 그대로 둔다.
   const [fitKey, setFitKey] = useState(0);
   const requestedByMe = useRef(false);
   const lookupCardRef = useRef<HTMLElement>(null);
+  const dealsDrawerRef = useRef<HTMLDivElement>(null);
 
   const base = `/workspaces/${workspace.id}`;
   const { analysis, items } = recommendations;
@@ -250,8 +254,9 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     setActiveDeal(null);
     setShowAllDeals(true);
     candidateDeals.clear();
-    setFocus({ latitude: item.latitude, longitude: item.longitude });
-    setFitKey((k) => k + 1);
+    // 동 전체가 보이게 맞춘다. 동 경계를 아직 못 받았으면(역 단위 추천 등) 동 하나쯤 보이는 레벨 6으로 옮긴다
+    const rings = dongAreas.find((a) => a.recommendationId === recommendationId)?.stat.boundary ?? undefined;
+    setFocus({ latitude: item.latitude, longitude: item.longitude, level: 6, rings });
     void rentDeals.load(item);
     setDealsOpen(true);
   };
@@ -349,7 +354,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
 
   const hasChat = chat.messages.length > 0;
   const count = candidates?.length;
-  const canVote = count !== undefined && count > 0;
   const recommendedCount = items.filter((i) => !i.addedAsCandidate).length;
   const chosen = selected ?? (activeMarker !== null && activeMarker > 0 ? activeMarker : null);
   const title = tab === 'ai' ? 'ZIPFIT AI' : tab === 'candidates' ? (count === undefined ? '후보지' : `후보지 ${count}곳`) : '대화';
@@ -379,11 +383,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 <Link to={`${base}/search`} className={`candidate-panel__tab${tab === 'chat' ? ' is-active' : ''}`} aria-current={tab === 'chat' ? 'page' : undefined}>
                   대화
                 </Link>
-                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
-                  후보지 {count ?? ''}
-                </Link>
                 <Link to={`${base}/search?tab=ai`} className={`candidate-panel__tab${tab === 'ai' ? ' is-active' : ''}`} aria-current={tab === 'ai' ? 'page' : undefined}>
                   ZIPFIT AI
+                </Link>
+                <Link to={`${base}/candidates`} className={`candidate-panel__tab${tab === 'candidates' ? ' is-active' : ''}`} aria-current={tab === 'candidates' ? 'page' : undefined}>
+                  후보지 {count ?? ''}
                 </Link>
               </nav>
               <div className="search-panel__icons">
@@ -472,7 +476,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 suggestions={visibleSuggestions}
                 hasChat={hasChat}
                 inProgress={inProgress}
-                conditionsPath={`${base}/conditions`}
+                onShowConditions={() => setConditionsOpen(true)}
                 adding={recommendations.adding}
                 activeId={activeMarker !== null && activeMarker < 0 ? -activeMarker : null}
                 onHover={(recommendationId, hovering) => hover(-recommendationId, hovering)}
@@ -551,9 +555,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                             {!(c.location.analyzing && !vehicleAccess) && (
                               <span className="candidate-card__vehicle analyzing-reveal">{vehicleText(c)}</span>
                             )}
-                            <span className="candidate-card__votes">
-                              찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
-                            </span>
                           </Link>
                           {removeButton(c, 'candidate-card__remove')}
                           {housesInside.length > 0 && (
@@ -597,38 +598,14 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   <button type="button" className="button button--primary" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                     후보지 비교
                   </button>
-                  <button
-                    type="button"
-                    className="button button--outline"
-                    onClick={() => setModal('vote')}
-                    aria-haspopup="dialog"
-                    disabled={!canVote}
-                    aria-describedby={count === 0 ? 'candidate-panel-vote-hint' : undefined}
-                  >
-                    투표하기
-                  </button>
                 </div>
-                {count === 0 && (
-                  <p id="candidate-panel-vote-hint" className="candidate-vote-hint">{VOTE_EMPTY_HINT}</p>
-                )}
-                <Link to={`${base}/conditions`} className="button button--outline">
-                  조건 검토 · 확정
-                </Link>
               </div>
             </>
           )}
         </aside>
         {/* 집 정보: 왼쪽 패널 오른쪽으로 펼쳐지는 창 (모바일은 전체 화면) */}
         {tab === 'ai' && dealsOpen && rentDeals.target && (
-          <div
-            className="deals-drawer"
-            role="dialog"
-            aria-modal="false"
-            aria-label={`${rentDeals.target.placeName} 집 정보`}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') closeDeals();
-            }}
-          >
+          <DealsDrawer ref={dealsDrawerRef} label={`${rentDeals.target.placeName} 집 정보`} onClose={closeDeals}>
             <RentDealPanel
               target={rentDeals.target}
               data={rentDeals.data}
@@ -640,7 +617,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onHover={setActiveDeal}
               onClose={closeDeals}
             />
-          </div>
+          </DealsDrawer>
         )}
         <div className="search-layout__main">
           <div className="search-toolbar">
@@ -663,7 +640,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               markers={markers}
               activeId={activeMarker ?? chosen}
               focus={focus}
-              focusCover={lookupCardRef}
+              focusCover={tab === 'ai' && dealsOpen ? dealsDrawerRef : lookupCardRef}
               pin={pin}
               onMarkerClick={(id) => {
                 // 후보지는 카드에서 선택(상세 보기 버튼), 추천 위치는 ZIPFIT AI 목록을 강조한다.
@@ -714,10 +691,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onClose={() => setLookup(null)}
                 onShare={chat.send}
                 onAdded={(candidate) => {
+                  // 추천 위치를 추가할 때처럼 후보지 탭으로 넘어가 방금 추가한 집을 보여 준다
                   setLookup(null);
                   setSelected(candidate.candidateId);
-                  if (tab !== 'candidates') setSavedCardOpen(true);
                   showToast(`${candidate.name}을(를) 후보지에 추가했어요.`);
+                  if (tab !== 'candidates') navigate(`${base}/candidates`);
                 }}
               />
             )}
@@ -805,22 +783,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                       <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                         후보지 비교
                       </button>
-                      <button
-                        type="button"
-                        className="button button--outline"
-                        onClick={() => setModal('vote')}
-                        aria-haspopup="dialog"
-                        disabled={!canVote}
-                        aria-describedby={count === 0 ? 'saved-card-vote-hint' : undefined}
-                      >
-                        투표하기
-                      </button>
-                      {count === 0 && (
-                        <p id="saved-card-vote-hint" className="candidate-vote-hint saved-card__wide">{VOTE_EMPTY_HINT}</p>
-                      )}
-                      <Link to={`${base}/conditions`} className="button button--outline saved-card__wide">
-                        조건 검토 · 확정
-                      </Link>
                     </div>
                   </div>
                 )}
@@ -829,20 +791,19 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
           </div>
         </div>
       </div>
-      {modal === 'vote' && <VoteModal onClose={() => setModal(null)} />}
       {modal === 'compare' && <ComparisonModal onClose={() => setModal(null)} />}
+      <GroupConditionsDialog
+        open={conditionsOpen}
+        condition={conditions.current}
+        confirmed={conditions.confirmed !== null}
+        extracted={analysis?.conditions ?? null}
+        onClose={() => setConditionsOpen(false)}
+      />
       {detailId !== null && (
         <CandidateDetailModal
           candidateId={detailId}
           onClose={() => setDetailId(null)}
           onSelect={setDetailId}
-          onShowOnMap={(id) => {
-            setDetailId(null);
-            setSelected(id);
-            setActiveMarker(id);
-            focusCandidate(id);
-            if (tab !== 'candidates') setSavedCardOpen(true);
-          }}
         />
       )}
       <RemoveCandidateDialog
@@ -871,7 +832,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   );
 }
 
-const VOTE_EMPTY_HINT = '후보지를 추가하면 투표할 수 있어요.';
 
 // 저장한 후보지 카드를 접고 편 선택은 이 브라우저에 기억한다.
 // 고른 적이 없으면 펼쳐 두되, 높이가 낮은 PC 화면에서는 지도를 가리지 않게 접은 채로 시작한다.

@@ -82,9 +82,10 @@ interface MapViewProps {
   // 배열이 바뀔 때마다 마커를 다시 그리고 지도 범위를 다시 맞춘다 — 부모에서 useMemo로 넘길 것.
   markers: MapMarker[];
   activeId?: number | null;
-  // 검색한 곳 등으로 지도를 옮긴다. 새 객체를 넘길 때마다 옮긴다.
-  focus?: { latitude: number; longitude: number } | null;
-  // 지도 위에 떠서 한쪽을 가리는 카드 (상단바 검색 결과 카드). focus로 옮길 때 그 자리가 카드에 가리지 않는 빈 곳 가운데에 오게 한다.
+  // 검색한 곳 등으로 지도를 옮긴다. 새 객체를 넘길 때마다 옮긴다. 확대 레벨은 level(기본 4),
+  // rings(동 경계)가 있으면 레벨 대신 그 경계 전체가 보이게 맞춘다.
+  focus?: { latitude: number; longitude: number; level?: number; rings?: [number, number][][] } | null;
+  // 지도 위에 떠서 한쪽을 가리는 카드 (상단바 검색 결과 카드, 집 정보 창). focus로 옮길 때 그 자리가 카드에 가리지 않는 빈 곳 가운데에 오게 한다.
   focusCover?: RefObject<HTMLElement | null>;
   // 검색한 집 주소에 꽂는 집핏 핀 (LOC-03). 마커와 달리 지도 범위를 다시 맞추지 않고 누를 수도 없다.
   pin?: MapPin | null;
@@ -510,16 +511,26 @@ function KakaoMapView({
 
   useEffect(() => {
     if (!map || !focus) return;
-    map.setLevel(4);
-    map.setCenter(new kakao.maps.LatLng(focus.latitude, focus.longitude));
     const root = rootRef.current?.getBoundingClientRect();
     const cover = focusCover?.current?.getBoundingClientRect();
-    if (!root || !cover) return;
-    const covered = coveredRect(
-      { x: root.left, y: root.top, w: root.width, h: root.height },
-      { x: cover.left, y: cover.top, w: cover.width, h: cover.height },
-    );
-    if (!covered) return;
+    const covered =
+      root && cover
+        ? coveredRect(
+            { x: root.left, y: root.top, w: root.width, h: root.height },
+            { x: cover.left, y: cover.top, w: cover.width, h: cover.height },
+          )
+        : null;
+    if (focus.rings && focus.rings.length > 0) {
+      const bounds = new kakao.maps.LatLngBounds();
+      focus.rings.forEach((ring) => ring.forEach(([lat, lng]) => bounds.extend(new kakao.maps.LatLng(lat, lng))));
+      // 왼쪽에 붙은 창(집 정보)이 가리면 그 폭만큼 왼쪽 여백을 더 둔다
+      const coverLeft = covered && covered.x < 8 && root && covered.w < root.width ? covered.w : 0;
+      map.setBounds(bounds, 60, 60, 60, 60 + coverLeft);
+      return;
+    }
+    map.setLevel(focus.level ?? 4);
+    map.setCenter(new kakao.maps.LatLng(focus.latitude, focus.longitude));
+    if (!root || !covered) return;
     const box = { w: root.width, h: root.height };
     // 카드는 내용을 불러오며 위로 자라므로 지도 세로 전체를 가린다고 보고 옆의 빈 곳 가운데로 옮긴다
     const target = visibleCenter({ ...covered, y: 0, h: box.h }, box);

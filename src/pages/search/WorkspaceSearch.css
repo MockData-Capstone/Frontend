@@ -50,21 +50,61 @@
 /* 추천 카드를 누르면 왼쪽 패널 오른쪽으로 펼쳐지는 집 정보 창. 지도 위에 겹친다 */
 .deals-drawer {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  /* 위·아래·오른쪽 변과 오른쪽 두 모서리(.deals-drawer__grip)를 끌어 크기를 바꾼다 (지도 오른쪽 24px은 남긴다) */
+  top: var(--deals-drawer-top, 0);
+  bottom: var(--deals-drawer-bottom, 0);
   left: 360px;
   z-index: 5;
-  width: min(400px, calc(100% - 360px - 24px));
-  /* 오른쪽 아래 모서리를 끌어 폭을 바꾼다 (지도 오른쪽 24px은 남긴다) */
+  width: var(--deals-drawer-width, min(400px, calc(100% - 360px - 24px)));
   min-width: min(320px, calc(100% - 360px - 24px));
   max-width: calc(100% - 360px - 24px);
-  resize: horizontal;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--bg);
-  border-left: 1px solid var(--border);
+  /* 위·아래 변을 끌어 떠 있게 되면 네 변 모두 테두리가 보인다 */
+  border: 1px solid var(--border);
   box-shadow: 6px 0 16px rgba(0, 0, 0, 0.12);
   animation: deals-drawer-in 0.18s ease-out;
 }
+
+.deals-drawer__scroll {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.deals-drawer__grip {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.deals-drawer__grip--n,
+.deals-drawer__grip--s {
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.deals-drawer__grip--n { top: 0; }
+.deals-drawer__grip--s { bottom: 0; }
+
+.deals-drawer__grip--e {
+  top: 10px;
+  bottom: 10px;
+  right: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.deals-drawer__grip--ne,
+.deals-drawer__grip--se {
+  right: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.deals-drawer__grip--ne { top: 0; cursor: nesw-resize; }
+.deals-drawer__grip--se { bottom: 0; cursor: nwse-resize; }
 
 .deals-drawer .rent-deals {
   min-height: 100%;
@@ -101,8 +141,11 @@
     width: auto;
     min-width: 0;
     max-width: none;
-    resize: none;
-    border-left: none;
+    border: none;
+  }
+
+  .deals-drawer__grip {
+    display: none;
   }
 }
 
@@ -954,21 +997,10 @@
 
 .saved-card__actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
 }
 
-.saved-card__wide {
-  grid-column: 1 / -1;
-}
-
-.candidate-vote-hint {
-  margin: 0;
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.5;
-  text-align: center;
-}
 
 /* 06-A ZIPFIT AI 탭 */
 .ai-feed__list {
