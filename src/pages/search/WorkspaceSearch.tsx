@@ -26,6 +26,7 @@ import { vehicleVerdict, vehicleVerdictSummary } from '../../lib/roadview';
 import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
+import DealsDrawer from './DealsDrawer';
 import CandidateDetailModal from '../candidates/CandidateDetailModal';
 import { useHouseGroups } from './useHouseGroups';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
@@ -113,6 +114,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
   const [fitKey, setFitKey] = useState(0);
   const requestedByMe = useRef(false);
   const lookupCardRef = useRef<HTMLElement>(null);
+  const dealsDrawerRef = useRef<HTMLDivElement>(null);
 
   const base = `/workspaces/${workspace.id}`;
   const { analysis, items } = recommendations;
@@ -602,15 +604,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
         </aside>
         {/* 집 정보: 왼쪽 패널 오른쪽으로 펼쳐지는 창 (모바일은 전체 화면) */}
         {tab === 'ai' && dealsOpen && rentDeals.target && (
-          <div
-            className="deals-drawer"
-            role="dialog"
-            aria-modal="false"
-            aria-label={`${rentDeals.target.placeName} 집 정보`}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') closeDeals();
-            }}
-          >
+          <DealsDrawer ref={dealsDrawerRef} label={`${rentDeals.target.placeName} 집 정보`} onClose={closeDeals}>
             <RentDealPanel
               target={rentDeals.target}
               data={rentDeals.data}
@@ -622,7 +616,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
               onHover={setActiveDeal}
               onClose={closeDeals}
             />
-          </div>
+          </DealsDrawer>
         )}
         <div className="search-layout__main">
           <div className="search-toolbar">
