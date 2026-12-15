@@ -27,6 +27,7 @@ import type { Candidate } from '../../types';
 import type { RentDongStat, Suggestion } from '../../types/search';
 import { badgeNumber, isHouseCandidate, recommendationNumbers, slopeSummary, toMarkers } from '../candidates/format';
 import DealsDrawer from './DealsDrawer';
+import GroupConditionsDialog from './GroupConditionsDialog';
 import CandidateDetailModal from '../candidates/CandidateDetailModal';
 import { useHouseGroups } from './useHouseGroups';
 import RemoveCandidateDialog from '../candidates/RemoveCandidateDialog';
@@ -48,7 +49,7 @@ export type GroupTab = 'chat' | 'candidates' | 'ai';
 
 // 06 그룹 홈 (UI v0.4.3). 왼쪽 패널은 [대화 | ZIPFIT AI | 후보지 N] 탭, 가운데는 지도, 오른쪽 위에 저장한 후보지 카드.
 // - 대화(06): 멤버 대화 · 대화에서 논의 중인 조건 · [대화 분석하기] · 입력창 (CHAT-01·02, REC-01)
-// - 후보지(08): 후보지 카드(평균 경사·차량 진입) · [후보지 비교] [조건 검토·확정] (CAND, CMP). 투표는 12-15 사용자 결정으로 화면에서 뺐다
+// - 후보지(08): 후보지 카드(평균 경사·차량 진입) · [후보지 비교] (CAND, CMP). 조건 확정 화면은 12-15 사용자 결정으로 버튼을 뺐다(조건은 지도 위 칩). 투표는 12-15 사용자 결정으로 화면에서 뺐다
 // - ZIPFIT AI(06-A): 공유 분석 결과 — 추출 조건 · 추천 이유 · 추가 제안 (REC-01~03)
 // 상단 조건 칩은 그룹 조건(COND-01)을 바로 고친다. 분석이 끝나면 완료 팝업(06-B)을 띄운다.
 export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' }) {
@@ -90,6 +91,8 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
     [lookup],
   );
   const [modal, setModal] = useState<'compare' | null>(null);
+  // ZIPFIT AI 탭 [그룹 조건 확인] 창
+  const [conditionsOpen, setConditionsOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [later, setLater] = useState<Suggestion['type'][]>([]);
   const [accepting, setAccepting] = useState<Suggestion['type'] | null>(null);
@@ -473,7 +476,7 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 suggestions={visibleSuggestions}
                 hasChat={hasChat}
                 inProgress={inProgress}
-                conditionsPath={`${base}/conditions`}
+                onShowConditions={() => setConditionsOpen(true)}
                 adding={recommendations.adding}
                 activeId={activeMarker !== null && activeMarker < 0 ? -activeMarker : null}
                 onHover={(recommendationId, hovering) => hover(-recommendationId, hovering)}
@@ -595,9 +598,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                   <button type="button" className="button button--primary" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                     후보지 비교
                   </button>
-                  <Link to={`${base}/conditions`} className="button button--outline">
-                    조건 검토 · 확정
-                  </Link>
                 </div>
               </div>
             </>
@@ -783,9 +783,6 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                       <button type="button" className="button button--outline" onClick={() => setModal('compare')} aria-haspopup="dialog" disabled={!canCompare} title={canCompare ? undefined : '후보지를 2곳 이상 추가하면 비교할 수 있어요'}>
                         후보지 비교
                       </button>
-                      <Link to={`${base}/conditions`} className="button button--outline">
-                        조건 검토 · 확정
-                      </Link>
                     </div>
                   </div>
                 )}
@@ -795,6 +792,13 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
         </div>
       </div>
       {modal === 'compare' && <ComparisonModal onClose={() => setModal(null)} />}
+      <GroupConditionsDialog
+        open={conditionsOpen}
+        condition={conditions.current}
+        confirmed={conditions.confirmed !== null}
+        extracted={analysis?.conditions ?? null}
+        onClose={() => setConditionsOpen(false)}
+      />
       {detailId !== null && (
         <CandidateDetailModal
           candidateId={detailId}
