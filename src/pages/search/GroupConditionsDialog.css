@@ -1,0 +1,36 @@
+.group-conditions {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+
+.group-conditions__row {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.group-conditions__row dt {
+  color: var(--text);
+}
+
+.group-conditions__row dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.group-conditions__row dd.is-empty {
+  font-weight: 400;
+  color: var(--text);
+}
+
+.group-conditions__hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}

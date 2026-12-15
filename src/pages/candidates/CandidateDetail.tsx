@@ -30,6 +30,7 @@ import {
   toMarkers,
   vehicleLabel,
 } from './format';
+import ListingSearchDialog from './ListingSearchDialog';
 import RemoveCandidateDialog from './RemoveCandidateDialog';
 import { applyCandidateMessage, isCandidateMessage } from './realtime';
 import './CandidateDetail.css';
@@ -42,13 +43,11 @@ export default function CandidateDetailPage() {
   return <CandidateDetail key={candidateId} candidateId={Number(candidateId)} />;
 }
 
-// 그룹 홈에서 후보지를 누르면 페이지를 옮기지 않고 팝업으로 띄운다. 팝업일 때는 목록 링크 대신 닫기·지도에서 보기를 부른 쪽에 맡긴다.
+// 그룹 홈에서 후보지를 누르면 페이지를 옮기지 않고 팝업으로 띄운다. 팝업일 때는 목록 링크 대신 닫기를 부른 쪽에 맡긴다.
 export interface CandidateDetailModalProps {
   onClose: () => void;
   // 지도 마커로 다른 후보지를 고름
   onSelect: (candidateId: number) => void;
-  // [후보지에서 보기]: 팝업을 닫고 그룹 홈 지도에서 이 후보지를 보여 준다
-  onShowOnMap: (candidateId: number) => void;
 }
 
 // 15 후보지 상세·입지 분석 (UI v0.4 §6). 경사 그래프·도보 시간은 API에 값이 없어 넣지 않았다.
@@ -68,6 +67,8 @@ export function CandidateDetail({ candidateId, modal }: { candidateId: number; m
   // 보고 있는 후보지를 다른 멤버가 제외했다.
   const [removed, setRemoved] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // 지역 후보지의 [매물 검색] 창
+  const [listingOpen, setListingOpen] = useState(false);
   const [roadviewAt, setRoadviewAt] = useState<RoadviewTarget | null>(null);
   const [roadviewOpen, setRoadviewOpen] = useState(false);
   // 상단바 장소 검색으로 고른 곳 (지도를 옮긴다)
@@ -462,17 +463,25 @@ export function CandidateDetail({ candidateId, modal }: { candidateId: number; m
             </div>
 
             <div className="candidate-detail__card-actions">
-              <button
-                type="button"
-                className="button button--primary"
-                onClick={() =>
-                  modal
-                    ? modal.onShowOnMap(candidate.candidateId)
-                    : navigate(listPath, { state: { focus: candidate.candidateId } })
-                }
-              >
-                후보지에서 보기
-              </button>
+              {/* 주소로 가져온 집은 바로 집보기, 동 단위 지역은 그 동의 매물 검색 */}
+              {isHouseCandidate(candidate) ? (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  onClick={() => navigate(`/workspaces/${workspace.id}/tour/ready?candidateId=${candidate.candidateId}`)}
+                >
+                  집보기
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button button--primary"
+                  aria-haspopup="dialog"
+                  onClick={() => setListingOpen(true)}
+                >
+                  매물 검색
+                </button>
+              )}
               <button
                 type="button"
                 className="button button--secondary"
@@ -499,6 +508,11 @@ export function CandidateDetail({ candidateId, modal }: { candidateId: number; m
         busy={busy}
         onConfirm={() => void handleRemove()}
         onClose={() => setConfirmRemove(false)}
+      />
+      <ListingSearchDialog
+        workspaceId={workspace.id}
+        candidate={listingOpen ? candidate : null}
+        onClose={() => setListingOpen(false)}
       />
     </div>
   );

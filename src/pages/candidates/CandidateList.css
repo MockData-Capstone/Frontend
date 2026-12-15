@@ -166,7 +166,7 @@
 }
 
 .candidate-card__place {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text);
 }
 
@@ -191,11 +191,6 @@
   color: var(--text);
 }
 
-.candidate-card__votes {
-  font-size: 13px;
-  color: var(--text);
-}
-
 .candidate-panel__actions {
   display: flex;
   flex-direction: column;
@@ -206,7 +201,7 @@
 
 .candidate-panel__action-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
 }
 
