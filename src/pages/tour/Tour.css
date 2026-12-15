@@ -1287,6 +1287,34 @@
   box-sizing: border-box;
 }
 
+/* 볼 후보지 고르기. 조건 확정 화면(삭제)과 같이 쓰던 모양을 옮겨 왔다 */
+.candidate-picker {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.candidate-picker__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text-h);
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.candidate-picker__item[aria-checked='true'] {
+  background: var(--selected-bg);
+  border-color: var(--selected-border);
+}
+
 .tour-ready__heading {
   display: flex;
   flex-wrap: wrap;

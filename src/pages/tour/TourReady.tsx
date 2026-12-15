@@ -10,8 +10,6 @@ import { badgeNumber } from '../candidates/format';
 import { useWorkspaceCandidates } from '../search/useWorkspaceCandidates';
 import { buildChecklist } from './checklist';
 import TourChecklist from './TourChecklist';
-// 후보지 고르기(.candidate-picker)는 조건 확정 화면의 것을 쓰고, 줄 모양만 Tour.css에서 바꾼다.
-import '../Conditions.css';
 import './Tour.css';
 
 // TOUR-10 집보기 준비. 볼 후보지를 고르고 현장에서 확인할 것을 본 뒤, 현장에 가는 멤버가 호스트로 시작한다.

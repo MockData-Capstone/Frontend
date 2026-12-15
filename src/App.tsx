@@ -22,7 +22,6 @@ import './App.css';
 
 // 자주 쓰지 않거나 무거운 화면(내 정보·설정·조건 확정·집보기 등)은 들어갈 때 불러온다 (첫 화면 번들 크기 줄이기)
 const Account = lazy(() => import('./pages/Account'));
-const Conditions = lazy(() => import('./pages/Conditions'));
 const WorkspaceSettings = lazy(() => import('./pages/WorkspaceSettings'));
 const PasswordReset = lazy(() => import('./pages/PasswordReset'));
 const TourReadyPage = lazy(() => import('./pages/tour/TourReady'));
@@ -121,8 +120,8 @@ function App() {
         {/* 06 그룹 홈: [대화 | ZIPFIT AI | 후보지] 탭. 후보지 탭(08)은 주소만 다르고 같은 화면이다 */}
         <Route path="search" element={<WorkspaceSearch />} />
         <Route path="candidates" element={<WorkspaceSearch tab="candidates" />} />
-        {/* 10 조건 확정 · 매물 검색 링크 */}
-        <Route path="conditions" element={<Conditions />} />
+        {/* 10 조건 확정 화면은 12-15 사용자 결정으로 없앴다(조건은 지도 위 칩, 매물은 후보지 상세 [매물 검색]). 옛 주소는 함께 찾기로 보낸다 */}
+        <Route path="conditions" element={<Navigate to="../search" replace />} />
         {/* 11 그룹 설정 · 멤버 */}
         <Route path="settings" element={<WorkspaceSettings />} />
         <Route path="candidates/:candidateId" element={<CandidateDetail />} />
