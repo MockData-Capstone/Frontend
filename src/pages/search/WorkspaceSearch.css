@@ -166,6 +166,54 @@
   min-height: 0;
 }
 
+/* PC: 조건 칩을 띠 없이 지도 위에 띄우고, 지도는 그 자리까지 위로 늘린다.
+   지도 위 왼쪽·가운데·오른쪽 위 단추(지도·경사도·로드뷰, 안내 상자, 확대·축소)는 칩 아래로 내린다.
+   칩 한 줄(약 580px)이 지도 폭 안에 들어가는 1000px부터 띄우고, 그보다 좁으면 지금처럼 지도 위에 둔다 */
+@media (min-width: 1000px) {
+  .search-layout__main {
+    --search-toolbar-offset: 68px; /* 위 여백 16 + 칩 40 + 간격 12 */
+    position: relative;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .search-layout__main .search-toolbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    padding: 16px;
+    background: none;
+    border-bottom: none;
+    pointer-events: none;
+  }
+
+  .search-layout__main .search-toolbar > * {
+    pointer-events: auto;
+  }
+
+  .search-layout__main .map-view__segment,
+  .search-layout__main .map-view__zoom,
+  .search-layout__main .map-view__info {
+    top: var(--search-toolbar-offset);
+  }
+}
+
+/* 칩 줄 오른쪽에 안내 상자(AI 추천 N곳 / 저장한 후보지 N곳, 약 240px)가 들어가는 폭부터는
+   안내 상자를 오른쪽 위 빈 곳에 두고, 확대·축소 단추는 그 아래(100px)로 내린다 */
+@media (min-width: 1280px) {
+  .search-layout__main .map-view__info {
+    top: 16px;
+    right: 16px;
+    left: auto;
+    transform: none;
+  }
+
+  .search-layout__main .map-view__zoom {
+    top: 100px;
+  }
+}
+
 .search-panel__title-row {
   display: flex;
   align-items: flex-start;
