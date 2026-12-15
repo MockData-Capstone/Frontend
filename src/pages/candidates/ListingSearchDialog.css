@@ -1,0 +1,17 @@
+.listing-search {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.listing-search__hint,
+.listing-search__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.listing-search__error {
+  color: var(--danger);
+}
