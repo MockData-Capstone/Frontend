@@ -696,10 +696,11 @@ export default function WorkspaceSearch({ tab: routeTab }: { tab?: 'candidates' 
                 onClose={() => setLookup(null)}
                 onShare={chat.send}
                 onAdded={(candidate) => {
+                  // 추천 위치를 추가할 때처럼 후보지 탭으로 넘어가 방금 추가한 집을 보여 준다
                   setLookup(null);
                   setSelected(candidate.candidateId);
-                  if (tab !== 'candidates') setSavedCardOpen(true);
                   showToast(`${candidate.name}을(를) 후보지에 추가했어요.`);
+                  if (tab !== 'candidates') navigate(`${base}/candidates`);
                 }}
               />
             )}
