@@ -166,6 +166,39 @@
   min-height: 0;
 }
 
+/* PC: 조건 칩을 띠 없이 지도 위에 띄우고, 지도는 그 자리까지 위로 늘린다.
+   지도 위 왼쪽·가운데·오른쪽 위 단추(지도·경사도·로드뷰, 안내 상자, 확대·축소)는 칩 아래로 내린다.
+   칩 한 줄(약 580px)이 지도 폭 안에 들어가는 1000px부터 띄우고, 그보다 좁으면 지금처럼 지도 위에 둔다 */
+@media (min-width: 1000px) {
+  .search-layout__main {
+    --search-toolbar-offset: 68px; /* 위 여백 16 + 칩 40 + 간격 12 */
+    position: relative;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .search-layout__main .search-toolbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 3;
+    padding: 16px;
+    background: none;
+    border-bottom: none;
+    pointer-events: none;
+  }
+
+  .search-layout__main .search-toolbar > * {
+    pointer-events: auto;
+  }
+
+  .search-layout__main .map-view__segment,
+  .search-layout__main .map-view__zoom,
+  .search-layout__main .map-view__info {
+    top: var(--search-toolbar-offset);
+  }
+}
+
 .search-panel__title-row {
   display: flex;
   align-items: flex-start;
