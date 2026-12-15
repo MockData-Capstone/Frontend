@@ -123,11 +123,6 @@ function TourReadyForm({
                 >
                   <span className="letter-badge">{badgeNumber(i)}</span>
                   {c.name}
-                  <span className="candidate-picker__meta">
-                    찬성 {c.votes.agreeCount} · 반대 {c.votes.disagreeCount}
-                    {/* 모바일 폭에서는 줄바꿈을 막으려고 뺀다 */}
-                    {c.votes.split && <span className="candidate-picker__split"> · 의견이 갈림</span>}
-                  </span>
                 </button>
               );
             })}

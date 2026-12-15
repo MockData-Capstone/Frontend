@@ -191,11 +191,6 @@
   color: var(--text);
 }
 
-.candidate-card__votes {
-  font-size: 13px;
-  color: var(--text);
-}
-
 .candidate-panel__actions {
   display: flex;
   flex-direction: column;

@@ -47,10 +47,9 @@ const ROWS: Row[] = [
     analyzed: (i) => i.vehicleAccess != null,
   },
   { label: '경사 기준 목적지', value: (i) => i.slope?.destination ?? '—', analyzed: (i) => i.slope != null },
-  { label: '투표', value: (i) => `찬성 ${i.votes.agreeCount} · 반대 ${i.votes.disagreeCount}` },
 ];
 
-// 09 후보지 비교 모달 (UI v0.4.3, CMP-01). 경사·차량 진입·목적지·투표를 열로 비교한다.
+// 09 후보지 비교 모달 (UI v0.4.3, CMP-01). 경사·차량 진입·목적지를 열로 비교한다.
 // 열 제목을 누르면 그 후보지를 선택(강조)한다. 투표·입지 분석이 바뀌면 다시 불러온다.
 export default function ComparisonModal({ onClose }: { onClose: () => void }) {
   const { workspace } = useWorkspace();
@@ -120,7 +119,7 @@ export default function ComparisonModal({ onClose }: { onClose: () => void }) {
           ×
         </button>
       </div>
-      <p className="compare-modal__description">후보 동네의 경사·차량 진입·목적지·투표 결과를 비교해요.</p>
+      <p className="compare-modal__description">후보 동네의 경사·차량 진입·목적지를 비교해요.</p>
 
       {error && <LoadState status="error" onRetry={() => void load()} />}
       {!error && result === null && <LoadState status="loading" />}
